@@ -1276,7 +1276,7 @@ object ApiClient {
         atAll: Boolean = false,
         /** 引用回复: 被引用的消息 id (0 = 不引用) */
         quoteId: Int = 0,
-        /** 图片消息: 上传接口拿到的直链 (必须以 https://fenglin.cn-nb1.rains3.com/chat/ 开头) */
+        /** 图片消息: 上传接口拿到的直链 (必须以 https://fengling.cn-nb2.rains3.com/chat/ 开头) */
         image: String = "",
         /** 原图宽 (用于客户端排版, 0 = 未知) */
         imageW: Int = 0,
@@ -1461,7 +1461,7 @@ object ApiClient {
         toUser: Int = 0,
         convId: Int = 0,
         content: String = "",
-        /** 图片直链: 必须先走 social_image_upload (uploadChatImage), 前缀 https://fenglin.cn-nb1.rains3.com/chat/ */
+        /** 图片直链: 必须先走 social_image_upload (uploadChatImage), 前缀 https://fengling.cn-nb2.rains3.com/chat/ */
         image: String = "",
         imageW: Int = 0,
         imageH: Int = 0,
