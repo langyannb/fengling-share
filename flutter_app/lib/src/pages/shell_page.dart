@@ -68,30 +68,45 @@ class _ShellPageState extends State<ShellPage> {
           ),
         ],
       ),
-      foot: prism.NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (index) => setState(() => _index = index),
-        destinations: const [
-          prism.NavigationDestination(
-            icon: Icon(CupertinoIcons.house_fill),
-            label: '首页',
-          ),
-          prism.NavigationDestination(
-            icon: Icon(CupertinoIcons.square_grid_2x2),
-            label: '分类',
-          ),
-          prism.NavigationDestination(
-            icon: Icon(CupertinoIcons.bubble_left),
-            label: '群组',
-          ),
-          prism.NavigationDestination(
-            icon: Icon(CupertinoIcons.person_crop_circle),
-            label: '我的',
-          ),
-        ],
+      foot: _NavFoot(
+        child: prism.NavigationBar(
+          selectedIndex: _index,
+          onDestinationSelected: (index) => setState(() => _index = index),
+          destinations: const [
+            prism.NavigationDestination(
+              icon: Icon(CupertinoIcons.house_fill),
+              label: '首页',
+            ),
+            prism.NavigationDestination(
+              icon: Icon(CupertinoIcons.square_grid_2x2),
+              label: '分类',
+            ),
+            prism.NavigationDestination(
+              icon: Icon(CupertinoIcons.bubble_left),
+              label: '群组',
+            ),
+            prism.NavigationDestination(
+              icon: Icon(CupertinoIcons.person_crop_circle),
+              label: '我的',
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// PrismScaffold 的 foot 在 body 的 MediaQuery 里（top padding = bar 高度），
+/// NavigationBar 自带的 SafeArea 会把这整段当成状态栏再让一次，于是导航栏被撑高
+/// 一百多 dp 并把列表盖住。这里把顶部 padding 去掉，只留底部的系统手势区。
+class _NavFoot extends StatelessWidget {
+  const _NavFoot({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      MediaQuery.removePadding(context: context, removeTop: true, child: child);
 }
 
 /// 真机截错误态用：打开后所有浏览接口直接抛错，页面走统一的错误态。

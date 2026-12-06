@@ -134,7 +134,8 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       ),
       data: (all) {
         final tops = topCategories(all);
-        final children = childrenOf(all, _top);
+        // _top == 0 时 childrenOf 会把所有顶级分类当子分类，出现两行一样的 chips。
+        final children = _top == 0 ? const <Category>[] : childrenOf(all, _top);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -200,7 +201,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       AppSpacing.page,
       AppSpacing.xs,
       AppSpacing.page,
-      96,
+      120,
     );
     return apps.when(
       loading: () => ListView(
