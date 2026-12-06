@@ -6,12 +6,29 @@ import 'config/migration_bridge.dart';
 import 'config/server_config.dart';
 import 'realtime/ws_cursor_store.dart';
 import 'storage/auth_store.dart';
+import 'theme/glass.dart';
+import 'theme/system_color.dart';
+import 'theme/theme_settings.dart';
+import 'theme/theme_state.dart';
 
-/// 启动期初始化：配置（缓存/内置默认）-> 旧登录态迁移 -> 实时游标迁移 -> 后台刷新配置。
-/// 不 await 远程刷新，离线时不会卡首帧。
-///
-/// 返回 [SharedPreferences]，供 `main.dart` 覆盖 `sharedPreferencesProvider`。
-Future<SharedPreferences> bootstrap() async {
+/// 启动期一次拿到的主题相关结果，`main.dart` 直接交给 ThemeController。
+class BootstrapResult {
+  const BootstrapResult({
+    required this.prefs,
+    required this.theme,
+    required this.glassCapability,
+    this.systemColors,
+  });
+
+  final SharedPreferences prefs;
+  final ThemeState theme;
+  final GlassCapability glassCapability;
+  final SystemColors? systemColors;
+}
+
+/// 启动期初始化：配置（缓存/内置默认）-> 旧登录态迁移 -> 实时游标迁移 ->
+/// 旧主题设置迁移 -> 系统取色 / 玻璃能力探测。不 await 远程刷新，离线不卡首帧。
+Future<BootstrapResult> bootstrap() async {
   await ServerConfig.init();
 
   final prefs = await SharedPreferences.getInstance();
@@ -29,6 +46,18 @@ Future<SharedPreferences> bootstrap() async {
     userId: store.userId,
   );
 
+  final themeStore = ThemeSettingsStore(prefs);
+  await themeStore.importLegacy();
+
+  // 两者都失败即降级，不会阻塞首帧超过超时。
+  final systemColors = await MethodChannelSystemColorSource().read();
+  final glassCapability = await probeGlassCapability();
+
   unawaited(ServerConfig.refresh());
-  return prefs;
+  return BootstrapResult(
+    prefs: prefs,
+    theme: themeStore.load(),
+    glassCapability: glassCapability,
+    systemColors: systemColors,
+  );
 }

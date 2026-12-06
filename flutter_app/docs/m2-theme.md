@@ -1,0 +1,85 @@
+# M2：prism_ui 设计系统接入
+
+范围：只加主题演示页 `lib/src/theme_demo_page.dart`，不做业务页面；不改
+`fengling-server/`；不引 Material 组件库或额外动画库。
+
+## 结构
+
+| 文件 | 职责 |
+|---|---|
+| `lib/src/theme/color_scheme.dart` | 9 种 `PaletteStyle`、2021/2025 `ColorSpecVersion`、HCT → `prism.ColorScheme` |
+| `lib/src/theme/tokens.dart` | `AppSpacing` / `AppRadii` / `AppElevation`，4dp 网格 |
+| `lib/src/theme/theme_state.dart` | 主题快照与旧版色值枚举 |
+| `lib/src/theme/theme_settings.dart` | SharedPreferences 读写 + 旧 `fengling_settings` 迁移 |
+| `lib/src/theme/theme_controller.dart` | 状态、落盘、系统取色、玻璃模式 |
+| `lib/src/theme/system_color.dart` | `fengling/dynamicColor` 通道与降级逻辑 |
+| `lib/src/theme/glass.dart` | 能力探测、`glassMode`、`GlassSurface` fallback |
+
+色板计算用 `libmonet`（MIT），它提供 material-color-utilities 的 9 个 Variant
+和 `SpecVersion.spec2021/spec2025`；prism_ui 只负责最终色位类型、组件、转场与玻璃。
+
+## 色彩
+
+- `PaletteStyle.storageName` 与旧版 `PaletteStyle` 枚举名完全一致。
+- `ColorSpecVersion.storageName` 与旧版 `V2021` / `V2025` 一致。
+- 2025 spec 与旧版 `materialkolor 5.0.1` 的 `maybeFallbackSpecVersion` 一致：
+  只有 `TONAL_SPOT` / `VIBRANT` / `EXPRESSIVE` / `NEUTRAL` 走 2025，
+  `FIDELITY` / `CONTENT` / `MONOCHROME` / `RAINBOW` / `FRUIT_SALAD` 固定 2021。
+- 浅色 / 深色分别生成，`PrismApp.theme` / `darkTheme` 同时传入，`themeMode`
+  直接使用 `prism.ThemeMode`。
+- 自定义色用 HSL 色相滑杆生成 ARGB，写入旧 key `custom_color`。
+
+## 动态取色
+
+原生侧 `MainActivity.systemColors()` 只在 `SDK_INT >= 31` 时读
+`system_accent1_500`（并附带 accent2/3、neutral1/2 供调试展示）；低版本返回
+`supported = false`。Flutter 侧 `MethodChannelSystemColorSource` 对
+`MissingPluginException` / `PlatformException` / 2s 超时一律返回 null，主题回退
+到 App 内种子色。
+
+`theme_use_dynamic` 是新增 key（默认 false，保持旧版“种子色优先”的行为）；演示页
+可开关，开关只在系统取色可用时可点。
+
+## 尺寸 token
+
+旧版只有 `AdaptivePadding.kt` 的 16dp，其余 1169 处硬编码。新页面统一使用
+`AppSpacing`（4/8/12/16/24/32/48）、`AppRadii`（6/10/14/20/28）、
+`AppElevation`（level1/level2）。**没有迁移任何旧页面**。
+
+## 动效
+
+- 转场：`prism.CardPageRoute`（页面内“打开转场演示”按钮）。
+- 弹簧：`prism.SpringCurve(prism.dropletSpring, seconds: 0.7)` 驱动演示球。
+- 时长常量：`prism.commonDuration` / `prism.midDuration` 已在 prism_ui 内使用，
+  本页不另建一套。
+
+## 玻璃与降级
+
+`GlassMode = off | fallback | shader`：
+
+| 条件 | 结果 |
+|---|---|---|
+| `enable_blur == false` | `off` |
+| 调试强制 / `isShaderFilterSupported == false` | `fallback` |
+| shader 加载失败或 3s 超时 | `fallback` |
+| 以上都不满足 | `shader` |
+
+- 探测只在 `bootstrap()` 执行一次，结果交给 `ThemeController`；UI 不重试。
+- `GlassModeScope` 把 mode + capability 暴露给页面；`prism.LiquidGlassScope`
+  只在 shader 路径开启。
+- fallback 是静态半透明渐变 + 圆角 + 白色边框高光 + 阴影，不是关掉效果。
+- 强制降级：页内“调试：强制 glassMode=fallback”，或构建时
+  `--dart-define=GLASS_MODE=fallback`。
+
+## 设置迁移
+
+旧文件 `fengling_settings` 通过 M1a 的 `native.legacyPrefs` 通道读取，键：
+`theme_mode`、`theme_color`、`custom_color`、`palette_style`、`color_spec`、
+`enable_blur`。只在 Flutter 侧尚未有该 key 时写入；未知枚举值回退默认，不抛异常。
+
+## 未验证项
+
+- API 24–28 无真机：玻璃预计全部走 fallback，未在真机确认观感与性能。
+- 2025 spec 的视觉输出未与旧 Kotlin 版逐像素对比；只验证了 2021/2025 输出不同、
+  9 种样式互不相同与对比度下限。
+- 深色系统栏图标、动态取色在非蓝色壁纸下的观感未逐一验证。

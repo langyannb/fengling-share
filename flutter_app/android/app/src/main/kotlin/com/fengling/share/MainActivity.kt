@@ -24,6 +24,62 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+
+        // 主题：Android 12+ 系统取色。低版本返回 supported=false，Flutter 侧回退种子色。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fengling/dynamicColor")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "systemColors") {
+                    result.success(systemColors())
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        // M1a 迁移桥：读旧 Kotlin 版的任意 SharedPreferences 文件（登录态 / 游标 / 主题设置）。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "native.legacyPrefs")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "readLegacyPrefs") {
+                    val prefsName = call.argument<String>("prefs")
+                    val keys = call.argument<List<String>>("keys")
+                    if (prefsName == null || keys == null) {
+                        result.error("bad_args", "prefs/keys 缺失", null)
+                        return@setMethodCallHandler
+                    }
+                    val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                    val values = mutableMapOf<String, Any?>()
+                    for (key in keys) {
+                        val value = prefs.all[key] ?: continue
+                        // 平台通道不认 Set；旧版没有这类 key，兜底转成 List。
+                        values[key] = if (value is Set<*>) value.toList() else value
+                    }
+                    result.success(values)
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    /** system_accent1 作为动态取色的种子，其余 accent / neutral 一并回传供调试展示。 */
+    private fun systemColors(): Map<String, Any?> {
+        val sdk = Build.VERSION.SDK_INT
+        if (sdk < Build.VERSION_CODES.S) {
+            return mapOf("sdkInt" to sdk, "supported" to false)
+        }
+        fun colorOf(id: Int): Int? = try {
+            getColor(id)
+        } catch (_: Throwable) {
+            null
+        }
+        val accent1 = colorOf(android.R.color.system_accent1_500)
+        return mapOf(
+            "sdkInt" to sdk,
+            "supported" to (accent1 != null),
+            "accent1" to accent1,
+            "accent2" to colorOf(android.R.color.system_accent2_500),
+            "accent3" to colorOf(android.R.color.system_accent3_500),
+            "neutral1" to colorOf(android.R.color.system_neutral1_500),
+            "neutral2" to colorOf(android.R.color.system_neutral2_500),
+        )
     }
 
     /**

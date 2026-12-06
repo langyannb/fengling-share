@@ -1,0 +1,122 @@
+import 'package:flutter/foundation.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import 'color_scheme.dart';
+
+/// 旧版 ThemeColor 的持久化值（`Settings.themeColor`）。顺序与旧版一致。
+enum PresetColor {
+  blue('blue', '经典蓝', 0xFF4C8DFF),
+  green('green', '清新绿', 0xFF00B96B),
+  orange('orange', '活力橙', 0xFFFF8F1F),
+  pink('pink', '少女粉', 0xFFFF4D6D),
+  purple('purple', '高雅紫', 0xFF7C4DFF),
+  teal('teal', '海洋青', 0xFF00B8D4),
+  gold('gold', '奢华金', 0xFFFFB300),
+  red('red', '热烈红', 0xFFF44336),
+  rose('rose', '玫瑰红', 0xFFE91E63),
+  indigo('indigo', '靛蓝', 0xFF3F51B5),
+  sky('sky', '天青', 0xFF2196F3),
+  cyan('cyan', '青碧', 0xFF00BCD4),
+  jade('jade', '玉石绿', 0xFF009688),
+  lemon('lemon', '柠檬黄', 0xFFFFEB3B),
+  amber('amber', '琥珀', 0xFFFFC107),
+  brown('brown', '咖啡棕', 0xFF795548),
+  slate('slate', '石板灰', 0xFF607D8F),
+  custom('custom', '自定义', 0xFF4C8DFF);
+
+  const PresetColor(this.storageName, this.label, this.seed);
+
+  final String storageName;
+  final String label;
+  final int seed;
+
+  static PresetColor fromName(String? name) => values.firstWhere(
+    (preset) => preset.storageName == name,
+    orElse: () => blue,
+  );
+
+  /// 可选色列表（不含自定义，自定义走独立入口）。
+  static List<PresetColor> get presets =>
+      values.where((preset) => preset != custom).toList(growable: false);
+}
+
+@immutable
+class ThemeState {
+  const ThemeState({
+    required this.mode,
+    required this.color,
+    required this.customColor,
+    required this.style,
+    required this.spec,
+    required this.enableBlur,
+    required this.useDynamicColor,
+    required this.glassQuality,
+  });
+
+  static const defaults = ThemeState(
+    mode: prism.ThemeMode.system,
+    color: PresetColor.blue,
+    customColor: 0xFF4C8DFF,
+    style: PaletteStyle.tonalSpot,
+    spec: ColorSpecVersion.v2021,
+    enableBlur: true,
+    useDynamicColor: false,
+    glassQuality: prism.LiquidGlassQuality.ultra,
+  );
+
+  final prism.ThemeMode mode;
+  final PresetColor color;
+  final int customColor;
+  final PaletteStyle style;
+  final ColorSpecVersion spec;
+  final bool enableBlur;
+  final bool useDynamicColor;
+  final prism.LiquidGlassQuality glassQuality;
+
+  /// 种子色：选了自定义就用自定义值。
+  int get seed => color == PresetColor.custom ? customColor : color.seed;
+
+  ThemeState copyWith({
+    prism.ThemeMode? mode,
+    PresetColor? color,
+    int? customColor,
+    PaletteStyle? style,
+    ColorSpecVersion? spec,
+    bool? enableBlur,
+    bool? useDynamicColor,
+    prism.LiquidGlassQuality? glassQuality,
+  }) => ThemeState(
+    mode: mode ?? this.mode,
+    color: color ?? this.color,
+    customColor: customColor ?? this.customColor,
+    style: style ?? this.style,
+    spec: spec ?? this.spec,
+    enableBlur: enableBlur ?? this.enableBlur,
+    useDynamicColor: useDynamicColor ?? this.useDynamicColor,
+    glassQuality: glassQuality ?? this.glassQuality,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is ThemeState &&
+      other.mode == mode &&
+      other.color == color &&
+      other.customColor == customColor &&
+      other.style == style &&
+      other.spec == spec &&
+      other.enableBlur == enableBlur &&
+      other.useDynamicColor == useDynamicColor &&
+      other.glassQuality == glassQuality;
+
+  @override
+  int get hashCode => Object.hash(
+    mode,
+    color,
+    customColor,
+    style,
+    spec,
+    enableBlur,
+    useDynamicColor,
+    glassQuality,
+  );
+}

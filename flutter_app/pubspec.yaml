@@ -24,6 +24,10 @@ dependencies:
       url: https://github.com/chen08209/prism_ui
       ref: ace24eedff50bcf66c0d052076e6f490629f80a5
 
+  # HCT 色板生成，含 9 种 Variant 与 2021/2025 两版 ColorSpec（MIT）。
+  # 只在主题层使用；UI 与动效仍全部走 prism_ui。
+  libmonet: ^1.2.0
+
   # 玻璃选型对比（两者均 MIT），M0 之后二选一。
   liquidum: ^1.0.3
   liquid_glass_widgets: ^1.25.2

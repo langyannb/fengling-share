@@ -76,7 +76,16 @@ Copyright (c) 2024-2026 Sebastian Degenaar
 Copyright 2014 The Flutter Authors
 
 
-5. micron
+5. libmonet 1.2.0（M2 主题色板）
+------------------
+来源：https://github.com/deminearchiver/dart-flutter-packages/tree/main/packages/libmonet
+许可：MIT License
+Copyright (c) 2025 deminearchiver
+用途：material-color-utilities 的 Dart 移植，提供 9 种 Variant 与 2021/2025 ColorSpec。
+内含 Google 的 material-color-utilities 算法（Apache License 2.0，Copyright 2021 Google LLC）。
+
+
+6. micron
 ------------------
 任务清单里提到的 "micron 的 MIT 组件" 未能定位：本工程依赖树里没有名为 micron 的包，
 prism_ui 0.1.3 自带的 NOTICE 与 pubspec 中也没有该组件，故此处不列。

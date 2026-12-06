@@ -1,6 +1,6 @@
 # 风铃分享库（fengling-share）
 
-分享库 Android 客户端。当前处于 Flutter 全量重写的 **M0：骨架阶段**。
+分享库 Android 客户端。当前处于 Flutter 全量重写的 **M2：设计系统接入**。
 
 **本项目整体以 [GNU GPL v3.0](LICENSE) 发布。** 使用了 GPL-3.0 的 `prism_ui`，
 因此本仓库及其分发产物同样受 GPL-3.0 约束；第三方组件许可见 [NOTICE](NOTICE)。
@@ -9,7 +9,7 @@
 
 | 路径 | 说明 |
 |---|---|
-| `flutter_app/` | 新客户端（Flutter）。M0 只有骨架 + 玻璃验证页，没有业务页面。 |
+| `flutter_app/` | 新客户端（Flutter）。M2 只有主题演示页，没有业务页面。 |
 | `app/` | 旧 Kotlin / Compose 客户端（1.1.26），保留作为功能参考，不再改。 |
 | `keystore/fengling.jks` | 发布签名（alias `fengling`），口令不入库。 |
 | `.github/workflows/` | 构建在 CI 上做，本地不出包。 |
@@ -49,6 +49,32 @@ flutter build apk --debug
 签名：release 签名口令只从环境变量 `FENGLING_KEYSTORE_PASSWORD` 或未跟踪的
 `flutter_app/android/local.properties` 的 `fengling.keystore.password` 读；
 两者都没有时 release 退回 debug 签名，不会出无签名包，也不会把口令写进仓库。
+
+## 主题系统（M2）
+
+`flutter_app/lib/src/theme/` 是唯一的主题层：HCT 色板、尺寸 token、玻璃能力与
+设置持久化都在这里；演示页 `lib/src/theme_demo_page.dart` 是当前唯一新增页面。
+色板由 `libmonet`（MIT，含 9 种 Variant 与 2021/2025 两版 ColorSpec）计算，
+UI / 动效 / 玻璃仍全部使用 `prism_ui`。
+
+- 9 种色板样式：`TONAL_SPOT` / `VIBRANT` / `EXPRESSIVE` / `FIDELITY` /
+  `CONTENT` / `NEUTRAL` / `MONOCHROME` / `RAINBOW` / `FRUIT_SALAD`。
+- 浅色 / 深色 / 跟随系统；种子色与自定义色。
+- Android 12+ 经 `fengling/dynamicColor` 读 `system_accent1`，低于 API 31
+  或通道缺失时回退种子色。
+- 旧 `fengling_settings` 的 `theme_mode` / `theme_color` / `custom_color` /
+  `palette_style` / `color_spec` / `enable_blur` 经 `native.legacyPrefs` 一次性迁移。
+
+### minSdk 与玻璃降级（已知风险）
+
+**minSdk 保持 24，不做调整。** API 24–28 没有真机验证，玻璃在该区间预计走
+fallback 路径（`ui.ImageFilter.isShaderFilterSupported == false`）：
+
+- fallback 是「半透明纯色 + 圆角 + 边框高光」，不是关闭效果；与旧版 API<31
+  的纯色半透明观感对齐。
+- shader 加载失败 / 超时只降级一次，不重试、不抛异常、不白屏。
+- 演示页会显示 `glassMode = shader | fallback | off`；调试可用页内开关或
+  `flutter build apk --dart-define=GLASS_MODE=fallback` 强制降级。
 
 ## 真机验证（本机 chroot 的宿主就是测试机）
 
