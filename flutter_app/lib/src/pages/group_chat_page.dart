@@ -8,7 +8,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../auth/auth_providers.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
@@ -47,6 +46,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       group: widget.group,
       myId: user?.id ?? 0,
       myNickname: user?.displayName ?? '我',
+      myAvatar: user?.avatarUrl ?? '',
       send: connection.send,
       events: connection.events,
       states: connection.states,
@@ -374,7 +374,8 @@ class _MessageRow extends StatelessWidget {
       );
     }
 
-    final mine = message != null && message.userId == myId;
+    // pending 都是自己发的（服务端消息才有 userId）；否则自己的 pending 会跑到左边。
+    final mine = message == null || message.userId == myId;
     final nickname = message?.nickname ?? pending?.nickname ?? '';
     final atMe = message?.atMe(myId) ?? false;
     final time = message?.displayTime ??

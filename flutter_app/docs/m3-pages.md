@@ -8,7 +8,7 @@
 | 文件 | 职责 |
 |---|---|
 | `lib/src/app.dart` | 根节点：色板 + `LiquidGlassScope` + `GlassModeScope` 给整棵树，home 换成 `ShellPage` |
-| `lib/src/pages/shell_page.dart` | 四个 tab 的外壳；`PrismScaffold` + `NavigationBar`；群组/我的占位 |
+| `lib/src/pages/shell_page.dart` | 四个 tab 的外壳；`PrismScaffold` + `NavigationBar`；群组/我的已接真实页面 |
 | `lib/src/pages/home_page.dart` | 轮播（banners，顶层数组）+ 分类横排 + 软件列表 + 下拉刷新 + 分页 |
 | `lib/src/pages/explore_page.dart` | 分类树（顶级 → 子分类）+ `SearchField` 关键词搜索 + 空结果态 |
 | `lib/src/pages/detail_page.dart` | 截图、整合包/子包、网盘链接（link_click）、和谐反馈 |
@@ -132,7 +132,7 @@ release 包（`versionName 1.1.26` / `versionCode 164`）用同一套签名覆�
 
 ## 未实现 / 未验证
 
-- 群组仍是占位页；我的（账号、设置、关于）已在 M3b 完成，见 `docs/m3b-account.md`。下载中心仍未做。
+- 群组已由 M3c-1 实现（群列表 + 群聊），见 `docs/m3c1-groups.md`；我的（账号、设置、关于）见 `docs/m3b-account.md`。下载中心仍未做。
 - 截图不提供全屏预览与保存（旧版有），本批只做横滑列表。
 - 搜索没有历史记录与联想；排序不做。
 - `intent://` 链接没有解析成 Intent；非 http(s) 的确认框与下载意图拦截的代码路径

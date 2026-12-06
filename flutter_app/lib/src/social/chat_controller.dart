@@ -22,6 +22,7 @@ class ChatController extends ChangeNotifier {
     required this.group,
     required this.myId,
     required this.myNickname,
+    this.myAvatar = '',
     required Future<SendAck> Function(OutgoingSend) send,
     required Stream<RealtimeEvent> events,
     required Stream<RealtimeState> states,
@@ -41,6 +42,7 @@ class ChatController extends ChangeNotifier {
   final SocialGroup group;
   final int myId;
   final String myNickname;
+  final String myAvatar;
   final int pageSize;
 
   final Future<SendAck> Function(OutgoingSend) _send;
@@ -127,6 +129,7 @@ class ChatController extends ChangeNotifier {
       clientMsgId: newClientMsgId(),
       userId: myId,
       nickname: myNickname,
+      avatar: myAvatar,
       content: content,
       createdAt: _nowText(),
     );
@@ -142,6 +145,7 @@ class ChatController extends ChangeNotifier {
         clientMsgId: newClientMsgId(),
         userId: myId,
         nickname: myNickname,
+        avatar: myAvatar,
         localImagePath: file.path,
         createdAt: _nowText(),
       );
@@ -153,6 +157,7 @@ class ChatController extends ChangeNotifier {
       clientMsgId: newClientMsgId(),
       userId: myId,
       nickname: myNickname,
+      avatar: myAvatar,
       localImagePath: file.path,
       createdAt: _nowText(),
     );

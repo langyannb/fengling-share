@@ -13,6 +13,7 @@ class PendingMessage {
     required this.seq,
     required this.userId,
     required this.nickname,
+    this.avatar = '',
     this.content = '',
     this.localImagePath = '',
     this.image = '',
@@ -29,6 +30,7 @@ class PendingMessage {
   final int seq;
   final int userId;
   final String nickname;
+  final String avatar;
   final String content;
   final String localImagePath;
   final String image;
@@ -51,6 +53,7 @@ class PendingMessage {
     seq: seq,
     userId: userId,
     nickname: nickname,
+    avatar: avatar,
     content: content,
     localImagePath: localImagePath,
     image: image ?? this.image,
@@ -124,6 +127,7 @@ class ChatStore {
     required String clientMsgId,
     required int userId,
     required String nickname,
+    String avatar = '',
     String content = '',
     String localImagePath = '',
     String image = '',
@@ -137,6 +141,7 @@ class ChatStore {
       seq: _seq,
       userId: userId,
       nickname: nickname,
+      avatar: avatar,
       content: content,
       localImagePath: localImagePath,
       image: image,
@@ -202,7 +207,7 @@ class ChatStore {
         groupId: 0,
         userId: pending.userId,
         nickname: pending.nickname,
-        avatar: '',
+        avatar: pending.avatar,
         msgType: '',
         content: pending.content,
         image: pending.image,
