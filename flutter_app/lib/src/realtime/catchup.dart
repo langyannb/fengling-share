@@ -197,10 +197,7 @@ class HttpCatchUpSource implements CatchUpSource {
   static List<Map<String, dynamic>> _rows(Object? data) {
     final list = JsonConvert.asMap(data)?['list'];
     if (list is! List) return const [];
-    return [
-      for (final item in list)
-        if (JsonConvert.asMap(item) case final map?) map,
-    ];
+    return [for (final item in list) ?JsonConvert.asMap(item)];
   }
 }
 

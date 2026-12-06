@@ -374,7 +374,7 @@ void main() {
 
   test('握手失败且确认 token 失效：unauthorized，不再自动重连', () async {
     final prefs = await mockPrefs();
-    final probe = await ServerSocket.bind(InternetAddress.loopbackIpv4, 0);
+    final probe = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = probe.port;
     await probe.close();
 

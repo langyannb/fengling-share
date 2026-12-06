@@ -39,9 +39,19 @@ class Outbox {
   /// 服务端按 `client_msg_id` 幂等，重发的代价只是多一次 ack，后续会再被删掉。
   Future<void> add(OutgoingSend send) async {
     if (send.clientMsgId.isEmpty) return;
-    final list = [...await all()];
-    list.removeWhere((item) => item.clientMsgId == send.clientMsgId);
-    await _save([...list, send]);
+    final list = await all();
+    final next = <OutgoingSend>[];
+    var replaced = false;
+    for (final item in list) {
+      if (item.clientMsgId == send.clientMsgId) {
+        next.add(send); // 原地替换，保持入队顺序（重发时先发最早的那条）
+        replaced = true;
+      } else {
+        next.add(item);
+      }
+    }
+    if (!replaced) next.add(send);
+    await _save(next);
   }
 
   Future<void> remove(String clientMsgId) async {
