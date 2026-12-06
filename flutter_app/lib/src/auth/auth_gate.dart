@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
 import '../pages/login_page.dart';
@@ -21,11 +22,33 @@ class AuthGate extends ConsumerStatefulWidget {
 }
 
 class _AuthGateState extends ConsumerState<AuthGate> {
+  late final AuthSession _session;
+
   @override
   void initState() {
     super.initState();
+    // 页面被压栈时 home 不一定重建，所以直接监听会话，401 时可靠地清栈。
+    _session = ref.read(authSessionProvider);
+    _session.addListener(_onAuthChanged);
     // 不能直接 await：首帧要先画出 splash。
     Future.microtask(_restore);
+  }
+
+  @override
+  void dispose() {
+    _session.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (_session.status != AuthStatus.signedIn &&
+        _session.status != AuthStatus.signedOut) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      prism.rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+    });
+    if (mounted) setState(() {});
   }
 
   Future<void> _restore() async {
@@ -37,19 +60,6 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(authSessionProvider);
-    ref.listen<AuthSession>(authSessionProvider, (previous, next) {
-      final changed = previous?.status != next.status;
-      if (!changed) return;
-      if (next.status != AuthStatus.signedIn &&
-          next.status != AuthStatus.signedOut) {
-        return;
-      }
-      // 注册/登录成功后清掉压栈的表单页；401 时清掉当前浏览页回登录页。
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        Navigator.of(context).popUntil((route) => route.isFirst);
-      });
-    });
 
     switch (session.status) {
       case AuthStatus.checking:

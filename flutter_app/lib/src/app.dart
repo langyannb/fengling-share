@@ -22,6 +22,7 @@ class FenglingApp extends StatelessWidget {
         final dark = controller.schemeFor(Brightness.dark);
         final mode = controller.glassMode;
         return prism.PrismApp(
+          navigatorKey: prism.rootNavigatorKey,
           title: '风铃分享',
           locale: const Locale('zh', 'CN'),
           localizationsDelegates: const [AppUiLocalizations.delegate],
