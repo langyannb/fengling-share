@@ -33,7 +33,7 @@ class ThemeController extends ChangeNotifier {
 
   bool get forceFallback => _forceFallback;
 
-  int get effectiveSeed => effectiveSeed(
+  int get activeSeed => effectiveSeed(
     useDynamicColor: _state.useDynamicColor,
     seed: _state.seed,
     system: systemColors,
@@ -49,7 +49,7 @@ class ThemeController extends ChangeNotifier {
   );
 
   prism.ColorScheme schemeFor(Brightness brightness) {
-    final seed = effectiveSeed;
+    final seed = activeSeed;
     final key =
         '${brightness.name}|$seed|'
         '${_state.style.storageName}|${_state.spec.storageName}';

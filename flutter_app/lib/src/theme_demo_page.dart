@@ -146,7 +146,7 @@ class _ThemeDemoPageState extends State<ThemeDemoPage> {
 
   Widget _seedSection(BuildContext context, ThemeState state) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final activeSeed = _controller.effectiveSeed;
+    final activeSeed = _controller.activeSeed;
     return _Section(
       title: '种子色',
       child: Column(
@@ -559,7 +559,7 @@ class _Header extends StatelessWidget {
         const SizedBox(height: AppSpacing.sm),
         Text(
           '${state.mode.name} · ${state.style.label} · ${state.spec.storageName}'
-          ' · seed ${_hex(Color(controller.effectiveSeed))}',
+          ' · seed ${_hex(Color(controller.activeSeed))}',
           style: prism.AppTextStyle.caption1
               .of(context)
               .copyWith(color: scheme.onSurfaceVariant),
@@ -643,7 +643,9 @@ class _TransitionDemoPageState extends State<_TransitionDemoPage>
     duration: _springDuration,
   );
   late final Animation<double> _spring = _controller.drive(
-    prism.SpringCurve(prism.dropletSpring, seconds: _springSeconds),
+    CurveTween(
+      curve: prism.SpringCurve(prism.dropletSpring, seconds: _springSeconds),
+    ),
   );
 
   @override

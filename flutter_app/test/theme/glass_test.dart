@@ -59,7 +59,9 @@ void main() {
     var loads = 0;
     final capability = await probeGlassCapability(
       shaderSupported: () => false,
-      loadShader: () async => loads++,
+      loadShader: () async {
+        loads++;
+      },
     );
     expect(capability.shaderSupported, isFalse);
     expect(capability.shaderLoaded, isFalse);
