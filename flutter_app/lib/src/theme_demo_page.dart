@@ -542,6 +542,11 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final state = controller.state;
+    final modeLabel = switch (state.mode) {
+      prism.ThemeMode.system => '跟随系统',
+      prism.ThemeMode.light => '浅色',
+      prism.ThemeMode.dark => '深色',
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -558,7 +563,7 @@ class _Header extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          '${state.mode.name} · ${state.style.label} · ${state.spec.storageName}'
+          '$modeLabel · ${state.style.label} · ${state.spec.storageName}'
           ' · seed ${_hex(Color(controller.activeSeed))}',
           style: prism.AppTextStyle.caption1
               .of(context)

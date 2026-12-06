@@ -28,8 +28,8 @@ enum PaletteStyle {
 
 /// 旧版 `SpecVersionOption` 的持久化名（Settings.colorSpec）。
 enum ColorSpecVersion {
-  v2021('V2021', 'Material 3 (2021)', monet.SpecVersion.spec2021),
-  v2025('V2025', 'Material 3 Expressive (2025)', monet.SpecVersion.spec2025);
+  v2021('V2021', '2021', monet.SpecVersion.spec2021),
+  v2025('V2025', '2025 Expressive', monet.SpecVersion.spec2025);
 
   const ColorSpecVersion(this.storageName, this.label, this.version);
 
