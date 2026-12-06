@@ -1,0 +1,16 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+# 本地 Android 配置（含签名口令，绝不入库）
+android/local.properties
+android/key.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+# IDE
+.idea/
+*.iml

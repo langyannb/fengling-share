@@ -1,0 +1,96 @@
+name: Flutter 构建
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-build.yml'
+  pull_request:
+    paths:
+      - 'flutter_app/**'
+  workflow_dispatch:
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 编译 Flutter debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 安装 Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: 版本快照
+        run: |
+          flutter --version
+          echo "--- gradle wrapper"
+          grep -E '^distributionUrl' flutter_app/android/gradle/wrapper/gradle-wrapper.properties
+          echo "--- AGP / Kotlin"
+          grep -E 'com\.android\.application|kotlin\.android' flutter_app/android/settings.gradle.kts
+          echo "--- SDK 版本"
+          cat flutter_app/android/gradle/libs.versions.toml
+
+      - name: Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Android SDK 平台 37
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" \
+            || echo "::warning::android-37 预装失败, 交给 AGP 自动下载"
+          ls "$ANDROID_SDK_ROOT/platforms" || true
+
+      - name: 取依赖
+        working-directory: flutter_app
+        run: flutter pub get
+
+      # 首次跑先不拦：lint 提示不该挡住出包，编译错误会自己让下一步失败。
+      - name: 静态检查
+        working-directory: flutter_app
+        continue-on-error: true
+        run: flutter analyze
+
+      - name: 编译 debug APK
+        working-directory: flutter_app
+        run: flutter build apk --debug
+
+      - name: 收集 APK
+        run: |
+          mkdir -p artifact
+          find flutter_app -name '*.apk' -path '*outputs*' -print -exec cp {} artifact/ \;
+          ls -l artifact
+          test -n "$(ls -A artifact)" || { echo "没有产出 APK"; exit 1; }
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fengling-flutter-debug-${{ github.run_number }}-${{ github.sha }}
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 失败提示
+        if: failure()
+        run: |
+          echo "### Flutter 编译失败" >> "$GITHUB_STEP_SUMMARY"
+          echo "查看日志: gh run view ${{ github.run_id }} -R ${{ github.repository }} --log-failed" >> "$GITHUB_STEP_SUMMARY"
