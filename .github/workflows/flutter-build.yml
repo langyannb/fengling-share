@@ -60,6 +60,23 @@ jobs:
             || echo "::warning::android-37 预装失败, 交给 AGP 自动下载"
           ls "$ANDROID_SDK_ROOT/platforms" || true
 
+      # 真机上已经装了同 applicationId 的正式包，debug 签名装不上去；
+      # 有密钥就额外出 release 包，用同一套签名覆盖升级。
+      - name: 还原签名密钥
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p keystore
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/fengling.jks
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+            echo "签名密钥已还原"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 KEYSTORE_BASE64，只能出 debug 包"
+          fi
+
       - name: 取依赖
         working-directory: flutter_app
         run: flutter pub get
@@ -74,12 +91,25 @@ jobs:
         working-directory: flutter_app
         run: flutter build apk --debug
 
+      - name: 编译 release APK（同签名，可覆盖升级）
+        if: steps.keystore.outputs.has_key == 'true'
+        working-directory: flutter_app
+        env:
+          FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: flutter build apk --release
+
       - name: 收集 APK
         run: |
           mkdir -p artifact
           find flutter_app -name '*.apk' -path '*outputs*' -print -exec cp {} artifact/ \;
           ls -l artifact
           test -n "$(ls -A artifact)" || { echo "没有产出 APK"; exit 1; }
+          BT="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          for apk in artifact/*.apk; do
+            echo "--- $apk"
+            echo "sha256: $(sha256sum "$apk" | cut -d' ' -f1)"
+            "$BT/apksigner" verify --print-certs "$apk" 2>/dev/null | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
+          done
 
       - name: 上传 APK
         uses: actions/upload-artifact@v4
