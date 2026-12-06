@@ -128,7 +128,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     final api = ref.read(fenglingApiProvider);
     try {
       switch (action) {
-        case _MemberAction.mute10:
+        case _MemberAction.mute10: {
           final left = await api.adminUserMute(
             userId: member.id,
             groupId: widget.groupId,
@@ -141,7 +141,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             message: left.isEmpty ? '已禁言 10 分钟。' : '已禁言：$left',
           );
           break;
-        case _MemberAction.mute60:
+        }
+        case _MemberAction.mute60: {
           final left = await api.adminUserMute(
             userId: member.id,
             groupId: widget.groupId,
@@ -154,7 +155,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             message: left.isEmpty ? '已禁言 1 小时。' : '已禁言：$left',
           );
           break;
-        case _MemberAction.muteForever:
+        }
+        case _MemberAction.muteForever: {
           await api.adminUserMute(
             userId: member.id,
             groupId: widget.groupId,
@@ -167,7 +169,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             message: '${member.displayName} 不能再在群里发言。',
           );
           break;
-        case _MemberAction.unmute:
+        }
+        case _MemberAction.unmute: {
           await api.adminUserUnmute(
             userId: member.id,
             groupId: widget.groupId,
@@ -179,7 +182,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             message: '${member.displayName} 可以正常发言了。',
           );
           break;
-        case _MemberAction.kick:
+        }
+        case _MemberAction.kick: {
           final confirmed = await confirmDialog(
             context,
             title: '把 ${member.displayName} 移出群？',
@@ -199,6 +203,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             message: '${member.displayName} 已不在群里。',
           );
           break;
+        }
       }
       await _reload();
     } catch (error) {

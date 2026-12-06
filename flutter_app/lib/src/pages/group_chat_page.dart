@@ -675,7 +675,9 @@ class _MessageRow extends StatelessWidget {
         width: pending.videoW,
         height: pending.videoH,
         duration: pending.videoDuration,
-        onTap: pending.video.isEmpty ? null : () => onVideo(pending.video),
+        onTap: pending.video.isEmpty || failed
+            ? null
+            : () => onVideo(pending.video),
       );
     } else {
       final text = message?.content ?? pending?.content ?? '';
@@ -889,7 +891,7 @@ class _NoticeBar extends StatelessWidget {
         color: scheme.primary.withValues(alpha: 0.08),
         child: Row(
           children: [
-            Icon(CupertinoIcons.megaphone, size: 14, color: scheme.primary),
+            Icon(CupertinoIcons.bell, size: 14, color: scheme.primary),
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(

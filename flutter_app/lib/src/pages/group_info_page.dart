@@ -242,14 +242,20 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
             prism.Card(
               onPressed: _busy
                   ? null
-                  : (widget.isAdmin ? _editNotice : _viewNotice),
+                  : () {
+                      if (widget.isAdmin) {
+                        _editNotice();
+                      } else {
+                        _viewNotice();
+                      }
+                    },
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      const Icon(CupertinoIcons.megaphone, size: 18),
+                      const Icon(CupertinoIcons.bell, size: 18),
                       const SizedBox(width: AppSpacing.xs),
                       Text(
                         '群公告',
