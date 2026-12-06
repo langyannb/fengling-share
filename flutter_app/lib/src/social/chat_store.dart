@@ -19,6 +19,12 @@ class PendingMessage {
     this.image = '',
     this.imageW = 0,
     this.imageH = 0,
+    this.localVideoPath = '',
+    this.video = '',
+    this.videoW = 0,
+    this.videoH = 0,
+    this.videoDuration = 0,
+    this.videoSize = 0,
     this.createdAt = '',
     this.status = SendStatus.pending,
     this.error = '',
@@ -36,16 +42,29 @@ class PendingMessage {
   final String image;
   final int imageW;
   final int imageH;
+  final String localVideoPath;
+  final String video;
+  final int videoW;
+  final int videoH;
+  final int videoDuration;
+  final int videoSize;
   final String createdAt;
   final SendStatus status;
   final String error;
 
   bool get isImage => localImagePath.isNotEmpty || image.isNotEmpty;
 
+  bool get isVideo => localVideoPath.isNotEmpty || video.isNotEmpty;
+
   PendingMessage copyWith({
     String? image,
     int? imageW,
     int? imageH,
+    String? video,
+    int? videoW,
+    int? videoH,
+    int? videoDuration,
+    int? videoSize,
     SendStatus? status,
     String? error,
   }) => PendingMessage(
@@ -59,6 +78,12 @@ class PendingMessage {
     image: image ?? this.image,
     imageW: imageW ?? this.imageW,
     imageH: imageH ?? this.imageH,
+    localVideoPath: localVideoPath,
+    video: video ?? this.video,
+    videoW: videoW ?? this.videoW,
+    videoH: videoH ?? this.videoH,
+    videoDuration: videoDuration ?? this.videoDuration,
+    videoSize: videoSize ?? this.videoSize,
     createdAt: createdAt,
     status: status ?? this.status,
     error: error ?? this.error,
@@ -133,6 +158,12 @@ class ChatStore {
     String image = '',
     int imageW = 0,
     int imageH = 0,
+    String localVideoPath = '',
+    String video = '',
+    int videoW = 0,
+    int videoH = 0,
+    int videoDuration = 0,
+    int videoSize = 0,
     String createdAt = '',
   }) {
     _seq++;
@@ -147,6 +178,12 @@ class ChatStore {
       image: image,
       imageW: imageW,
       imageH: imageH,
+      localVideoPath: localVideoPath,
+      video: video,
+      videoW: videoW,
+      videoH: videoH,
+      videoDuration: videoDuration,
+      videoSize: videoSize,
       createdAt: createdAt,
     );
     _pending.add(pending);
@@ -208,15 +245,15 @@ class ChatStore {
         userId: pending.userId,
         nickname: pending.nickname,
         avatar: pending.avatar,
-        msgType: '',
+        msgType: pending.isVideo ? 'video' : '',
         content: pending.content,
         image: pending.image,
         imageW: pending.imageW,
         imageH: pending.imageH,
-        video: '',
-        videoW: 0,
-        videoH: 0,
-        videoDuration: 0,
+        video: pending.video,
+        videoW: pending.videoW,
+        videoH: pending.videoH,
+        videoDuration: pending.videoDuration,
         at: const [],
         quoteId: 0,
         quoteNickname: '',

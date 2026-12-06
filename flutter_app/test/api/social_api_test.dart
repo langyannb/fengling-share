@@ -257,4 +257,176 @@ void main() {
     expect(uploaded.width, 1600);
     expect(uploaded.height, 1200);
   });
+
+  test('social_group_join / social_group_leave：group_id 进请求，回成员数', () async {
+    final api = await apiWith({
+      'social_group_join': {
+        'group_id': 8,
+        'joined': 1,
+        'already': 0,
+        'member_count': 14,
+      },
+      'social_group_leave': {'group_id': 8, 'left': 1, 'member_count': 13},
+    });
+    expect(await api.socialGroupJoin(8), 14);
+    expect(lastBody(), {'group_id': 8});
+    expect(await api.socialGroupLeave(8), 13);
+    expect(lastBody(), {'group_id': 8});
+  });
+
+  test('social_group_members：群角色与禁言状态解析', () async {
+    final api = await apiWith({
+      'social_group_members': {
+        'list': [
+          {
+            'id': 8,
+            'username': 'action',
+            'nickname': 'test',
+            'avatar': 'https://cdn/a.jpg',
+            'role': 'member',
+            'global_role': 'user',
+            'is_admin': 0,
+            'joined_at': '2026-12-01 10:00:00',
+            'muted': 1,
+            'mute_left': '还剩 9 分钟',
+            'mute_reason': '刷屏',
+          },
+          {
+            'id': 1,
+            'username': 'zjyzjy',
+            'nickname': '浪颜',
+            'avatar': '',
+            'role': 'owner',
+            'global_role': 'admin',
+            'is_admin': 1,
+            'joined_at': '2026-11-01 10:00:00',
+            'muted': 0,
+            'mute_left': '',
+            'mute_reason': '',
+          },
+        ],
+        'page': 1,
+        'page_size': 30,
+        'total': 2,
+        'is_member': 1,
+        'member_count': 2,
+      },
+    });
+    final page = await api.socialGroupMembers(groupId: 8);
+    expect(lastBody(), {'group_id': 8, 'page': 1, 'page_size': 30});
+    expect(page.total, 2);
+    expect(page.hasMore, isFalse);
+    expect(page.list.first.mutedNow, isTrue);
+    expect(page.list.first.muteLeft, '还剩 9 分钟');
+    expect(page.list.last.isOwner, isTrue);
+    expect(page.list.last.isSiteAdmin, isTrue);
+  });
+
+  test('social_group_images：相册分页与图片地址', () async {
+    final api = await apiWith({
+      'social_group_images': {
+        'list': [
+          {
+            'id': 77,
+            'user_id': 8,
+            'nickname': 'test',
+            'username': 'action',
+            'avatar': '',
+            'image': 'https://cdn/chat/a.jpg',
+            'image_w': 1200,
+            'image_h': 800,
+            'created_at': '2026-12-06 22:00:00',
+          },
+        ],
+        'page': 1,
+        'page_size': 30,
+        'total': 1,
+        'has_more': false,
+      },
+    });
+    final page = await api.socialGroupImages(groupId: 8);
+    expect(lastBody(), {'group_id': 8, 'page': 1, 'page_size': 30});
+    expect(page.list.single.image, 'https://cdn/chat/a.jpg');
+    expect(page.list.single.imageW, 1200);
+    expect(page.hasMore, isFalse);
+  });
+
+  test('公告 / 全体禁言 / 免打扰：请求字段与回执', () async {
+    final api = await apiWith({
+      'social_group_notice_set': {'ok': true, 'notified': true},
+      'social_group_allmute_set': {'group_id': 8, 'all_muted': 1},
+      'social_mute_set': {'group_id': 8, 'muted': 1},
+    });
+    await api.socialGroupNoticeSet(groupId: 8, notice: '今晚维护');
+    expect(lastBody(), {'group_id': 8, 'notice': '今晚维护'});
+    expect(await api.socialGroupAllMuteSet(groupId: 8, muted: true), isTrue);
+    expect(lastBody(), {'group_id': 8, 'muted': 1});
+    await api.socialMuteSet(groupId: 8, muted: true);
+    expect(lastBody(), {'group_id': 8, 'muted': 1});
+  });
+
+  test('禁言 / 解除 / 踢人：请求字段', () async {
+    final api = await apiWith({
+      'admin_user_mute': {
+        'user_id': 8,
+        'group_id': 8,
+        'until_at': '',
+        'left_text': '还剩 10 分钟',
+        'reason': '',
+      },
+      'admin_user_unmute': {'user_id': 8, 'group_id': 8, 'removed': 1},
+      'admin_group_member_remove': {
+        'group_id': 8,
+        'user_id': 8,
+        'removed': 1,
+        'member_count': 12,
+      },
+    });
+    expect(
+      await api.adminUserMute(userId: 8, groupId: 8, minutes: 10),
+      '还剩 10 分钟',
+    );
+    expect(lastBody(), {'user_id': 8, 'group_id': 8, 'minutes': 10});
+    await api.adminUserUnmute(userId: 8, groupId: 8);
+    expect(lastBody(), {'user_id': 8, 'group_id': 8});
+    await api.adminGroupMemberRemove(groupId: 8, userId: 8);
+    expect(lastBody(), {'group_id': 8, 'user_id': 8});
+  });
+
+  test('video_config：开关与大小上限', () async {
+    final api = await apiWith({
+      'video_config': {'enabled': 1, 'max_mb': 100},
+    });
+    final config = await api.videoConfig();
+    expect(config.isEnabled, isTrue);
+    expect(config.maxMb, 100);
+    expect(requests.single.method, 'GET');
+  });
+
+  test('social_video_upload：multipart 字段 file，回地址与元数据', () async {
+    final dir = await Directory.systemTemp.createTemp('social_video_test');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/a.mp4')..writeAsBytesSync([1, 2, 3]);
+
+    final api = await apiWith({
+      'social_video_upload': {
+        'url': 'https://cdn/chat/a.mp4',
+        'size': 3,
+        'width': 1280,
+        'height': 720,
+        'duration': 12,
+        'cleaned': 0,
+      },
+    });
+    final uploaded = await api.socialVideoUpload(file);
+    expect(requests.single.method, 'POST');
+    expect(
+      requests.single.headers['content-type'],
+      startsWith('multipart/form-data'),
+    );
+    expect(uploaded.url, 'https://cdn/chat/a.mp4');
+    expect(uploaded.width, 1280);
+    expect(uploaded.height, 720);
+    expect(uploaded.duration, 12);
+  });
 }

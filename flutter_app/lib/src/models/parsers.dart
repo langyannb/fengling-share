@@ -271,3 +271,71 @@ UploadedImage parseUploadedImage(Map<String, dynamic> json) => UploadedImage(
       width: JsonConvert.intOr(json['width']),
       height: JsonConvert.intOr(json['height']),
     );
+
+SocialGroupMember parseSocialGroupMember(Map<String, dynamic> json) =>
+    SocialGroupMember(
+      id: JsonConvert.intOr(json['id']),
+      username: JsonConvert.asString(json['username']),
+      nickname: JsonConvert.asString(json['nickname']),
+      avatar: JsonConvert.asString(json['avatar']),
+      role: JsonConvert.asString(json['role'], 'member'),
+      globalRole: JsonConvert.asString(json['global_role'], 'user'),
+      isAdmin: JsonConvert.intOr(json['is_admin']),
+      joinedAt: JsonConvert.asString(json['joined_at']),
+      muted: JsonConvert.intOr(json['muted']),
+      muteLeft: JsonConvert.asString(json['mute_left']),
+      muteReason: JsonConvert.asString(json['mute_reason']),
+    );
+
+/// `social_group_members`：`data = {list, page, page_size, total, is_member,
+/// member_count}`。
+SocialGroupMembersPage parseSocialGroupMembersPage(Map<String, dynamic> json) =>
+    SocialGroupMembersPage(
+      list: [
+        for (final item in _objectList(json['list']))
+          parseSocialGroupMember(item),
+      ],
+      page: JsonConvert.intOr(json['page'], 1),
+      pageSize: JsonConvert.intOr(json['page_size'], 30),
+      total: JsonConvert.intOr(json['total']),
+      isMember: JsonConvert.intOr(json['is_member']),
+      memberCount: JsonConvert.intOr(json['member_count']),
+    );
+
+GroupImage parseGroupImage(Map<String, dynamic> json) => GroupImage(
+      id: JsonConvert.intOr(json['id']),
+      userId: JsonConvert.intOr(json['user_id']),
+      nickname: JsonConvert.asString(json['nickname']),
+      username: JsonConvert.asString(json['username']),
+      avatar: JsonConvert.asString(json['avatar']),
+      image: JsonConvert.asString(json['image']),
+      imageW: JsonConvert.intOr(json['image_w']),
+      imageH: JsonConvert.intOr(json['image_h']),
+      createdAt: JsonConvert.asString(json['created_at']),
+    );
+
+/// `social_group_images`：`data = {list, page, page_size, total, has_more}`。
+GroupImagesPage parseGroupImagesPage(Map<String, dynamic> json) =>
+    GroupImagesPage(
+      list: [
+        for (final item in _objectList(json['list'])) parseGroupImage(item),
+      ],
+      page: JsonConvert.intOr(json['page'], 1),
+      pageSize: JsonConvert.intOr(json['page_size'], 30),
+      total: JsonConvert.intOr(json['total']),
+      hasMore: JsonConvert.asBool(json['has_more']),
+    );
+
+VideoConfig parseVideoConfig(Map<String, dynamic> json) => VideoConfig(
+      enabled: JsonConvert.intOr(json['enabled']),
+      maxMb: JsonConvert.intOr(json['max_mb']),
+    );
+
+UploadedVideo parseUploadedVideo(Map<String, dynamic> json) => UploadedVideo(
+      url: JsonConvert.asString(json['url']),
+      size: JsonConvert.intOr(json['size']),
+      width: JsonConvert.intOr(json['width']),
+      height: JsonConvert.intOr(json['height']),
+      duration: JsonConvert.intOr(json['duration']),
+      cleaned: JsonConvert.intOr(json['cleaned']),
+    );

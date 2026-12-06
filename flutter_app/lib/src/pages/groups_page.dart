@@ -13,11 +13,18 @@ import 'group_chat_page.dart';
 import 'page_bar.dart';
 
 /// 「群组」tab：群列表（最后一条摘要、时间、未读数），下拉刷新，点进消息流。
-class GroupsPage extends ConsumerWidget {
+class GroupsPage extends ConsumerStatefulWidget {
   const GroupsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<GroupsPage> createState() => _GroupsPageState();
+}
+
+class _GroupsPageState extends ConsumerState<GroupsPage> {
+  bool _joining = false;
+
+  @override
+  Widget build(BuildContext context) {
     final groups = ref.watch(socialGroupsProvider);
     return PageBody(
       child: groups.when(
@@ -32,22 +39,33 @@ class GroupsPage extends ConsumerWidget {
             ref.invalidate(socialGroupsProvider);
             await ref.read(socialGroupsProvider.future);
           },
-          onOpen: (group) => _open(context, ref, group),
+          onOpen: _open,
+          onJoin: _join,
         ),
       ),
     );
   }
 
-  Future<void> _open(
-    BuildContext context,
-    WidgetRef ref,
-    SocialGroup group,
-  ) async {
+  Future<void> _join(SocialGroup group) async {
+    if (_joining) return;
+    setState(() => _joining = true);
+    try {
+      await ref.read(fenglingApiProvider).socialGroupJoin(group.id);
+      ref.invalidate(socialGroupsProvider);
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '加入失败', message: messageOf(error));
+    } finally {
+      if (mounted) setState(() => _joining = false);
+    }
+  }
+
+  Future<void> _open(SocialGroup group) async {
     await prism.BaseNavigator.push(
       context,
       GroupChatPage(group: group),
     );
-    if (!context.mounted) return;
+    if (!mounted) return;
     // 退出后列表未读数归零：进群时已 social_read，回来再拉一次群列表。
     ref.invalidate(socialGroupsProvider);
   }
@@ -58,11 +76,13 @@ class _GroupsBody extends StatelessWidget {
     required this.groups,
     required this.onRefresh,
     required this.onOpen,
+    required this.onJoin,
   });
 
   final List<SocialGroup> groups;
   final Future<void> Function() onRefresh;
   final void Function(SocialGroup group) onOpen;
+  final void Function(SocialGroup group) onJoin;
 
   @override
   Widget build(BuildContext context) {
@@ -124,6 +144,7 @@ class _GroupsBody extends StatelessWidget {
               child: _GroupRow(
                 group: groups[index],
                 onTap: () => onOpen(groups[index]),
+                onJoin: () => onJoin(groups[index]),
               ),
             ),
           ),
@@ -134,10 +155,15 @@ class _GroupsBody extends StatelessWidget {
 }
 
 class _GroupRow extends StatelessWidget {
-  const _GroupRow({required this.group, required this.onTap});
+  const _GroupRow({
+    required this.group,
+    required this.onTap,
+    required this.onJoin,
+  });
 
   final SocialGroup group;
   final VoidCallback onTap;
+  final VoidCallback onJoin;
 
   @override
   Widget build(BuildContext context) {
@@ -175,10 +201,7 @@ class _GroupRow extends StatelessWidget {
                               .copyWith(color: scheme.onSurface),
                         ),
                       ),
-                      if (!group.joined) ...[
-                        const SizedBox(width: AppSpacing.xxs),
-                        const prism.Chip(label: '未加入'),
-                      ] else if (group.atMe == 1) ...[
+                      if (group.joined && group.atMe == 1) ...[
                         const SizedBox(width: AppSpacing.xxs),
                         const prism.Chip(label: '@我'),
                       ],
@@ -200,17 +223,25 @@ class _GroupRow extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  formatGroupTime(group.lastTime),
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                if (group.unread > 0)
-                  _UnreadBadge(count: group.unread)
-                else
-                  const SizedBox(height: 18),
+                if (!group.joined)
+                  prism.TonalButton(
+                    label: '加入',
+                    size: prism.TonalButtonSize.compact,
+                    onPressed: onJoin,
+                  )
+                else ...[
+                  Text(
+                    formatGroupTime(group.lastTime),
+                    style: prism.AppTextStyle.caption2
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  if (group.unread > 0)
+                    _UnreadBadge(count: group.unread)
+                  else
+                    const SizedBox(height: 18),
+                ],
               ],
             ),
           ],

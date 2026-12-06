@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/fengling_api.dart';
 import '../models/social.dart';
+import 'group_rules.dart';
 import '../network/api_exception.dart';
 import '../realtime/ws_connection.dart';
 import '../realtime/ws_errors.dart';
@@ -39,7 +40,7 @@ class ChatController extends ChangeNotifier {
   }
 
   final FenglingApi api;
-  final SocialGroup group;
+  SocialGroup group;
   final int myId;
   final String myNickname;
   final String myAvatar;
@@ -54,6 +55,7 @@ class ChatController extends ChangeNotifier {
   RealtimeState _connectionState;
   Timer? _readTimer;
   bool _disposed = false;
+  VideoConfig? _videoConfig;
 
   bool loading = true;
   String? loadError;
@@ -137,6 +139,12 @@ class ChatController extends ChangeNotifier {
     await _deliver(pending);
   }
 
+  /// 群信息页改了公告/全体禁言后，聊天页同步最新快照。
+  void updateGroup(SocialGroup next) {
+    group = next;
+    _notify();
+  }
+
   /// 发图片：先展示本地文件（pending），上传成功后再发，失败可点气泡重试。
   Future<void> sendImage(File file) async {
     if (!group.joined) return;
@@ -165,6 +173,52 @@ class ChatController extends ChangeNotifier {
     await _uploadThenDeliver(pending, file);
   }
 
+  /// 发视频：先按 video_config 校验开关与大小（超限直接标红，不静默失败），
+  /// 再上传拿地址，最后走 WS 发送。
+  Future<void> sendVideo(File file, {int durationSeconds = 0}) async {
+    if (!group.joined) return;
+    final pending = store.addPending(
+      clientMsgId: newClientMsgId(),
+      userId: myId,
+      nickname: myNickname,
+      avatar: myAvatar,
+      localVideoPath: file.path,
+      createdAt: _nowText(),
+    );
+    _notify();
+
+    var config = _videoConfig;
+    if (config == null) {
+      try {
+        final loaded = await api.videoConfig();
+        _videoConfig = loaded;
+        config = loaded;
+      } catch (error) {
+        if (store.markFailed(pending.clientMsgId, _messageOf(error))) _notify();
+        return;
+      }
+    }
+    final cfg = config;
+    if (!cfg.isEnabled) {
+      if (store.markFailed(pending.clientMsgId, '视频消息功能未开启')) _notify();
+      return;
+    }
+    final tooLong = videoDurationError(durationSeconds);
+    if (tooLong != null) {
+      if (store.markFailed(pending.clientMsgId, tooLong)) _notify();
+      return;
+    }
+    final limit = videoSizeError(
+      maxMb: cfg.maxMb,
+      bytes: file.lengthSync(),
+    );
+    if (limit != null) {
+      if (store.markFailed(pending.clientMsgId, limit)) _notify();
+      return;
+    }
+    await _uploadThenDeliverVideo(pending, file);
+  }
+
   Future<void> retry(String clientMsgId) async {
     final pending = store.pendingOf(clientMsgId);
     if (pending == null || pending.status != SendStatus.failed) return;
@@ -172,6 +226,10 @@ class ChatController extends ChangeNotifier {
     _notify();
     if (pending.isImage && pending.image.isEmpty) {
       await _uploadThenDeliver(pending, File(pending.localImagePath));
+      return;
+    }
+    if (pending.isVideo && pending.video.isEmpty) {
+      await _uploadThenDeliverVideo(pending, File(pending.localVideoPath));
       return;
     }
     await _deliver(pending);
@@ -204,6 +262,27 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  Future<void> _uploadThenDeliverVideo(
+    PendingMessage pending,
+    File file,
+  ) async {
+    try {
+      final uploaded = await api.socialVideoUpload(file);
+      final next = pending.copyWith(
+        video: uploaded.url,
+        videoW: uploaded.width,
+        videoH: uploaded.height,
+        videoDuration: uploaded.duration,
+        videoSize: uploaded.size,
+      );
+      if (!store.updatePending(next)) return;
+      _notify();
+      await _deliver(next);
+    } catch (error) {
+      if (store.markFailed(pending.clientMsgId, _messageOf(error))) _notify();
+    }
+  }
+
   Future<void> _deliver(PendingMessage pending) async {
     try {
       final ack = await _send(
@@ -214,6 +293,12 @@ class ChatController extends ChangeNotifier {
           image: pending.image,
           imageW: pending.imageW,
           imageH: pending.imageH,
+          video: pending.video,
+          videoW: pending.videoW,
+          videoH: pending.videoH,
+          videoDuration: pending.videoDuration,
+          videoSize: pending.videoSize,
+          msgType: pending.isVideo ? 'video' : '',
         ),
       );
       if (ack.id <= 0) {

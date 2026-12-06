@@ -202,3 +202,133 @@ String formatGroupTime(String raw, {DateTime? now}) {
   }
   return raw.substring(5, 10);
 }
+
+/// `social_group_members` 列表项：user_brief + 群角色 + 禁言状态。
+///
+/// `role` 是**群角色**（owner/admin/member），全站角色在 [globalRole]。
+class SocialGroupMember {
+  const SocialGroupMember({
+    required this.id,
+    required this.username,
+    required this.nickname,
+    required this.avatar,
+    required this.role,
+    required this.globalRole,
+    required this.isAdmin,
+    required this.joinedAt,
+    required this.muted,
+    required this.muteLeft,
+    required this.muteReason,
+  });
+
+  final int id;
+  final String username;
+  final String nickname;
+  final String avatar;
+  final String role;
+  final String globalRole;
+  final int isAdmin;
+  final String joinedAt;
+  final int muted;
+  final String muteLeft;
+  final String muteReason;
+
+  String get displayName => nickname.trim().isNotEmpty ? nickname : username;
+
+  bool get isOwner => role == 'owner';
+  bool get isGroupAdmin => role == 'owner' || role == 'admin';
+  bool get isSiteAdmin => isAdmin == 1 || globalRole == 'admin';
+  bool get mutedNow => muted == 1;
+}
+
+/// `social_group_members` 的一页。
+class SocialGroupMembersPage {
+  const SocialGroupMembersPage({
+    required this.list,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.isMember,
+    required this.memberCount,
+  });
+
+  final List<SocialGroupMember> list;
+  final int page;
+  final int pageSize;
+  final int total;
+  final int isMember;
+  final int memberCount;
+
+  bool get hasMore => page * pageSize < total;
+}
+
+/// `GroupImage`：群相册的一项（未撤回且有图的群消息）。
+class GroupImage {
+  const GroupImage({
+    required this.id,
+    required this.userId,
+    required this.nickname,
+    required this.username,
+    required this.avatar,
+    required this.image,
+    required this.imageW,
+    required this.imageH,
+    required this.createdAt,
+  });
+
+  final int id;
+  final int userId;
+  final String nickname;
+  final String username;
+  final String avatar;
+  final String image;
+  final int imageW;
+  final int imageH;
+  final String createdAt;
+}
+
+/// `social_group_images` 的一页。
+class GroupImagesPage {
+  const GroupImagesPage({
+    required this.list,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.hasMore,
+  });
+
+  final List<GroupImage> list;
+  final int page;
+  final int pageSize;
+  final int total;
+  final bool hasMore;
+}
+
+/// `video_config`：客户端视频开关与大小上限。
+class VideoConfig {
+  const VideoConfig({required this.enabled, required this.maxMb});
+
+  final int enabled;
+  final int maxMb;
+
+  bool get isEnabled => enabled == 1;
+}
+
+/// `social_video_upload` 成功后的地址与元数据。
+class UploadedVideo {
+  const UploadedVideo({
+    required this.url,
+    required this.size,
+    required this.width,
+    required this.height,
+    required this.duration,
+    required this.cleaned,
+  });
+
+  final String url;
+  final int size;
+  final int width;
+  final int height;
+  final int duration;
+  final int cleaned;
+}

@@ -1,0 +1,421 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import '../browse/browse_providers.dart';
+import '../browse/widgets/browse_states.dart';
+import '../browse/widgets/dialogs.dart';
+import '../browse/widgets/remote_image.dart';
+import '../models/social.dart';
+import '../social/group_rules.dart';
+import '../theme/tokens.dart';
+import 'page_bar.dart';
+
+enum _MemberAction { mute10, mute60, muteForever, unmute, kick }
+
+/// 群成员列表：头像、昵称、群角色、禁言状态；全站管理员可长按/点按操作。
+class GroupMembersPage extends ConsumerStatefulWidget {
+  const GroupMembersPage({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+    required this.isAdmin,
+    required this.myId,
+  });
+
+  final int groupId;
+  final String groupName;
+  final bool isAdmin;
+  final int myId;
+
+  @override
+  ConsumerState<GroupMembersPage> createState() => _GroupMembersPageState();
+}
+
+class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
+  final _scroll = ScrollController();
+  final List<SocialGroupMember> _items = [];
+  int _page = 0;
+  int _total = 0;
+  bool _loading = true;
+  bool _loadingMore = false;
+  String? _error;
+
+  bool get _hasMore => _items.length < _total;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_maybeLoadMore);
+    _load(page: 1);
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_maybeLoadMore);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _maybeLoadMore() {
+    if (!_scroll.hasClients || _loadingMore || !_hasMore) return;
+    if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 240) {
+      _load(page: _page + 1);
+    }
+  }
+
+  Future<void> _reload() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    _items.clear();
+    _page = 0;
+    await _load(page: 1);
+  }
+
+  Future<void> _load({required int page}) async {
+    if (_loadingMore) return;
+    setState(() {
+      _loadingMore = true;
+      if (page == 1) _loading = true;
+    });
+    try {
+      final result = await ref
+          .read(fenglingApiProvider)
+          .socialGroupMembers(
+            groupId: widget.groupId,
+            page: page,
+            pageSize: 30,
+          );
+      if (!mounted) return;
+      setState(() {
+        if (page == 1) _items.clear();
+        _items.addAll(result.list);
+        _page = result.page;
+        _total = result.total;
+        _loading = false;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = messageOf(error);
+      });
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
+  Future<void> _openActions(SocialGroupMember member) async {
+    if (!canModerateMember(
+      isSiteAdmin: widget.isAdmin,
+      target: member,
+      myId: widget.myId,
+    )) {
+      return;
+    }
+    final action = await prism.showFloatingDialog<_MemberAction>(
+      context: context,
+      child: _MemberActionDialog(member: member),
+    );
+    if (action == null || !mounted) return;
+    await _run(action, member);
+  }
+
+  Future<void> _run(_MemberAction action, SocialGroupMember member) async {
+    final api = ref.read(fenglingApiProvider);
+    try {
+      switch (action) {
+        case _MemberAction.mute10:
+          final left = await api.adminUserMute(
+            userId: member.id,
+            groupId: widget.groupId,
+            minutes: 10,
+          );
+          if (!mounted) return;
+          await showMessage(
+            context,
+            title: '已禁言',
+            message: left.isEmpty ? '已禁言 10 分钟。' : '已禁言：$left',
+          );
+          break;
+        case _MemberAction.mute60:
+          final left = await api.adminUserMute(
+            userId: member.id,
+            groupId: widget.groupId,
+            minutes: 60,
+          );
+          if (!mounted) return;
+          await showMessage(
+            context,
+            title: '已禁言',
+            message: left.isEmpty ? '已禁言 1 小时。' : '已禁言：$left',
+          );
+          break;
+        case _MemberAction.muteForever:
+          await api.adminUserMute(
+            userId: member.id,
+            groupId: widget.groupId,
+            minutes: 0,
+          );
+          if (!mounted) return;
+          await showMessage(
+            context,
+            title: '已永久禁言',
+            message: '${member.displayName} 不能再在群里发言。',
+          );
+          break;
+        case _MemberAction.unmute:
+          await api.adminUserUnmute(
+            userId: member.id,
+            groupId: widget.groupId,
+          );
+          if (!mounted) return;
+          await showMessage(
+            context,
+            title: '已解除禁言',
+            message: '${member.displayName} 可以正常发言了。',
+          );
+          break;
+        case _MemberAction.kick:
+          final confirmed = await confirmDialog(
+            context,
+            title: '把 ${member.displayName} 移出群？',
+            message: '移除后对方需要重新加入才能发言。',
+            confirmLabel: '移出',
+            destructive: true,
+          );
+          if (!confirmed || !mounted) return;
+          await api.adminGroupMemberRemove(
+            groupId: widget.groupId,
+            userId: member.id,
+          );
+          if (!mounted) return;
+          await showMessage(
+            context,
+            title: '已移出群聊',
+            message: '${member.displayName} 已不在群里。',
+          );
+          break;
+      }
+      await _reload();
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '操作失败', message: messageOf(error));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return prism.PrismScaffold(
+      bar: PageBar(
+        title: widget.groupName.isEmpty ? '群成员' : '${widget.groupName} · 成员',
+        leading: PageBar.back(context),
+      ),
+      body: PageBody(child: _body(context)),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    if (_loading && _items.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(AppSpacing.page),
+        children: [
+          for (var i = 0; i < 8; i++)
+            const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.md),
+              child: Row(
+                children: [
+                  prism.SkeletonPill(width: 40, height: 40),
+                  SizedBox(width: AppSpacing.sm),
+                  Expanded(child: prism.SkeletonText(width: 160)),
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+    if (_error != null && _items.isEmpty) {
+      return BrowseErrorView(message: _error!, onRetry: _reload);
+    }
+    if (_items.isEmpty) {
+      return const BrowseEmptyView(
+        label: '还没有成员',
+        description: '有人加入群聊后会出现在这里。',
+      );
+    }
+    return ListView.separated(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.sm,
+        AppSpacing.page,
+        AppSpacing.xxl,
+      ),
+      itemCount: _items.length + 1,
+      separatorBuilder: (context, _) => const SizedBox(height: AppSpacing.xxs),
+      itemBuilder: (context, index) {
+        if (index == _items.length) return _footer(context);
+        final member = _items[index];
+        final canTap = canModerateMember(
+          isSiteAdmin: widget.isAdmin,
+          target: member,
+          myId: widget.myId,
+        );
+        return prism.Card(
+          onPressed: canTap ? () => _openActions(member) : null,
+          inert: !canTap,
+          padding: EdgeInsets.zero,
+          child: _MemberRow(member: member),
+        );
+      },
+    );
+  }
+
+  Widget _footer(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    if (_loadingMore) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Center(child: prism.ActivityIndicator(size: 18)),
+      );
+    }
+    if (!_hasMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        child: Center(
+          child: Text(
+            '共 $_total 位成员',
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      child: Center(child: prism.SkeletonText(width: 60)),
+    );
+  }
+}
+
+class _MemberRow extends StatelessWidget {
+  const _MemberRow({required this.member});
+
+  final SocialGroupMember member;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final initial = member.displayName.trim().isEmpty
+        ? '?'
+        : member.displayName.trim().substring(0, 1);
+    final mute = muteStatusText(member);
+    return prism.ListRow(
+      leading: RemoteImage(
+        url: member.avatar,
+        width: 40,
+        height: 40,
+        radius: 20,
+        fallback: Container(
+          width: 40,
+          height: 40,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: scheme.primary.withValues(alpha: 0.14),
+            shape: BoxShape.circle,
+          ),
+          child: Text(
+            initial,
+            style: prism.AppTextStyle.caption1
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.primary),
+          ),
+        ),
+      ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              member.displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (member.role != 'member') ...[
+            const SizedBox(width: AppSpacing.xxs),
+            prism.Chip(
+              label: memberRoleLabel(member.role),
+              selected: member.isOwner,
+            ),
+          ],
+        ],
+      ),
+      subtitle: Text(
+        mute ?? '加入于 ${_dateText(member.joinedAt)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: prism.AppTextStyle.caption2.of(context).copyWith(
+          color: mute != null ? scheme.error : scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+  }
+}
+
+String _dateText(String raw) {
+  if (raw.length >= 10) return raw.substring(0, 10);
+  return raw.isEmpty ? '未知时间' : raw;
+}
+
+class _MemberActionDialog extends StatelessWidget {
+  const _MemberActionDialog({required this.member});
+
+  final SocialGroupMember member;
+
+  @override
+  Widget build(BuildContext context) {
+    final actions = <(_MemberAction, String)>[
+      for (final option in muteDurationOptions)
+        (
+          option.$1 == 10
+              ? _MemberAction.mute10
+              : option.$1 == 60
+              ? _MemberAction.mute60
+              : _MemberAction.muteForever,
+          option.$2,
+        ),
+      if (member.mutedNow) (_MemberAction.unmute, '取消禁言'),
+      (_MemberAction.kick, '移出群聊'),
+    ];
+    return prism.AlertDialog(
+      title: member.displayName,
+      hasFields: true,
+      actions: [
+        prism.TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('取消'),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (action, label) in actions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+              child: SizedBox(
+                width: 220,
+                child: prism.TonalButton(
+                  label: label,
+                  onPressed: () => Navigator.of(context).pop(action),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

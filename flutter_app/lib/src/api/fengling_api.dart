@@ -289,6 +289,143 @@ class FenglingApi {
     return image;
   }
 
+  /// 群成员分页（游客也能看）；`role` 是群角色，全站角色在 `global_role`。
+  Future<SocialGroupMembersPage> socialGroupMembers({
+    required int groupId,
+    int page = 1,
+    int pageSize = 30,
+    String keyword = '',
+  }) => _client.object(
+    'social_group_members',
+    parseSocialGroupMembersPage,
+    params: {
+      'group_id': groupId,
+      'page': page,
+      'page_size': pageSize,
+      if (keyword.trim().isNotEmpty) 'keyword': keyword.trim(),
+    },
+  );
+
+  /// 群相册分页：未撤回且有图的群消息，id DESC。
+  Future<GroupImagesPage> socialGroupImages({
+    required int groupId,
+    int page = 1,
+    int pageSize = 30,
+  }) => _client.object(
+    'social_group_images',
+    parseGroupImagesPage,
+    params: {'group_id': groupId, 'page': page, 'page_size': pageSize},
+  );
+
+  /// 加入群聊（幂等）；返回最新成员数。
+  Future<int> socialGroupJoin(int groupId) async {
+    final data = await _client.call(
+      'social_group_join',
+      params: {'group_id': groupId},
+    );
+    return JsonConvert.intOr(JsonConvert.asMap(data)?['member_count']);
+  }
+
+  /// 退出群聊；返回最新成员数。
+  Future<int> socialGroupLeave(int groupId) async {
+    final data = await _client.call(
+      'social_group_leave',
+      params: {'group_id': groupId},
+    );
+    return JsonConvert.intOr(JsonConvert.asMap(data)?['member_count']);
+  }
+
+  /// 群公告（仅全站管理员）；<=500 字。
+  Future<void> socialGroupNoticeSet({
+    required int groupId,
+    required String notice,
+  }) => _client.none(
+    'social_group_notice_set',
+    params: {'group_id': groupId, 'notice': notice},
+  );
+
+  /// 群全体禁言开关（仅全站管理员）；返回服务端确认后的状态。
+  Future<bool> socialGroupAllMuteSet({
+    required int groupId,
+    required bool muted,
+  }) async {
+    final data = await _client.call(
+      'social_group_allmute_set',
+      params: {'group_id': groupId, 'muted': muted ? 1 : 0},
+    );
+    return JsonConvert.intOr(JsonConvert.asMap(data)?['all_muted']) == 1;
+  }
+
+  /// 当前用户的群消息免打扰开关。
+  Future<void> socialMuteSet({
+    required int groupId,
+    required bool muted,
+  }) => _client.none(
+    'social_mute_set',
+    params: {'group_id': groupId, 'muted': muted ? 1 : 0},
+  );
+
+  /// 群内禁言（仅全站管理员）。minutes=0 为永久；返回「剩余时间」文案。
+  Future<String> adminUserMute({
+    required int userId,
+    required int groupId,
+    int minutes = 60,
+    String reason = '',
+  }) async {
+    final data = await _client.call(
+      'admin_user_mute',
+      params: {
+        'user_id': userId,
+        'group_id': groupId,
+        'minutes': minutes,
+        if (reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    return JsonConvert.asString(JsonConvert.asMap(data)?['left_text']);
+  }
+
+  /// 解除群内禁言（仅全站管理员）。
+  Future<void> adminUserUnmute({
+    required int userId,
+    required int groupId,
+  }) => _client.none(
+    'admin_user_unmute',
+    params: {'user_id': userId, 'group_id': groupId},
+  );
+
+  /// 移除群成员（仅全站管理员；后台接口，不写系统消息）。
+  Future<void> adminGroupMemberRemove({
+    required int groupId,
+    required int userId,
+  }) => _client.none(
+    'admin_group_member_remove',
+    params: {'group_id': groupId, 'user_id': userId},
+  );
+
+  /// 视频开关与大小上限（公开）。
+  Future<VideoConfig> videoConfig() =>
+      _client.object('video_config', parseVideoConfig);
+
+  /// 上传群聊视频（multipart，字段名 `file`），返回地址与尺寸/时长。
+  Future<UploadedVideo> socialVideoUpload(File file) async {
+    final data = await _client.upload('social_video_upload', file: file);
+    final map = JsonConvert.asMap(data);
+    if (map == null) {
+      throw const ApiException(
+        kind: ApiErrorKind.malformed,
+        message: '视频上传响应不是对象',
+      );
+    }
+    final video = parseUploadedVideo(map);
+    if (video.url.isEmpty) {
+      throw const ApiException(
+        kind: ApiErrorKind.malformed,
+        message: '视频上传响应缺少 url',
+      );
+    }
+    return video;
+  }
+
   Map<String, Object?> _updateParams({
     String? nickname,
     String? bio,
