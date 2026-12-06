@@ -1,0 +1,278 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import '../auth/auth_errors.dart';
+import '../auth/auth_providers.dart';
+import '../auth/auth_validators.dart';
+import '../auth/code_countdown.dart';
+import '../auth/widgets/auth_ui.dart';
+import '../browse/browse_providers.dart';
+import '../theme/tokens.dart';
+import 'page_bar.dart';
+
+/// 注册：图形验证码 → send_code（邮箱验证码）→ register（注册即登录）。
+class RegisterPage extends ConsumerStatefulWidget {
+  const RegisterPage({super.key});
+
+  @override
+  ConsumerState<RegisterPage> createState() => _RegisterPageState();
+}
+
+class _RegisterPageState extends ConsumerState<RegisterPage> {
+  final _email = TextEditingController();
+  final _username = TextEditingController();
+  final _nickname = TextEditingController();
+  final _password = TextEditingController();
+  final _confirm = TextEditingController();
+  final _code = TextEditingController();
+  final _captchaCode = TextEditingController();
+  final _captchaKey = GlobalKey<CaptchaInputState>();
+  final _countdown = VerificationCountdown();
+
+  Timer? _timer;
+  String _captchaToken = '';
+  bool _submitted = false;
+  bool _sending = false;
+  bool _registering = false;
+  String? _error;
+  String? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    _countdown.addListener(_onCountdownTick);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _countdown.dispose();
+    _email.dispose();
+    _username.dispose();
+    _nickname.dispose();
+    _password.dispose();
+    _confirm.dispose();
+    _code.dispose();
+    _captchaCode.dispose();
+    super.dispose();
+  }
+
+  void _onCountdownTick() {
+    if (mounted) setState(() {});
+  }
+
+  void _startCountdown() {
+    _timer?.cancel();
+    _countdown.start();
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_countdown.tick()) timer.cancel();
+    });
+  }
+
+  String? get _emailError => _submitted ? validateEmail(_email.text) : null;
+  String? get _usernameError =>
+      _submitted ? validateUsername(_username.text) : null;
+  String? get _nicknameError =>
+      _submitted ? validateOptionalNickname(_nickname.text) : null;
+  String? get _passwordError =>
+      _submitted ? validatePassword(_password.text) : null;
+  String? get _confirmError =>
+      _submitted ? validateConfirm(_password.text, _confirm.text) : null;
+  String? get _codeError => _submitted ? validateEmailCode(_code.text) : null;
+  String? get _captchaError =>
+      _submitted ? validateCaptcha(_captchaCode.text) : null;
+
+  Future<void> _sendCode() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _submitted = true;
+      _error = null;
+      _notice = null;
+    });
+    if (_emailError != null || _captchaError != null) return;
+    if (_captchaToken.isEmpty) {
+      setState(() => _error = '图形验证码还没加载好，点图片刷新一次');
+      return;
+    }
+
+    setState(() => _sending = true);
+    try {
+      await ref
+          .read(fenglingApiProvider)
+          .sendCode(
+            email: _email.text.trim(),
+            captchaToken: _captchaToken,
+            captchaCode: _captchaCode.text.trim(),
+          );
+      if (!mounted) return;
+      _startCountdown();
+      // captcha 一次性；换一张，下一次发送（60 秒后）直接用新的。
+      _refreshCaptcha();
+      setState(() => _notice = '验证码已发送，请查收邮件（5 分钟内有效）');
+    } catch (error) {
+      if (!mounted) return;
+      final message = authErrorMessage(error);
+      setState(() => _error = message);
+      if (message.contains('图形验证码')) _refreshCaptcha();
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _refreshCaptcha() {
+    _captchaCode.clear();
+    _captchaKey.currentState?.refresh();
+  }
+
+  Future<void> _register() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _submitted = true;
+      _error = null;
+      _notice = null;
+    });
+    if (_emailError != null ||
+        _usernameError != null ||
+        _nicknameError != null ||
+        _passwordError != null ||
+        _confirmError != null ||
+        _codeError != null) {
+      return;
+    }
+
+    setState(() => _registering = true);
+    try {
+      final result = await ref
+          .read(fenglingApiProvider)
+          .register(
+            username: _username.text.trim(),
+            password: _password.text,
+            email: _email.text.trim(),
+            code: _code.text.trim(),
+            nickname: _nickname.text,
+          );
+      await ref.read(authSessionProvider).save(result);
+      // AuthGate 会换到首页并清掉本页（注册即登录）。
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = authErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _registering = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final busy = _sending || _registering;
+    return prism.PrismScaffold(
+      bar: PageBar(title: '注册', leading: PageBar.back(context)),
+      body: PageBody(
+        child: ListView(
+          padding: authFormPadding(context),
+          children: [
+            Text(
+              '用邮箱验证码注册，注册后直接登录。',
+              style: prism.AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            if (_error != null) AuthErrorBanner(_error!),
+            if (_notice != null) AuthErrorBanner(_notice!, tone: 'info'),
+            prism.TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              decoration: prism.InputDecoration(
+                hintText: '邮箱（用于接收验证码）',
+                errorText: _emailError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            CaptchaInput(
+              key: _captchaKey,
+              codeController: _captchaCode,
+              errorText: _captchaError,
+              onToken: (token) => _captchaToken = token,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerRight,
+              child: prism.TextButton(
+                onPressed: busy || _countdown.state.active ? null : _sendCode,
+                child: Text(
+                  _sending
+                      ? '发送中…'
+                      : _countdown.state.active
+                      ? '${_countdown.state.remaining}s 后重发'
+                      : '获取邮箱验证码',
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            prism.TextField(
+              controller: _code,
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
+              decoration: prism.InputDecoration(
+                hintText: '6 位邮箱验证码',
+                errorText: _codeError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            prism.TextField(
+              controller: _username,
+              textInputAction: TextInputAction.next,
+              decoration: prism.InputDecoration(
+                hintText: '用户名（3-20 位字母/数字/下划线）',
+                errorText: _usernameError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            prism.TextField(
+              controller: _nickname,
+              textInputAction: TextInputAction.next,
+              decoration: prism.InputDecoration(
+                hintText: '昵称（可选，默认用用户名）',
+                errorText: _nicknameError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PasswordField(
+              controller: _password,
+              hint: '密码（至少 6 位）',
+              errorText: _passwordError,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PasswordField(
+              controller: _confirm,
+              hint: '再输入一次密码',
+              errorText: _confirmError,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _register(),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            SizedBox(
+              width: double.infinity,
+              child: prism.TonalButton(
+                label: _registering ? '注册中…' : '注册并登录',
+                onPressed: busy ? null : _register,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Center(
+              child: prism.TextButton(
+                onPressed: busy ? null : () => Navigator.of(context).maybePop(),
+                child: const Text('已有账号，返回登录'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

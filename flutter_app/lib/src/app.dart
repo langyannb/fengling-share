@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'localization.dart';
-import 'pages/shell_page.dart';
+import 'auth/auth_gate.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
 
@@ -49,7 +49,7 @@ class FenglingApp extends StatelessWidget {
               ),
             );
           },
-          home: ShellPage(controller: controller),
+          home: AuthGate(controller: controller),
         );
       },
     );

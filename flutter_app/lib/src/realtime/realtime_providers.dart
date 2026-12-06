@@ -2,9 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show ChangeNotifierProvider;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api/fengling_api.dart';
+import '../auth/auth_session.dart';
 import '../config/server_config.dart';
 import '../network/api_client.dart';
 import '../storage/auth_store.dart';
@@ -23,14 +25,26 @@ final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
 });
 
 final apiClientProvider = Provider<ApiClient>((ref) {
-  final prefs = ref.watch(sharedPreferencesProvider);
+  final store = ref.watch(authStoreProvider);
   final client = ApiClient(
     baseUrl: () => ServerConfig.endpoints.api,
-    store: AuthStore(prefs),
+    store: store,
+    // 回调要读当前会话，但不能 watch：否则每次改昵称/登录都会重建客户端、
+    // 把实时连接一起拆掉。
+    onUnauthorized: () => ref.read(authSessionProvider).handleUnauthorized(),
   );
   ref.onDispose(client.close);
   return client;
 });
+
+final authStoreProvider = Provider<AuthStore>(
+  (ref) => AuthStore(ref.watch(sharedPreferencesProvider)),
+);
+
+/// 登录态的唯一可变来源。启动校验见 `auth/auth_gate.dart`。
+final authSessionProvider = ChangeNotifierProvider<AuthSession>(
+  (ref) => AuthSession(ref.watch(authStoreProvider)),
+);
 
 final realtimeCursorStoreProvider = Provider<RealtimeCursorStore>(
   (ref) => RealtimeCursorStore(ref.watch(sharedPreferencesProvider)),

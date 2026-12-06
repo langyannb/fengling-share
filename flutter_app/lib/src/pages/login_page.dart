@@ -1,0 +1,148 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import '../auth/auth_errors.dart';
+import '../auth/auth_providers.dart';
+import '../auth/auth_validators.dart';
+import '../auth/widgets/auth_ui.dart';
+import '../browse/browse_providers.dart';
+import '../browse/widgets/dialogs.dart';
+import '../theme/tokens.dart';
+import 'page_bar.dart';
+import 'register_page.dart';
+
+/// 登录：账号/邮箱 + 密码。错误文案按后端 msg/code 映射，不统一报“登录失败”。
+class LoginPage extends ConsumerStatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  ConsumerState<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends ConsumerState<LoginPage> {
+  final _account = TextEditingController();
+  final _password = TextEditingController();
+  bool _submitted = false;
+  bool _loading = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _account.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  String? get _accountError =>
+      _submitted ? validateLoginAccount(_account.text) : null;
+  String? get _passwordError =>
+      _submitted ? validatePassword(_password.text) : null;
+
+  Future<void> _submit() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
+    if (_accountError != null || _passwordError != null) return;
+
+    setState(() => _loading = true);
+    try {
+      final result = await ref
+          .read(fenglingApiProvider)
+          .login(username: _account.text.trim(), password: _password.text);
+      await ref.read(authSessionProvider).save(result);
+      // 登录成功后 AuthGate 会换到首页；这里不用手动导航。
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = authErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _openRegister() =>
+      prism.BaseNavigator.push(context, const RegisterPage());
+
+  Future<void> _forgotPassword() => showMessage(
+    context,
+    title: '找回密码',
+    message:
+        '服务端目前没有未登录重置密码的接口（reset_password 不存在）。'
+        '请在已登录的设备上到「我的 → 设置 → 账号安全」验证邮箱后修改密码，'
+        '或联系管理员处理。',
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final sessionMessage = ref.watch(authSessionProvider).message;
+    final message = _error ?? sessionMessage;
+    return prism.PrismScaffold(
+      bar: const PageBar(title: '登录'),
+      body: PageBody(
+        child: ListView(
+          padding: authFormPadding(context),
+          children: [
+            const SizedBox(height: AppSpacing.lg),
+            Text(
+              '风铃分享',
+              style: prism.AppTextStyle.title1
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              '登录后同步头像、昵称与收藏；游客也能浏览软件库。',
+              style: prism.AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            if (message != null && message.isNotEmpty) AuthErrorBanner(message),
+            prism.TextField(
+              controller: _account,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              decoration: prism.InputDecoration(
+                hintText: '用户名或邮箱',
+                errorText: _accountError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            PasswordField(
+              controller: _password,
+              hint: '密码',
+              errorText: _passwordError,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _submit(),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            SizedBox(
+              width: double.infinity,
+              child: prism.TonalButton(
+                label: _loading ? '登录中…' : '登录',
+                onPressed: _loading ? null : _submit,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                prism.TextButton(
+                  onPressed: _loading ? null : _openRegister,
+                  child: const Text('注册新账号'),
+                ),
+                prism.TextButton(
+                  onPressed: _loading ? null : _forgotPassword,
+                  child: const Text('忘记密码？'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

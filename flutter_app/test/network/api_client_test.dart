@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -20,19 +21,25 @@ void main() {
     return AuthStore(await SharedPreferences.getInstance());
   }
 
-  ApiClient apiWith(http.Client mock, AuthStore store) => ApiClient(
-        baseUrl: () => 'http://example.test/api.php',
-        store: store,
-        client: mock,
-      );
+  ApiClient apiWith(
+    http.Client mock,
+    AuthStore store, {
+    void Function()? onUnauthorized,
+  }) => ApiClient(
+    baseUrl: () => 'http://example.test/api.php',
+    store: store,
+    client: mock,
+    onUnauthorized: onUnauthorized,
+  );
 
   http.Response envelope(Object? data, {int status = 200}) => http.Response(
-        jsonEncode({'code': 0, 'msg': '', 'data': data}),
-        status,
-        headers: {'content-type': 'application/json; charset=utf-8'},
-      );
+    jsonEncode({'code': 0, 'msg': '', 'data': data}),
+    status,
+    headers: {'content-type': 'application/json; charset=utf-8'},
+  );
 
-  http.Response failure(int code, String msg, {int status = 400}) => http.Response(
+  http.Response failure(int code, String msg, {int status = 400}) =>
+      http.Response(
         jsonEncode({'code': code, 'msg': msg}),
         status,
         headers: {'content-type': 'application/json; charset=utf-8'},
@@ -82,9 +89,19 @@ void main() {
     test('顶层数组（categories）', () async {
       final store = await storeWith(token: '');
       final api = apiWith(
-        MockClient((_) async => envelope([
-              {'id': '1', 'parent_id': 0, 'name': '工具', 'color': '#fff', 'icon': '', 'sort_order': '2', 'created_at': ''},
-            ])),
+        MockClient(
+          (_) async => envelope([
+            {
+              'id': '1',
+              'parent_id': 0,
+              'name': '工具',
+              'color': '#fff',
+              'icon': '',
+              'sort_order': '2',
+              'created_at': '',
+            },
+          ]),
+        ),
         store,
       );
 
@@ -97,15 +114,17 @@ void main() {
     test('对象（version）', () async {
       final store = await storeWith(token: '');
       final api = apiWith(
-        MockClient((_) async => envelope({
-              'version': '1.1.26',
-              'url': '',
-              'update_log': '',
-              'update_mode': 'internal',
-              'force_update': 0,
-              'size_mb': '7.5',
-              'release_date': '2026-01-02',
-            })),
+        MockClient(
+          (_) async => envelope({
+            'version': '1.1.26',
+            'url': '',
+            'update_log': '',
+            'update_mode': 'internal',
+            'force_update': 0,
+            'size_mb': '7.5',
+            'release_date': '2026-01-02',
+          }),
+        ),
         store,
       );
 
@@ -117,10 +136,7 @@ void main() {
 
     test('data 为 null 的成功响应', () async {
       final store = await storeWith(token: 'tok');
-      final api = apiWith(
-        MockClient((_) async => envelope(null)),
-        store,
-      );
+      final api = apiWith(MockClient((_) async => envelope(null)), store);
 
       await api.none('logout');
     });
@@ -143,10 +159,7 @@ void main() {
 
     test('HTTP 400 + “登录已失效” 文案同样按未登录处理', () async {
       final store = await storeWith(token: 'tok');
-      final api = apiWith(
-        MockClient((_) async => failure(1, '登录已失效')),
-        store,
-      );
+      final api = apiWith(MockClient((_) async => failure(1, '登录已失效')), store);
 
       await expectLater(
         api.call('user_me'),
@@ -219,10 +232,77 @@ void main() {
       await expectLater(
         api.call('apps'),
         throwsA(
-          isA<ApiException>()
-              .having((e) => e.kind, 'kind', ApiErrorKind.transport),
+          isA<ApiException>().having(
+            (e) => e.kind,
+            'kind',
+            ApiErrorKind.transport,
+          ),
         ),
       );
+    });
+  });
+
+  group('401 全局回调', () {
+    test('401 清 token 并回调一次', () async {
+      var signedOut = 0;
+      final store = await storeWith(token: 'tok');
+      final api = apiWith(
+        MockClient((_) async => failure(401, '登录已失效', status: 401)),
+        store,
+        onUnauthorized: () => signedOut++,
+      );
+
+      await expectLater(
+        api.call('user_me'),
+        throwsA(isA<UnauthorizedException>()),
+      );
+
+      expect(store.token, isEmpty);
+      expect(signedOut, 1);
+    });
+
+    test('403 是业务错误，不触发登录过期回调', () async {
+      var signedOut = 0;
+      final store = await storeWith(token: 'tok');
+      final api = apiWith(
+        MockClient((_) async => failure(403, '没有权限', status: 403)),
+        store,
+        onUnauthorized: () => signedOut++,
+      );
+
+      await expectLater(api.call('admin_users'), throwsA(isA<ApiException>()));
+
+      expect(store.token, 'tok');
+      expect(signedOut, 0);
+    });
+  });
+
+  group('multipart 上传', () {
+    test('user_avatar 用 file 字段并带 Bearer token', () async {
+      final dir = await Directory.systemTemp.createTemp('fengling-avatar');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File('${dir.path}/a.png')
+        ..writeAsBytesSync(utf8.encode('PNGDATA'));
+
+      late http.Request captured;
+      final store = await storeWith(token: 'tok');
+      final api = apiWith(
+        MockClient((request) async {
+          captured = request;
+          return envelope({'url': 'https://example.test/a.jpg'});
+        }),
+        store,
+      );
+
+      final data = await api.upload('user_avatar', file: file);
+
+      expect(data, {'url': 'https://example.test/a.jpg'});
+      expect(captured.method, 'POST');
+      expect(captured.url.queryParameters['action'], 'user_avatar');
+      expect(captured.headers['Authorization'], 'Bearer tok');
+      expect(captured.headers['content-type'], contains('multipart/form-data'));
+      expect(captured.body, contains('name="file"'));
+      expect(captured.body, contains('a.png'));
     });
   });
 }

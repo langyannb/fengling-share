@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/fengling_api.dart';
+import '../core/provider_retry.dart';
 import '../models/app_detail.dart';
 import '../models/app_item.dart';
 import '../models/banner.dart';
@@ -27,8 +28,6 @@ final forceErrorProvider =
 /// 浏览页的错误态要立刻可见。riverpod 3 默认对失败的 provider 指数退避重试，
 /// 重试期间状态是 AsyncLoading（带着上一次的 error），`isLoading` 仍为 true，
 /// 页面就会一直停在骨架屏，永远看不到错误态和重试按钮，所以这里全部关掉。
-Duration? noProviderRetry(int retryCount, Object error) => null;
-
 Never _forcedError() => throw const ApiException(
       kind: ApiErrorKind.server,
       message: '调试开关 DEBUG_FORCE_ERROR 已开启：这是强制错误态',

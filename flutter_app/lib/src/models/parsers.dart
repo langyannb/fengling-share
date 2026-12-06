@@ -1,6 +1,7 @@
 import '../network/json_convert.dart';
 import 'app_detail.dart';
 import 'app_item.dart';
+import 'auth.dart';
 import 'banner.dart';
 import 'category.dart';
 import 'contributor.dart';
@@ -144,4 +145,39 @@ Contributor parseContributor(Map<String, dynamic> json) => Contributor(
       name: JsonConvert.asString(json['name']),
       bio: JsonConvert.asString(json['bio']),
       appNames: JsonConvert.asStringList(json['app_names']),
+    );
+
+/// login / register：`data = {token, user}`。
+AuthResult parseAuthResult(Map<String, dynamic> json) => AuthResult(
+      token: JsonConvert.asString(json['token']),
+      user: parseUser(JsonConvert.asMap(json['user']) ?? const {}),
+    );
+
+/// `captcha`：image 可以是 data URI 或裸 base64。
+Captcha parseCaptcha(Map<String, dynamic> json) => Captcha(
+      token: JsonConvert.asString(json['token']),
+      image: JsonConvert.asString(json['image']),
+    );
+
+/// `email_verify`：`data = {user}`。
+User parseWrappedUser(Map<String, dynamic> json) =>
+    parseUser(JsonConvert.asMap(json['user']) ?? const {});
+
+NoticeConfig parseNoticeConfig(Map<String, dynamic> json) => NoticeConfig(
+      content: JsonConvert.asString(json['content']),
+      mode: JsonConvert.asString(json['mode'], 'daily'),
+      enabled: JsonConvert.intOr(json['enabled']),
+    );
+
+AboutConfig parseAboutConfig(Map<String, dynamic> json) => AboutConfig(
+      qqGroup: JsonConvert.asString(json['qq_group']),
+      qqKey: JsonConvert.asString(json['qq_key']),
+      qqUrl: JsonConvert.asString(json['qq_url']),
+      qqChannel: JsonConvert.asString(json['qq_channel']),
+      website: JsonConvert.asString(json['website']),
+      github: JsonConvert.asString(json['github']),
+      feedback: JsonConvert.asString(json['feedback']),
+      donate: JsonConvert.asString(json['donate']),
+      bannerText: JsonConvert.asString(json['banner_text']),
+      bannerSub: JsonConvert.asString(json['banner_sub']),
     );

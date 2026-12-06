@@ -1,0 +1,135 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/prism_ui.dart' as prism;
+
+import '../auth/auth_errors.dart';
+import '../auth/auth_providers.dart';
+import '../auth/auth_validators.dart';
+import '../auth/widgets/auth_ui.dart';
+import '../browse/browse_providers.dart';
+import '../models/user.dart';
+import '../theme/tokens.dart';
+import 'page_bar.dart';
+
+/// 编辑昵称 / 简介。标签只有管理员能改（契约没有普通用户改 tags 的接口），这里只读。
+class EditProfilePage extends ConsumerStatefulWidget {
+  const EditProfilePage({super.key, required this.user});
+
+  final User user;
+
+  @override
+  ConsumerState<EditProfilePage> createState() => _EditProfilePageState();
+}
+
+class _EditProfilePageState extends ConsumerState<EditProfilePage> {
+  late final TextEditingController _nickname = TextEditingController(
+    text: widget.user.nickname,
+  );
+  late final TextEditingController _bio = TextEditingController(
+    text: widget.user.bio,
+  );
+  bool _submitted = false;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _nickname.dispose();
+    _bio.dispose();
+    super.dispose();
+  }
+
+  String? get _nicknameError =>
+      _submitted ? validateNickname(_nickname.text) : null;
+  String? get _bioError => _submitted ? validateBio(_bio.text) : null;
+
+  Future<void> _save() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _submitted = true;
+      _error = null;
+    });
+    if (_nicknameError != null || _bioError != null) return;
+
+    setState(() => _saving = true);
+    try {
+      final user = await ref
+          .read(fenglingApiProvider)
+          .updateUser(nickname: _nickname.text.trim(), bio: _bio.text.trim());
+      await ref.read(authSessionProvider).updateUser(user);
+      if (!mounted) return;
+      Navigator.of(context).maybePop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = authErrorMessage(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return prism.PrismScaffold(
+      bar: PageBar(title: '编辑资料', leading: PageBar.back(context)),
+      body: PageBody(
+        child: ListView(
+          padding: authFormPadding(context),
+          children: [
+            if (_error != null) AuthErrorBanner(_error!),
+            prism.TextField(
+              controller: _nickname,
+              textInputAction: TextInputAction.next,
+              decoration: prism.InputDecoration(
+                hintText: '昵称（最多 20 字）',
+                errorText: _nicknameError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            prism.TextField(
+              controller: _bio,
+              maxLines: 4,
+              maxLength: 100,
+              decoration: prism.InputDecoration(
+                hintText: '简介（最多 100 字）',
+                errorText: _bioError,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              '标签',
+              style: prism.AppTextStyle.headline
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            if (widget.user.tags.isEmpty)
+              Text(
+                '暂无标签。标签由管理员设置，客户端没有普通用户改标签的接口。',
+                style: prism.AppTextStyle.footnote
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              )
+            else
+              Wrap(
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final tag in widget.user.tags)
+                    prism.Chip(label: tag, selected: true),
+                ],
+              ),
+            const SizedBox(height: AppSpacing.xl),
+            SizedBox(
+              width: double.infinity,
+              child: prism.TonalButton(
+                label: _saving ? '保存中…' : '保存',
+                onPressed: _saving ? null : _save,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

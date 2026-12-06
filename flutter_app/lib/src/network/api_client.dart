@@ -14,27 +14,49 @@ typedef JsonMap = Map<String, dynamic>;
 ///
 /// - 有参数 POST JSON，无参数 GET（对齐旧客户端）。
 /// - 有 token 就带 `Authorization: Bearer <token>`。
-/// - 401 / “登录已失效” 文案都清本地 token 并抛 [UnauthorizedException]。
+/// - 401 / “登录已失效” 文案都清本地 token、回调 [onUnauthorized]，再抛
+///   [UnauthorizedException]，让 UI 统一回登录页。
 class ApiClient {
   ApiClient({
     required String Function() baseUrl,
     required AuthStore store,
     http.Client? client,
+    this.onUnauthorized,
     this.connectTimeout = const Duration(seconds: 10),
     this.responseTimeout = const Duration(seconds: 15),
-  })  : _baseUrl = baseUrl,
-        _store = store,
-        _client = client ?? http.Client();
+  }) : _baseUrl = baseUrl,
+       _store = store,
+       _client = client ?? http.Client();
 
   final String Function() _baseUrl;
   final AuthStore _store;
   final http.Client _client;
+
+  /// 401 时通知 UI（清会话、回登录页）；只调用一次，重试交给上层。
+  final void Function()? onUnauthorized;
   final Duration connectTimeout;
   final Duration responseTimeout;
 
   /// 返回信封里的 `data`，可能是数组、对象或 null。
   Future<Object?> call(String action, {Map<String, Object?>? params}) async {
-    final response = await _send(action, params);
+    final response = await _execute(_request(action, params));
+    return _decode(response);
+  }
+
+  /// multipart 上传（头像）。字段名固定 `file`，见 user_avatar 契约。
+  Future<Object?> upload(
+    String action, {
+    required File file,
+    String field = 'file',
+  }) async {
+    final request = http.MultipartRequest('POST', _uriFor(action))
+      ..headers['Accept'] = 'application/json';
+    final token = _store.token;
+    if (token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    request.files.add(await http.MultipartFile.fromPath(field, file.path));
+    final response = await _execute(request);
     return _decode(response);
   }
 
@@ -78,18 +100,18 @@ class ApiClient {
     await call(action, params: params);
   }
 
-  Future<http.Response> _send(
-    String action,
-    Map<String, Object?>? params,
-  ) async {
+  Uri _uriFor(String action) {
     final base = Uri.parse(_baseUrl());
-    final uri = base.replace(
+    return base.replace(
       queryParameters: {...base.queryParameters, 'action': action},
     );
-    final token = _store.token;
+  }
+
+  http.Request _request(String action, Map<String, Object?>? params) {
     final body = (params == null || params.isEmpty) ? null : jsonEncode(params);
-    final request = http.Request(body == null ? 'GET' : 'POST', uri)
+    final request = http.Request(body == null ? 'GET' : 'POST', _uriFor(action))
       ..headers['Accept'] = 'application/json';
+    final token = _store.token;
     if (token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
@@ -97,7 +119,10 @@ class ApiClient {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.body = body;
     }
+    return request;
+  }
 
+  Future<http.Response> _execute(http.BaseRequest request) async {
     try {
       // http 没有独立的连接超时参数，拆开 send/读 body 分别计时。
       final streamed = await _client.send(request).timeout(connectTimeout);
@@ -143,6 +168,7 @@ class ApiClient {
     final signedOut = msg.contains('登录已失效') || msg.contains('未登录');
     if (status == 401 || code == 401 || signedOut) {
       await _store.clear();
+      onUnauthorized?.call();
       throw UnauthorizedException(
         message: msg.isEmpty ? '登录已失效' : msg,
         code: code,
@@ -175,10 +201,10 @@ class ApiClient {
   }
 
   ApiException _malformed(String message, int status) => ApiException(
-        kind: ApiErrorKind.malformed,
-        message: message,
-        httpStatus: status,
-      );
+    kind: ApiErrorKind.malformed,
+    message: message,
+    httpStatus: status,
+  );
 
   void close() => _client.close();
 }

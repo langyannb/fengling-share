@@ -6,25 +6,14 @@ import '../storage/auth_store.dart';
 ///
 /// 旧 Kotlin 客户端的登录态在 `fengling_user` 这个 SharedPreferences 文件里；
 /// Flutter 的 shared_preferences 用的是另一个文件并自动加 `flutter.` 前缀，读不到。
-/// 原生侧需要在 M4 实现 `native.legacyPrefs` 通道的 `readLegacyPrefs` 方法：
-///
-/// ```kotlin
-/// MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "native.legacyPrefs")
-///     .setMethodCallHandler { call, result ->
-///         // call.argument<String>("prefs") == "fengling_user"
-///         // call.argument<List<String>>("keys") == AuthStore.legacyKeys
-///         // 读 getSharedPreferences(prefs).all，只回传 keys 里非空的值
-///     }
-/// ```
-///
-/// 现在只落地接口和调用点，原生方法缺失时 [readLegacyUserPrefs] 返回 null。
+/// 原生侧（MainActivity）实现了 `native.legacyPrefs` 的 `readLegacyPrefs` 方法。
 abstract class MigrationBridge {
   Future<Map<String, String>?> readLegacyUserPrefs();
 }
 
 class MethodChannelMigrationBridge implements MigrationBridge {
   MethodChannelMigrationBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(channelName);
+    : _channel = channel ?? const MethodChannel(channelName);
 
   static const channelName = 'native.legacyPrefs';
   static const methodName = 'readLegacyPrefs';
@@ -35,13 +24,10 @@ class MethodChannelMigrationBridge implements MigrationBridge {
   @override
   Future<Map<String, String>?> readLegacyUserPrefs() async {
     try {
-      return await _channel.invokeMapMethod<String, String>(
-        methodName,
-        {
-          'prefs': legacyPrefsName,
-          'keys': AuthStore.legacyKeys,
-        },
-      );
+      return await _channel.invokeMapMethod<String, String>(methodName, {
+        'prefs': legacyPrefsName,
+        'keys': AuthStore.legacyKeys,
+      });
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -50,7 +36,7 @@ class MethodChannelMigrationBridge implements MigrationBridge {
   }
 }
 
-/// 启动时调用：Flutter 侧没有 token 才迁移，已有登录态绝不覆盖。
+/// 启动时调用：Flutter 侧没有 token 且从未迁移过，才从旧版 prefs 搬。
 class LegacyPrefsMigration {
   LegacyPrefsMigration._();
 
@@ -58,7 +44,7 @@ class LegacyPrefsMigration {
     required AuthStore store,
     required MigrationBridge bridge,
   }) async {
-    if (store.hasToken) return false;
+    if (store.hasToken || store.legacyMigrated) return false;
 
     Map<String, String>? legacy;
     try {
@@ -66,10 +52,15 @@ class LegacyPrefsMigration {
     } catch (_) {
       return false;
     }
-    if (legacy == null || (legacy[AuthStore.keyToken] ?? '').isEmpty) {
+    if (legacy == null) return false;
+
+    // 旧版没留 token 也记一笔：不再每次启动都去读旧文件。
+    if ((legacy[AuthStore.keyToken] ?? '').isEmpty) {
+      await store.markLegacyMigrated();
       return false;
     }
     await store.importLegacy(legacy);
+    await store.markLegacyMigrated();
     return true;
   }
 }

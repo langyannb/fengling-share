@@ -2,7 +2,7 @@ name: fengling_share
 description: 风铃分享库 Flutter 客户端（M0：骨架 + 玻璃验证页）
 publish_to: none
 # versionCode 必须不小于旧 Kotlin 版的 164，才能覆盖升级。
-version: 1.1.26+164
+version: 1.1.27+165
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
@@ -40,6 +40,11 @@ dependencies:
   webview_flutter: ^4.10.0
   # 非 http(s) scheme 与下载意图交给系统处理（M3）。
   url_launcher: ^6.3.1
+
+  # 头像从相册选并上传（M3b）。
+  image_picker: ^1.1.2
+  # 清除缓存：直接清 cached_network_image 的磁盘缓存（M3b 设置页）。
+  flutter_cache_manager: ^3.4.1
 
 dev_dependencies:
   flutter_test:
