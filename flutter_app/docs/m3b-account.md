@@ -111,8 +111,8 @@ Flutter 的 `shared_preferences` 落在 `FlutterSharedPreferences.xml`，插件�
   `flutter analyze` **No issues found**，`flutter test` **140 tests passed**，
   debug + release APK 构建成功。
 - Android run `47691994815`（同 commit）：`assembleRelease` / `assembleDebug` 成功。
-- 截图使用 `62b4f0c`（401 修复后）的 release 包；最终提交只收窄了“清栈”的触发条件
-  （仅在登录状态切换时），UI 与截图一致。
+- 真机截图分别取自 `11182e8`（登录/注册/我的/设置）与 `62b4f0c`（401 修复后的
+  expired / 错误密码）release 包；两版 UI 相同，后者只改 401 清栈。
 - release 包 versionName `1.1.27` / versionCode `165`，同签名 `pm install -r` 覆盖成功。
 
 ## 真机验证（PHK110 / Android 16，1240x2772 / 560dpi）
