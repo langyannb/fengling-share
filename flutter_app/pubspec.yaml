@@ -34,6 +34,13 @@ dependencies:
 
   cupertino_icons: ^1.0.8
 
+  # 图标 / 截图走磁盘缓存，滚动与反复进详情不重复下载（M3 浏览链路）。
+  cached_network_image: ^3.4.1
+  # 内置浏览器：网盘链接在 App 内打开（M3）。
+  webview_flutter: ^4.10.0
+  # 非 http(s) scheme 与下载意图交给系统处理（M3）。
+  url_launcher: ^6.3.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,8 +1,10 @@
 import '../network/json_convert.dart';
+import 'app_detail.dart';
 import 'app_item.dart';
 import 'banner.dart';
 import 'category.dart';
 import 'contributor.dart';
+import 'link_target.dart';
 import 'pan_link.dart';
 import 'user.dart';
 import 'version_info.dart';
@@ -65,6 +67,47 @@ PanLink parsePanLink(Map<String, dynamic> json) => PanLink(
       url: JsonConvert.asString(json['url']),
       password: JsonConvert.asString(json['password']),
     );
+
+/// `id` 在契约里是 [int, string]；password 可能是 ""，也可能是数字。
+LinkTarget parseLinkTarget(Map<String, dynamic> json) => LinkTarget(
+      url: JsonConvert.asString(json['url']),
+      password: JsonConvert.asString(json['password']),
+    );
+
+/// `app_detail`：对象里再嵌 pan_links / pack_items / parent_pack。三者缺失或
+/// 类型不对一律当空（契约 §3.2 说它们是数组/对象，但线上老数据不保证）。
+AppDetail parseAppDetail(Map<String, dynamic> json) {
+  final parent = JsonConvert.asMap(json['parent_pack']);
+  return AppDetail(
+    app: parseAppItem(json),
+    panLinks: [for (final item in _objectList(json['pan_links'])) parsePanLink(item)],
+    packItems: [
+      for (final item in _objectList(json['pack_items'])) parsePackItem(item),
+    ],
+    parentPack: parent == null ? null : parseParentPack(parent),
+  );
+}
+
+PackItem parsePackItem(Map<String, dynamic> json) => PackItem(
+      id: JsonConvert.intOr(json['id']),
+      name: JsonConvert.asString(json['name']),
+      icon: JsonConvert.asString(json['icon']),
+      version: JsonConvert.asString(json['version']),
+      downloadCount: JsonConvert.intOr(json['download_count']),
+    );
+
+ParentPack parseParentPack(Map<String, dynamic> json) => ParentPack(
+      id: JsonConvert.intOr(json['id']),
+      name: JsonConvert.asString(json['name']),
+      icon: JsonConvert.asString(json['icon']),
+    );
+
+List<Map<String, dynamic>> _objectList(Object? value) {
+  if (value is! List) return const [];
+  return [
+    for (final item in value) JsonConvert.asMap(item) ?? const <String, dynamic>{},
+  ];
+}
 
 VersionInfo parseVersionInfo(Map<String, dynamic> json) => VersionInfo(
       version: JsonConvert.asString(json['version']),

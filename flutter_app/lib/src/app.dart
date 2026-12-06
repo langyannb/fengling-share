@@ -1,11 +1,12 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import 'pages/shell_page.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
-import 'theme_demo_page.dart';
 
-/// 主题根节点：色板、themeMode 与玻璃档位都来自 [ThemeController]。
+/// 主题根节点：色板、themeMode 与玻璃档位都来自 [ThemeController]；
+/// 玻璃状态与 prism 的 LiquidGlassScope 在根节点给整棵树，页面不自己拼。
 class FenglingApp extends StatelessWidget {
   const FenglingApp({super.key, required this.controller});
 
@@ -18,22 +19,33 @@ class FenglingApp extends StatelessWidget {
       builder: (context, _) {
         final light = controller.schemeFor(Brightness.light);
         final dark = controller.schemeFor(Brightness.dark);
-        final shader = controller.glassMode == GlassMode.shader;
+        final mode = controller.glassMode;
         return prism.PrismApp(
-          title: '风铃分享 · 主题演示',
+          title: '风铃分享',
           themeMode: controller.state.mode,
           theme: prism.ThemeData(colorScheme: light),
           darkTheme: prism.ThemeData(colorScheme: dark),
-          liquidGlass: shader ? controller.state.glassQuality : null,
+          liquidGlass: mode == GlassMode.shader
+              ? controller.state.glassQuality
+              : null,
           builder: (context, child) {
             final size = MediaQuery.sizeOf(context);
             return prism.ViewScope(
               size: size,
               isMobile: size.width < 600,
-              child: child!,
+              child: prism.LiquidGlassScope(
+                enabled: mode == GlassMode.shader,
+                quality: controller.state.glassQuality,
+                child: GlassModeScope(
+                  mode: mode,
+                  capability: controller.glassCapability,
+                  forced: controller.forceFallback,
+                  child: child!,
+                ),
+              ),
             );
           },
-          home: ThemeDemoPage(controller: controller),
+          home: ShellPage(controller: controller),
         );
       },
     );
