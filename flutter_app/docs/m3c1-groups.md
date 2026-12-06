@@ -90,14 +90,15 @@
 
 ## CI
 
-- Flutter run `47711924848`（commit `343492a`）：`flutter analyze` **No issues found!**，
+- Flutter run `47714305000`（commit `34adbf9`）：`flutter analyze` **No issues found!**，
   `flutter test` **165 tests passed**，debug 与 release APK 均构建成功。
-- Android run `47711924764`（同 commit）：`assembleRelease` / `assembleDebug` 成功。
+- Android run `47714304998`（同 commit）：`assembleRelease` / `assembleDebug` 成功。
 - release 包 `versionName 1.1.28` / `versionCode 166`，同签名 `pm install -r` 覆盖升级成功。
 
 ## 真机验证（PHK110 / Android 16，1240x2772 / 560dpi）
 
-截图取自 commit `343492a` 的 release 包（`1.1.28+166`）。
+截图取自 `1.1.28+166` 的 release 包（与 `34adbf9` 同一套 UI；之后只把临时调试截图
+从提交里剔除，代码未改）。
 
 | 场景 | 证据 |
 |---|---|
