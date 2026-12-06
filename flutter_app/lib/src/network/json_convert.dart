@@ -34,8 +34,7 @@ abstract final class JsonConvert {
       value == null ? fallback : value.toString();
 
   /// JSON null 与缺失都视为 null，空串保留为空串（契约里两者含义不同）。
-  static String? asStringOrNull(Object? value) =>
-      value == null ? null : value.toString();
+  static String? asStringOrNull(Object? value) => value?.toString();
 
   static bool asBool(Object? value) {
     if (value is bool) return value;

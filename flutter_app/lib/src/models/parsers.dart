@@ -84,11 +84,16 @@ User parseUser(Map<String, dynamic> json) => User(
       emailVerified: JsonConvert.intOr(json['email_verified']),
       avatar: JsonConvert.asString(json['avatar']),
       bio: JsonConvert.asString(json['bio']),
-      role: JsonConvert.asString(json['role'], 'user'),
+      role: _roleOrUser(json['role']),
       isActive: JsonConvert.intOr(json['is_active'], 1),
       createdAt: JsonConvert.asString(json['created_at']),
       tags: JsonConvert.asStringList(json['tags']),
     );
+
+String _roleOrUser(Object? value) {
+  final role = JsonConvert.asString(value).trim();
+  return role.isEmpty ? 'user' : role;
+}
 
 Contributor parseContributor(Map<String, dynamic> json) => Contributor(
       id: JsonConvert.intOr(json['id']),

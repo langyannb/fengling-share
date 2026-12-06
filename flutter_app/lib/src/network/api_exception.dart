@@ -43,6 +43,8 @@ class ApiException implements Exception {
 
 /// 401：调用方应把用户送回登录页；token 已由 [ApiClient] 清掉。
 class UnauthorizedException extends ApiException {
+  // kind 必须由本类固定，无法把三个参数全改成 super 参数。
+  // ignore: use_super_parameters
   const UnauthorizedException({
     required String message,
     int? code,
