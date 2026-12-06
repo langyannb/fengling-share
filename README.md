@@ -76,6 +76,8 @@ fallback 路径（`ui.ImageFilter.isShaderFilterSupported == false`）：
 - 演示页会显示 `glassMode = shader | fallback | off`；调试可用页内开关或
   `flutter build apk --dart-define=GLASS_MODE=fallback` 强制降级。
 
+真机结果、四类截图与未验证项见 [`flutter_app/docs/m2-theme.md`](flutter_app/docs/m2-theme.md)。
+
 ## 真机验证（本机 chroot 的宿主就是测试机）
 
 真机上已装有 release 签名的 `com.fengling.share`，debug 签名装不上去，所以要用

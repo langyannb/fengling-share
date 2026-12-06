@@ -77,6 +77,24 @@
 `theme_mode`、`theme_color`、`custom_color`、`palette_style`、`color_spec`、
 `enable_blur`。只在 Flutter 侧尚未有该 key 时写入；未知枚举值回退默认，不抛异常。
 
+## 真机验证（PHK110 / Android 16，SDK 36）
+
+最终 CI run `47670545192`（commit `28a54b1`）：`flutter analyze` **No issues found**，
+`flutter test` **84 tests passed**（原 64 + 本主题 20），debug/release APK 均构建成功。
+release 包用正式签名覆盖安装，旧 `fengling_settings` 数据保留。
+
+| 场景 | 证据 |
+|---|---|
+| 浅色（迁移旧色 `orange`） | `docs/screenshots/m2-light.png` |
+| 深色 | `docs/screenshots/m2-dark.png` |
+| 玻璃 shader（`glassMode=shader · shader 可用`） | `docs/screenshots/m2-glass-shader.png` |
+| 页内强制 fallback（`glassMode=fallback`） | `docs/screenshots/m2-glass-fallback.png` |
+| 动态取色开启（`system_accent1 #216DFF`，整套色板随系统变蓝） | `docs/screenshots/m2-dynamic-color.png` |
+
+旧 `theme_color=orange` 被 `native.legacyPrefs` 迁移成功，演示页种子色显示
+`#FF8F1F`；Flutter 侧 `theme_mode` / `theme_use_dynamic` / `enable_blur` 落盘后
+重启保持。页内 `关闭玻璃`（`glassMode=off`）已实现但未单独截图。
+
 ## 未验证项
 
 - API 24–28 无真机：玻璃预计全部走 fallback，未在真机确认观感与性能。
