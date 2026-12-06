@@ -300,6 +300,8 @@ void main() {
 
     await session.close();
     final second = await server.next();
+    // 补发在 hello 之后才跑（_afterConnect），所以新连接必须先把 hello 发出去。
+    second.sendHello();
     final resent = await second.nextFrame('send');
     expect(resent['data']['client_msg_id'], 'c1');
     // 队列里只有一份（不会每次补发都叠一条）。
