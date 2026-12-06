@@ -4,12 +4,12 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../theme/theme_controller.dart';
 import 'explore_page.dart';
+import 'groups_page.dart';
 import 'home_page.dart';
 import 'page_bar.dart';
-import 'placeholder_page.dart';
 import 'profile_page.dart';
 
-/// 应用外壳：四个 tab；群组仍是占位，首页/分类/我的已接真实数据。
+/// 应用外壳：四个 tab；首页/分类/群组/我的都接真实数据，
 /// 页面转场与返回手势由 prism 的 CardPageRoute 负责（BaseNavigator.push）。
 class ShellPage extends StatefulWidget {
   const ShellPage({super.key, required this.controller});
@@ -40,11 +40,7 @@ class _ShellPageState extends State<ShellPage> {
         children: [
           HomePage(onOpenCategory: _openCategory),
           ExplorePage(key: _exploreKey),
-          PlaceholderPage(
-            icon: CupertinoIcons.bubble_left,
-            title: '群组',
-            message: '频道 / 群聊属于社交链路，M3 之后再做。',
-          ),
+          const GroupsPage(),
           ProfilePage(controller: widget.controller),
         ],
       ),

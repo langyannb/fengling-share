@@ -8,10 +8,12 @@ import '../models/category.dart';
 import '../models/contributor.dart';
 import '../models/link_target.dart';
 import '../models/parsers.dart';
+import '../models/social.dart';
 import '../models/user.dart';
 import '../models/version_info.dart';
 import '../network/api_client.dart';
 import '../network/api_exception.dart';
+import '../network/json_convert.dart';
 
 /// 本批（M1/M3）用到的接口。后续 action 按同样三行式加，不预先写 135 个。
 class FenglingApi {
@@ -187,6 +189,106 @@ class FenglingApi {
 
   Future<AboutConfig> aboutConfig() =>
       _client.object('about_config_get', parseAboutConfig);
+
+  // ---------------- 群组 / 群消息（M3c） ----------------
+
+  /// 群列表；`data = {list}`，没有分页。游客未读为 0。
+  Future<List<SocialGroup>> socialGroups() async {
+    final data = await _client.call('social_groups');
+    final list = JsonConvert.asMap(data)?['list'];
+    if (list is! List) {
+      throw const ApiException(
+        kind: ApiErrorKind.malformed,
+        message: '响应 data.list 不是数组',
+      );
+    }
+    return [
+      for (final item in list)
+        parseSocialGroup(JsonConvert.asMap(item) ?? const {}),
+    ];
+  }
+
+  /// 单个群详情；`data = {group, notice, admins}`。
+  Future<SocialGroup> socialGroup(int id) => _client.object(
+    'social_group',
+    (json) => parseSocialGroup(JsonConvert.asMap(json['group']) ?? const {}),
+    params: {'id': id},
+  );
+
+  /// 群消息游标分页：`before_id` 更早、`after_id` 更新、`around_id` 前后各半，
+  /// 都不传就是最新 limit 条（按 id ASC 返回）。
+  Future<SocialMessagesPage> socialMessages({
+    required int groupId,
+    int beforeId = 0,
+    int afterId = 0,
+    int aroundId = 0,
+    int limit = 30,
+  }) => _client.object(
+    'social_messages',
+    parseSocialMessagesPage,
+    params: {
+      'group_id': groupId,
+      if (beforeId > 0) 'before_id': beforeId,
+      if (afterId > 0) 'after_id': afterId,
+      if (aroundId > 0) 'around_id': aroundId,
+      'limit': limit,
+    },
+  );
+
+  /// 标记群已读；`last_id <= 0` 时服务端取该群最新消息 id。只前进不回退。
+  Future<int> socialRead({required int groupId, int lastId = 0}) async {
+    final data = await _client.call(
+      'social_read',
+      params: {'group_id': groupId, 'last_id': lastId},
+    );
+    return JsonConvert.intOr(JsonConvert.asMap(data)?['last_read_id']);
+  }
+
+  /// 发群消息。`client_msg_id` 让服务端幂等，重试不会重复入库。
+  Future<SentMessage> socialSend({
+    required int groupId,
+    required String clientMsgId,
+    String content = '',
+    String image = '',
+    int imageW = 0,
+    int imageH = 0,
+  }) => _client.object(
+    'social_send',
+    parseSentMessage,
+    params: {
+      'group_id': groupId,
+      'client_msg_id': clientMsgId,
+      if (content.isNotEmpty) 'content': content,
+      if (image.isNotEmpty) 'image': image,
+      if (image.isNotEmpty) 'image_w': imageW,
+      if (image.isNotEmpty) 'image_h': imageH,
+    },
+  );
+
+  /// 撤回自己 5 分钟内的消息（管理员不受限）。
+  Future<void> socialRecall(int id) =>
+      _client.none('social_recall', params: {'id': id});
+
+  /// 上传群聊图片（multipart，字段名 `file`），返回原图尺寸与地址。
+  Future<UploadedImage> socialImageUpload(File file) async {
+    final data = await _client.upload('social_image_upload', file: file);
+    final map = JsonConvert.asMap(data);
+    if (map == null) {
+      throw const ApiException(
+        kind: ApiErrorKind.malformed,
+        message: '图片上传响应不是对象',
+      );
+    }
+    final image = parseUploadedImage(map);
+    if (image.url.isEmpty) {
+      throw const ApiException(
+        kind: ApiErrorKind.malformed,
+        message: '图片上传响应缺少 url',
+      );
+    }
+    return image;
+  }
+
   Map<String, Object?> _updateParams({
     String? nickname,
     String? bio,

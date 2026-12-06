@@ -7,6 +7,7 @@ import 'category.dart';
 import 'contributor.dart';
 import 'link_target.dart';
 import 'pan_link.dart';
+import 'social.dart';
 import 'user.dart';
 import 'version_info.dart';
 
@@ -180,4 +181,93 @@ AboutConfig parseAboutConfig(Map<String, dynamic> json) => AboutConfig(
       donate: JsonConvert.asString(json['donate']),
       bannerText: JsonConvert.asString(json['banner_text']),
       bannerSub: JsonConvert.asString(json['banner_sub']),
+    );
+
+SocialLastMessage parseSocialLastMessage(Map<String, dynamic> json) =>
+    SocialLastMessage(
+      id: JsonConvert.intOr(json['id']),
+      userId: JsonConvert.intOr(json['user_id']),
+      nickname: JsonConvert.asString(json['nickname']),
+      content: JsonConvert.asString(json['content']),
+      image: JsonConvert.asString(json['image']),
+      msgType: JsonConvert.asString(json['msg_type']),
+      video: JsonConvert.asString(json['video']),
+      createdAt: JsonConvert.asString(json['created_at']),
+    );
+
+SocialGroup parseSocialGroup(Map<String, dynamic> json) {
+  final last = JsonConvert.asMap(json['last_message']);
+  return SocialGroup(
+    id: JsonConvert.intOr(json['id']),
+    name: JsonConvert.asString(json['name']),
+    icon: JsonConvert.asString(json['icon']),
+    description: JsonConvert.asString(json['description']),
+    notice: JsonConvert.asString(json['notice']),
+    memberCount: JsonConvert.intOr(json['member_count']),
+    isMember: JsonConvert.intOr(json['is_member']),
+    messageCount: JsonConvert.intOr(json['message_count']),
+    sortOrder: JsonConvert.intOr(json['sort_order']),
+    allMuted: JsonConvert.intOr(json['all_muted']),
+    muted: JsonConvert.intOr(json['muted']),
+    unread: JsonConvert.intOr(json['unread']),
+    firstUnreadId: JsonConvert.intOr(json['first_unread_id']),
+    lastMessage: last == null ? null : parseSocialLastMessage(last),
+    lastTime: JsonConvert.asString(json['last_time']),
+    atMe: JsonConvert.intOr(json['at_me']),
+    atAll: JsonConvert.intOr(json['at_all']),
+  );
+}
+
+SocialMessage parseSocialMessage(Map<String, dynamic> json) => SocialMessage(
+      id: JsonConvert.intOr(json['id']),
+      groupId: JsonConvert.intOr(json['group_id']),
+      userId: JsonConvert.intOr(json['user_id']),
+      nickname: JsonConvert.asString(json['nickname']),
+      avatar: JsonConvert.asString(json['avatar']),
+      msgType: JsonConvert.asString(json['msg_type']),
+      content: JsonConvert.asString(json['content']),
+      image: JsonConvert.asString(json['image']),
+      imageW: JsonConvert.intOr(json['image_w']),
+      imageH: JsonConvert.intOr(json['image_h']),
+      video: JsonConvert.asString(json['video']),
+      videoW: JsonConvert.intOr(json['video_w']),
+      videoH: JsonConvert.intOr(json['video_h']),
+      videoDuration: JsonConvert.intOr(json['video_duration']),
+      at: [
+        if (json['at'] is List)
+          for (final item in json['at'] as List) JsonConvert.intOr(item),
+      ],
+      quoteId: JsonConvert.intOr(json['quote_id']),
+      quoteNickname: JsonConvert.asString(json['quote_nickname']),
+      quoteContent: JsonConvert.asString(json['quote_content']),
+      isRecalled: JsonConvert.intOr(json['is_recalled']) == 1,
+      createdAt: JsonConvert.asString(json['created_at']),
+      timeText: JsonConvert.asString(json['time_text']),
+    );
+
+/// `social_messages`：`data = {list, has_more, has_more_before, unread,
+/// first_unread_id, my_id}`。
+SocialMessagesPage parseSocialMessagesPage(Map<String, dynamic> json) =>
+    SocialMessagesPage(
+      list: [
+        for (final item in _objectList(json['list'])) parseSocialMessage(item),
+      ],
+      hasMore: JsonConvert.asBool(json['has_more']),
+      hasMoreBefore: JsonConvert.asBool(json['has_more_before']),
+      unread: JsonConvert.intOr(json['unread']),
+      firstUnreadId: JsonConvert.intOr(json['first_unread_id']),
+      myId: JsonConvert.intOr(json['my_id']),
+    );
+
+SentMessage parseSentMessage(Map<String, dynamic> json) => SentMessage(
+      id: JsonConvert.intOr(json['id']),
+      createdAt: JsonConvert.asString(json['created_at']),
+      atAll: JsonConvert.intOr(json['at_all']),
+      quoteId: JsonConvert.intOr(json['quote_id']),
+    );
+
+UploadedImage parseUploadedImage(Map<String, dynamic> json) => UploadedImage(
+      url: JsonConvert.asString(json['url']),
+      width: JsonConvert.intOr(json['width']),
+      height: JsonConvert.intOr(json['height']),
     );

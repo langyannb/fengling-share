@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -6,6 +8,7 @@ import '../browse/browse_providers.dart';
 import '../pages/login_page.dart';
 import '../pages/shell_page.dart';
 import '../pages/splash_page.dart';
+import '../realtime/realtime_providers.dart';
 import '../theme/theme_controller.dart';
 import 'auth_providers.dart';
 import 'auth_session.dart';
@@ -32,6 +35,9 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     _session = ref.read(authSessionProvider);
     _lastStatus = _session.status;
     _session.addListener(_onAuthChanged);
+    if (_lastStatus == AuthStatus.signedIn) {
+      ref.read(realtimeConnectionProvider).start();
+    }
     // 不能直接 await：首帧要先画出 splash。
     Future.microtask(_restore);
   }
@@ -46,6 +52,11 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     final status = _session.status;
     if (status == _lastStatus) return;
     _lastStatus = status;
+    if (status == AuthStatus.signedIn) {
+      ref.read(realtimeConnectionProvider).start();
+    } else if (status == AuthStatus.signedOut) {
+      unawaited(ref.read(realtimeConnectionProvider).stop());
+    }
     if (status != AuthStatus.signedIn && status != AuthStatus.signedOut) {
       return;
     }
@@ -65,6 +76,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    // 前后台绑定：进后台断开、回前台重连。只在根节点 watch 一次。
+    ref.watch(realtimeLifecycleProvider);
     final session = ref.watch(authSessionProvider);
 
     switch (session.status) {

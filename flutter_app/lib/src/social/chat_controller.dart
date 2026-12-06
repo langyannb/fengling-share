@@ -1,0 +1,311 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../api/fengling_api.dart';
+import '../models/social.dart';
+import '../network/api_exception.dart';
+import '../realtime/ws_connection.dart';
+import '../realtime/ws_errors.dart';
+import '../realtime/ws_protocol.dart';
+import 'chat_store.dart';
+
+/// 单个群的消息状态机：首次分页、加载更早、乐观发送、撤回、WS 插入、已读上报。
+///
+/// 页面只负责渲染，所有顺序/去重逻辑在 [ChatStore] 里（纯逻辑，有单测）。
+/// 发送走 M1b 的 WS：只有 WS 发送会触发服务端 fanout，HTTP social_send 不会推送；
+/// 失败留在 outbox，重试用同一个 `client_msg_id` 幂等补发。
+class ChatController extends ChangeNotifier {
+  ChatController({
+    required this.api,
+    required this.group,
+    required this.myId,
+    required this.myNickname,
+    required Future<SendAck> Function(OutgoingSend) send,
+    required Stream<RealtimeEvent> events,
+    required Stream<RealtimeState> states,
+    RealtimeState initialState = const RealtimeState(
+      status: RealtimeStatus.offline,
+    ),
+    Future<void> Function()? onRead,
+    this.pageSize = 30,
+  }) : _send = send,
+       _onRead = onRead,
+       _connectionState = initialState {
+    _eventsSub = events.listen(_onEvent);
+    _statesSub = states.listen(_onState);
+  }
+
+  final FenglingApi api;
+  final SocialGroup group;
+  final int myId;
+  final String myNickname;
+  final int pageSize;
+
+  final Future<SendAck> Function(OutgoingSend) _send;
+  final Future<void> Function()? _onRead;
+  final ChatStore store = ChatStore();
+
+  late final StreamSubscription<RealtimeEvent> _eventsSub;
+  late final StreamSubscription<RealtimeState> _statesSub;
+  RealtimeState _connectionState;
+  Timer? _readTimer;
+  bool _disposed = false;
+
+  bool loading = true;
+  String? loadError;
+  bool loadingOlder = false;
+  String? olderError;
+  bool hasMoreBefore = false;
+  int unread = 0;
+
+  bool get hasMessages => store.entries.isNotEmpty;
+
+  /// 断线时列表顶部那条细提示条；connected 时不显示。
+  bool get showOfflineBanner =>
+      _connectionState.status == RealtimeStatus.reconnecting ||
+      _connectionState.status == RealtimeStatus.connecting;
+
+  String get connectionText => _connectionState.status == RealtimeStatus.connecting
+      ? '正在连接实时通道…'
+      : '连接已断开，正在重连…';
+
+  Future<void> load() async {
+    loading = true;
+    loadError = null;
+    _notify();
+    try {
+      final page = await api.socialMessages(
+        groupId: group.id,
+        limit: pageSize,
+      );
+      store.merge(page.list);
+      hasMoreBefore = page.hasMoreBefore;
+      unread = page.unread;
+      loading = false;
+      _notify();
+      await _markRead();
+    } catch (error) {
+      loadError = _messageOf(error);
+      loading = false;
+      _notify();
+    }
+  }
+
+  /// 上滑到顶时加载更早一页。已有 WS 消息不受影响（merge 按 id 去重）。
+  Future<void> loadOlder() async {
+    if (loadingOlder || !hasMoreBefore) return;
+    final messages = store.messages;
+    if (messages.isEmpty) return;
+    final oldest = messages.first.id;
+    loadingOlder = true;
+    olderError = null;
+    _notify();
+    try {
+      final page = await api.socialMessages(
+        groupId: group.id,
+        beforeId: oldest,
+        limit: pageSize,
+      );
+      store.merge(page.list);
+      // 服务端说没有了，或者这一页是空的：都别继续请求。
+      hasMoreBefore = page.hasMoreBefore && page.list.isNotEmpty;
+    } catch (error) {
+      olderError = _messageOf(error);
+    } finally {
+      loadingOlder = false;
+      _notify();
+    }
+  }
+
+  /// 发文字：气泡立即出现，等回执再换成服务端消息。
+  Future<void> sendText(String text) async {
+    final content = text.trim();
+    if (content.isEmpty || !group.joined) return;
+    final pending = store.addPending(
+      clientMsgId: newClientMsgId(),
+      userId: myId,
+      nickname: myNickname,
+      content: content,
+      createdAt: _nowText(),
+    );
+    _notify();
+    await _deliver(pending);
+  }
+
+  /// 发图片：先展示本地文件（pending），上传成功后再发，失败可点气泡重试。
+  Future<void> sendImage(File file) async {
+    if (!group.joined) return;
+    if (file.lengthSync() > 10 * 1024 * 1024) {
+      final pending = store.addPending(
+        clientMsgId: newClientMsgId(),
+        userId: myId,
+        nickname: myNickname,
+        localImagePath: file.path,
+        createdAt: _nowText(),
+      );
+      store.markFailed(pending.clientMsgId, '图片不能超过 10MB');
+      _notify();
+      return;
+    }
+    final pending = store.addPending(
+      clientMsgId: newClientMsgId(),
+      userId: myId,
+      nickname: myNickname,
+      localImagePath: file.path,
+      createdAt: _nowText(),
+    );
+    _notify();
+    await _uploadThenDeliver(pending, file);
+  }
+
+  Future<void> retry(String clientMsgId) async {
+    final pending = store.pendingOf(clientMsgId);
+    if (pending == null || pending.status != SendStatus.failed) return;
+    store.markPending(clientMsgId);
+    _notify();
+    if (pending.isImage && pending.image.isEmpty) {
+      await _uploadThenDeliver(pending, File(pending.localImagePath));
+      return;
+    }
+    await _deliver(pending);
+  }
+
+  /// 撤回：成功把气泡换成「已撤回」占位；失败返回人话给页面弹窗。
+  Future<String?> recall(int id) async {
+    try {
+      await api.socialRecall(id);
+      if (store.recall(id)) _notify();
+      return null;
+    } catch (error) {
+      return _messageOf(error);
+    }
+  }
+
+  Future<void> _uploadThenDeliver(PendingMessage pending, File file) async {
+    try {
+      final uploaded = await api.socialImageUpload(file);
+      final next = pending.copyWith(
+        image: uploaded.url,
+        imageW: uploaded.width,
+        imageH: uploaded.height,
+      );
+      if (!store.updatePending(next)) return;
+      _notify();
+      await _deliver(next);
+    } catch (error) {
+      if (store.markFailed(pending.clientMsgId, _messageOf(error))) _notify();
+    }
+  }
+
+  Future<void> _deliver(PendingMessage pending) async {
+    try {
+      final ack = await _send(
+        OutgoingSend(
+          clientMsgId: pending.clientMsgId,
+          groupId: group.id,
+          content: pending.content,
+          image: pending.image,
+          imageW: pending.imageW,
+          imageH: pending.imageH,
+        ),
+      );
+      if (ack.id <= 0) {
+        store.markFailed(pending.clientMsgId, '服务端没有返回消息 id');
+      } else {
+        store.markSent(
+          pending.clientMsgId,
+          id: ack.id,
+          createdAt: ack.createdAt,
+        );
+      }
+    } on RealtimeException catch (error) {
+      store.markFailed(pending.clientMsgId, error.message);
+    } catch (_) {
+      store.markFailed(pending.clientMsgId, '发送失败，请重试');
+    }
+    _notify();
+  }
+
+  void _onEvent(RealtimeEvent event) {
+    if (event is! GroupMessageEvent) return;
+    if (event.groupId != group.id || event.id <= 0) return;
+    // 自己的消息走本地乐观链路；服务端 fanout 也不发给自己。
+    if (event.userId == myId) return;
+    store.merge([_fromEvent(event)]);
+    _notify();
+    if (!loading) _scheduleRead();
+  }
+
+  void _onState(RealtimeState state) {
+    _connectionState = state;
+    _notify();
+  }
+
+  SocialMessage _fromEvent(GroupMessageEvent event) => SocialMessage(
+    id: event.id,
+    groupId: event.groupId,
+    userId: event.userId,
+    nickname: event.nickname,
+    avatar: '',
+    msgType: event.msgType,
+    content: event.content,
+    image: event.image,
+    imageW: event.imageW,
+    imageH: event.imageH,
+    video: event.video,
+    videoW: event.videoW,
+    videoH: event.videoH,
+    videoDuration: event.videoDuration,
+    at: [
+      if (event.atAll) 0 else if (event.atMe) myId,
+    ],
+    quoteId: 0,
+    quoteNickname: '',
+    quoteContent: '',
+    isRecalled: false,
+    createdAt: event.createdAt,
+    timeText: '',
+  );
+
+  void _scheduleRead() {
+    _readTimer?.cancel();
+    // 连发多条时合并成一次 social_read，避免每帧一条请求。
+    _readTimer = Timer(const Duration(milliseconds: 800), _markRead);
+  }
+
+  Future<void> _markRead() async {
+    if (!group.joined) return;
+    try {
+      await api.socialRead(groupId: group.id, lastId: store.maxId);
+      unread = 0;
+      if (!_disposed) await _onRead?.call();
+    } catch (_) {
+      // 已读失败不打断聊天；列表下次刷新会再上报。
+    }
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _readTimer?.cancel();
+    _eventsSub.cancel();
+    _statesSub.cancel();
+    super.dispose();
+  }
+}
+
+String _messageOf(Object error) =>
+    error is ApiException ? error.message : error.toString();
+
+String _nowText() {
+  final now = DateTime.now();
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${now.year}-${two(now.month)}-${two(now.day)} '
+      '${two(now.hour)}:${two(now.minute)}:00';
+}
