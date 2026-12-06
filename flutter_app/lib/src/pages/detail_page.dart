@@ -466,15 +466,6 @@ class _HarmReportDialogState extends State<_HarmReportDialog> {
     return prism.AlertDialog(
       title: '反馈和谐',
       hasFields: true,
-      child: prism.TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLines: 3,
-        maxLength: 500,
-        decoration: const prism.InputDecoration(
-          hintText: '哪里被和谐了？比如链接失效、内容不符',
-        ),
-      ),
       actions: [
         prism.TextButton(
           onPressed: () => Navigator.of(context).pop(),
@@ -485,6 +476,15 @@ class _HarmReportDialogState extends State<_HarmReportDialog> {
           child: const Text('提交'),
         ),
       ],
+      child: prism.TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 3,
+        maxLength: 500,
+        decoration: const prism.InputDecoration(
+          hintText: '哪里被和谐了？比如链接失效、内容不符',
+        ),
+      ),
     );
   }
 }

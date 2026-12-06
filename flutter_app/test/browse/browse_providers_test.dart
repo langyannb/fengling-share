@@ -104,17 +104,37 @@ void main() {
     expect(feed.apps.single.id, 7);
   });
 
+  /// 错误态不靠 `provider.future`：那条 future 在错误分支的完成时机不适合当
+  /// 断言依据（测试里出现过一直 pending 到超时）。直接等状态离开 loading。
+  Future<AsyncValue<HomeFeed>> settle(ProviderContainer container) async {
+    final sub = container.listen(homeFeedProvider, (_, _) {});
+    for (var i = 0; i < 100 && sub.read().isLoading; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    return sub.read();
+  }
+
   test('homeFeedProvider 三态：接口 data 为 null → error', () async {
     final container = await containerWith(<String, Object?>{});
-    final sub = container.listen(homeFeedProvider, (_, _) {});
 
-    await expectLater(
-      container.read(homeFeedProvider.future),
-      throwsA(isA<ApiException>()),
+    final state = await settle(container);
+
+    expect(state.isLoading, isFalse, reason: 'provider 一直停在 loading：$state');
+    expect(state.hasError, isTrue, reason: 'state=$state');
+    expect(state.error, isA<ApiException>());
+  });
+
+  test('forceError 开关：接口正常也强制进错误态', () async {
+    final container = await containerWith(feedData());
+    container.read(forceErrorProvider.notifier).enabled = true;
+
+    final state = await settle(container);
+
+    expect(state.hasError, isTrue, reason: 'state=$state');
+    expect(
+      (state.error as ApiException).message,
+      contains('DEBUG_FORCE_ERROR'),
     );
-
-    expect(sub.read().hasError, isTrue);
-    expect(sub.read().error, isA<ApiException>());
   });
 
   test('appsProvider：按 AppsQuery 转发参数，同值 query 命中同一个 provider', () async {

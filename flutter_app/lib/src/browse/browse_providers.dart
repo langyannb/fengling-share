@@ -13,6 +13,17 @@ import '../realtime/realtime_providers.dart';
 /// 打开后所有浏览接口直接抛错，页面走错误态分支，方便截图取证。
 const bool debugForceBrowseError = bool.fromEnvironment('DEBUG_FORCE_ERROR');
 
+/// 运行期开关（「我的」页里的调试开关），初值来自上面那个 dart-define。
+class ForceErrorNotifier extends Notifier<bool> {
+  @override
+  bool build() => debugForceBrowseError;
+
+  set enabled(bool value) => state = value;
+}
+
+final forceErrorProvider =
+    NotifierProvider<ForceErrorNotifier, bool>(ForceErrorNotifier.new);
+
 Never _forcedError() => throw const ApiException(
       kind: ApiErrorKind.server,
       message: '调试开关 DEBUG_FORCE_ERROR 已开启：这是强制错误态',
@@ -30,7 +41,7 @@ typedef HomeFeed = ({
 });
 
 final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
-  if (debugForceBrowseError) _forcedError();
+  if (ref.watch(forceErrorProvider)) _forcedError();
   final api = ref.watch(fenglingApiProvider);
   // 顺序请求而不是 Future.wait：并发时 `.wait` 抛的是 ParallelWaitError，
   // 页面拿不到 ApiException 的文案，错误态只会显示一个聚合异常。
@@ -41,7 +52,7 @@ final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
 });
 
 final categoriesProvider = FutureProvider<List<Category>>((ref) async {
-  if (debugForceBrowseError) _forcedError();
+  if (ref.watch(forceErrorProvider)) _forcedError();
   return ref.watch(fenglingApiProvider).categories();
 });
 
@@ -72,21 +83,21 @@ class AppsQuery {
 
 final appsProvider = FutureProvider.family<List<AppItem>, AppsQuery>(
   (ref, query) async {
-    if (debugForceBrowseError) _forcedError();
+    if (ref.watch(forceErrorProvider)) _forcedError();
     return ref.watch(fenglingApiProvider).apps(params: query.toParams());
   },
 );
 
 final appDetailProvider = FutureProvider.family<AppDetail, int>(
   (ref, id) async {
-    if (debugForceBrowseError) _forcedError();
+    if (ref.watch(forceErrorProvider)) _forcedError();
     return ref.watch(fenglingApiProvider).appDetail(id);
   },
 );
 
 /// 版本检测（M1a 已有 service，这里补一个 provider 供后续更新提示用）。
 final versionProvider = FutureProvider<VersionInfo>((ref) async {
-  if (debugForceBrowseError) _forcedError();
+  if (ref.watch(forceErrorProvider)) _forcedError();
   return ref.watch(fenglingApiProvider).version();
 });
 

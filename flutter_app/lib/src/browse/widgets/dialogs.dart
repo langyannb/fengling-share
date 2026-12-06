@@ -16,7 +16,6 @@ Future<bool> confirmDialog(
     child: prism.AlertDialog(
       title: title,
       destructive: destructive,
-      child: Text(message),
       actions: [
         prism.TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -27,6 +26,7 @@ Future<bool> confirmDialog(
           child: Text(confirmLabel),
         ),
       ],
+      child: Text(message),
     ),
   );
   return confirmed ?? false;
@@ -41,13 +41,13 @@ Future<void> showMessage(
     context: context,
     child: prism.AlertDialog(
       title: title,
-      child: Text(message),
       actions: [
         prism.TextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: const Text('好'),
         ),
       ],
+      child: Text(message),
     ),
   );
 }

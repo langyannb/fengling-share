@@ -11,7 +11,7 @@ import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../models/app_item.dart';
 import '../models/category.dart';
-import '../pages/detail_page.dart';
+import 'detail_page.dart';
 import '../theme/tokens.dart';
 
 /// 分类 / 搜索：顶级分类 → 子分类 → 该分类下的软件；关键词走后端 `apps?keyword=`。

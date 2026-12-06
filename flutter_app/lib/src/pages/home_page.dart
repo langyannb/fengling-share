@@ -1,6 +1,6 @@
 import 'package:flutter/cupertino.dart'
     show CupertinoSliverRefreshControl;
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide Banner;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -12,8 +12,8 @@ import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
 import '../models/banner.dart';
 import '../models/category.dart';
-import '../pages/detail_page.dart';
-import '../pages/web_page.dart';
+import 'detail_page.dart';
+import 'web_page.dart';
 import '../theme/tokens.dart';
 
 /// 首页：轮播（banners）+ 分类横排（categories）+ 软件列表（apps，客户端分页）。

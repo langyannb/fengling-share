@@ -1,8 +1,11 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../browse/browse_providers.dart';
 import '../theme/theme_controller.dart';
+import '../theme/tokens.dart';
 import '../theme_demo_page.dart';
 import 'explore_page.dart';
 import 'home_page.dart';
@@ -49,12 +52,18 @@ class _ShellPageState extends State<ShellPage> {
             icon: CupertinoIcons.person_crop_circle,
             title: '我的',
             message: '账号、设置与下载中心还没接；主题演示页可以从这里打开。',
-            action: prism.TonalButton(
-              label: '打开主题演示（M2）',
-              onPressed: () => prism.BaseNavigator.push(
-                context,
-                ThemeDemoPage(controller: widget.controller),
-              ),
+            action: Column(
+              children: [
+                const _ForceErrorSwitch(),
+                const SizedBox(height: AppSpacing.md),
+                prism.TonalButton(
+                  label: '打开主题演示（M2）',
+                  onPressed: () => prism.BaseNavigator.push(
+                    context,
+                    ThemeDemoPage(controller: widget.controller),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -81,6 +90,36 @@ class _ShellPageState extends State<ShellPage> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 真机截错误态用：打开后所有浏览接口直接抛错，页面走统一的错误态。
+class _ForceErrorSwitch extends ConsumerWidget {
+  const _ForceErrorSwitch();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final forced = ref.watch(forceErrorProvider);
+    return Row(
+      children: [
+        prism.Switch(
+          value: forced,
+          onChanged: (value) =>
+              ref.read(forceErrorProvider.notifier).enabled = value,
+          semanticLabel: '强制错误态',
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Text(
+            '调试：强制错误态（DEBUG_FORCE_ERROR）',
+            style: prism.AppTextStyle.footnote
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ],
     );
   }
 }
