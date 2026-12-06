@@ -78,6 +78,8 @@ class ChatEntry {
   /// 服务端 id；pending 为 0。
   int get id => message?.id ?? 0;
 
+  String get clientMsgId => pending?.clientMsgId ?? '';
+
   SendStatus get status => pending?.status ?? SendStatus.sent;
 }
 

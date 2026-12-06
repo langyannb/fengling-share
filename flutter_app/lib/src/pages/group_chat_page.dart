@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -401,7 +402,7 @@ class _MessageRow extends StatelessWidget {
             mine ? MainAxisAlignment.end : MainAxisAlignment.start,
         children: [
           if (!mine) ...[
-            _Avatar(url: message?.avatar ?? '', name: nickname),
+            _Avatar(url: _avatarUrl(message), name: nickname),
             const SizedBox(width: AppSpacing.xs),
           ],
           Flexible(
@@ -436,7 +437,7 @@ class _MessageRow extends StatelessWidget {
             ),
           ),
           if (mine) const SizedBox(width: AppSpacing.xs),
-          if (mine) _Avatar(url: message?.avatar ?? '', name: nickname),
+          if (mine) _Avatar(url: _avatarUrl(message), name: nickname),
         ],
       ),
     );
@@ -587,6 +588,9 @@ class _MessageRow extends StatelessWidget {
     );
   }
 }
+
+String _avatarUrl(SocialMessage? message) =>
+    message == null ? '' : message.avatar;
 
 Size _imageSize(int width, int height) {
   const maxWidth = 200.0;

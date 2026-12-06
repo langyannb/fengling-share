@@ -91,7 +91,7 @@ void main() {
 
     test('pending → failed → pending → sent（重试同一 client id）', () {
       final store = ChatStore();
-      final pending = store.addPending(
+      store.addPending(
         clientMsgId: 'c1',
         userId: 7,
         nickname: '我',

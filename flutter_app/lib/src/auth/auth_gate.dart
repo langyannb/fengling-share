@@ -10,7 +10,6 @@ import '../pages/shell_page.dart';
 import '../pages/splash_page.dart';
 import '../realtime/realtime_providers.dart';
 import '../theme/theme_controller.dart';
-import 'auth_providers.dart';
 import 'auth_session.dart';
 
 /// 根路由：启动先校验 token（user_me），通过进首页，401 回登录页。

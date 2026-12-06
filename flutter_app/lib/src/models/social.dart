@@ -1,6 +1,7 @@
 /// 群组 / 群消息模型（`openapi/components/schemas/social.yaml`）。
 ///
 /// 服务端字段类型不稳定（id 可能是字符串、布尔是 0/1），解析全部走 `parsers.dart`。
+library;
 
 /// 群列表里的最后一条未撤回消息（`SocialLastMessage`）。
 class SocialLastMessage {
