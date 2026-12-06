@@ -62,7 +62,8 @@ class _GlassDemoPageState extends State<GlassDemoPage>
     _window.clear();
     if (!mounted) return;
     setState(() {
-      _frameText = '帧均 ${avgMs.toStringAsFixed(1)} ms'
+      _frameText =
+          '帧均 ${avgMs.toStringAsFixed(1)} ms'
           '（≈${(1000 / avgMs).toStringAsFixed(0)} fps）'
           ' · 光栅 ${rasterMs.toStringAsFixed(1)} ms';
     });
@@ -70,40 +71,48 @@ class _GlassDemoPageState extends State<GlassDemoPage>
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        AnimatedBuilder(
-          animation: _drift,
-          builder: (context, _) =>
-              CustomPaint(painter: _BackdropPainter(_drift.value)),
-        ),
-        SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _SegmentBar(
-                  selected: _impl,
-                  labels: _names,
-                  onSelect: (i) => setState(() => _impl = i),
-                ),
-                Expanded(
-                  child: Center(
-                    child: SizedBox(
-                      width: 340,
-                      height: 220,
-                      child: _glassPanel(),
+    // prism_ui 把没包在 Surface 里的文字标成红黄双下划线；这里在页面根部覆盖回正常样式，
+    // 免得三种玻璃的对比被诊断样式干扰。
+    return DefaultTextStyle.merge(
+      style: const TextStyle(
+        color: Color(0xFFFFFFFF),
+        decoration: TextDecoration.none,
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedBuilder(
+            animation: _drift,
+            builder: (context, _) =>
+                CustomPaint(painter: _BackdropPainter(_drift.value)),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _SegmentBar(
+                    selected: _impl,
+                    labels: _names,
+                    onSelect: (i) => setState(() => _impl = i),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: SizedBox(
+                        width: 340,
+                        height: 220,
+                        child: _glassPanel(),
+                      ),
                     ),
                   ),
-                ),
-                _ProbePanel(caps: _caps, frames: _frameText),
-              ],
+                  _ProbePanel(caps: _caps, frames: _frameText),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -114,34 +123,34 @@ class _GlassDemoPageState extends State<GlassDemoPage>
     );
     return switch (_impl) {
       0 => prism.LiquidGlass(
-          style: prism.LiquidGlassStyle.regular(
-            prism.Theme.of(context).colorScheme,
-          ),
-          borderRadius: BorderRadius.circular(28),
-          shadows: const [
-            BoxShadow(
-              color: Color(0x44000000),
-              blurRadius: 24,
-              offset: Offset(0, 12),
-            ),
-          ],
-          child: content,
+        style: prism.LiquidGlassStyle.regular(
+          prism.Theme.of(context).colorScheme,
         ),
+        borderRadius: BorderRadius.circular(28),
+        shadows: const [
+          BoxShadow(
+            color: Color(0x44000000),
+            blurRadius: 24,
+            offset: Offset(0, 12),
+          ),
+        ],
+        child: content,
+      ),
       1 => liquidum.Glass(radius: 28, child: content),
       _ => lgw.GlassContainer(
-          shape: const lgw.LiquidRoundedSuperellipse(borderRadius: 28),
-          useOwnLayer: true,
-          quality: lgw.GlassQuality.premium,
-          settings: const lgw.LiquidGlassSettings(
-            thickness: 24,
-            blur: 4,
-            chromaticAberration: 0.02,
-            refractiveIndex: 1.4,
-            saturation: 1.4,
-          ),
-          padding: const EdgeInsets.all(20),
-          child: content,
+        shape: const lgw.LiquidRoundedSuperellipse(borderRadius: 28),
+        useOwnLayer: true,
+        quality: lgw.GlassQuality.premium,
+        settings: const lgw.LiquidGlassSettings(
+          thickness: 24,
+          blur: 4,
+          chromaticAberration: 0.02,
+          refractiveIndex: 1.4,
+          saturation: 1.4,
         ),
+        padding: const EdgeInsets.all(20),
+        child: content,
+      ),
     };
   }
 }
@@ -169,10 +178,7 @@ class _GlassContent extends StatelessWidget {
         const SizedBox(height: 6),
         Text(
           subtitle,
-          style: const TextStyle(
-            color: Color(0xCCFFFFFF),
-            fontSize: 13,
-          ),
+          style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 13),
         ),
         const SizedBox(height: 14),
         // 玻璃上的一小块实色，方便看边缘压暗和色散。
