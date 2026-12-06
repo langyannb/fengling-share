@@ -5,14 +5,20 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'src/bootstrap.dart';
 import 'src/glass_demo_page.dart';
+import 'src/realtime/realtime_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // liquid_glass_widgets 需要预载着色器，否则首帧掉帧。
   await LiquidGlassWidgets.initialize();
-  // M1 网络核心的启动点：配置 + 旧登录态迁移；远程刷新在后台跑。
-  await bootstrap();
-  runApp(const ProviderScope(child: FenglingApp()));
+  // M1 网络核心的启动点：配置 + 旧登录态/游标迁移；远程刷新在后台跑。
+  final prefs = await bootstrap();
+  runApp(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWith((ref) => prefs)],
+      child: const FenglingApp(),
+    ),
+  );
 }
 
 class FenglingApp extends StatelessWidget {

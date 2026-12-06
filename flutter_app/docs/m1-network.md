@@ -74,4 +74,4 @@ Flutter 的 shared_preferences 与旧 Kotlin 版不是同一个文件，key 也�
 - 远程配置接口 `/config.json` 当前线上不存在，`refresh()` 走的是失败回退路径；
   成功写缓存的逻辑只有单测层面的配置解析，没有端到端验证。
 - `native.legacyPrefs` 只有 Dart 调用点和 Mock 测试，Android 原生实现留到 M4。
-- 未接 WebSocket / SSE（M1b），未接登录流程（M2）。
+- 未接 SSE；WebSocket 传输层见 `docs/m1b-realtime.md`（M1b），未接登录流程（M2）。

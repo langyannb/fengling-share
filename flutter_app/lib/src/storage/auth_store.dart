@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../network/json_convert.dart';
 
 /// 登录态 + 旧客户端偏好存储。
 ///
@@ -29,6 +33,18 @@ class AuthStore {
   String get userJson => _prefs.getString(keyUser) ?? '';
 
   bool get hasToken => token.isNotEmpty;
+
+  /// 当前登录用户 id（`user` JSON 里的 `id`）；未登录 / 解析失败为 0。
+  /// 实时通道用它判断游标是否属于同一个账号。
+  int get userId {
+    final raw = userJson;
+    if (raw.isEmpty) return 0;
+    try {
+      return JsonConvert.intOr(JsonConvert.asMap(jsonDecode(raw))?['id']);
+    } on FormatException {
+      return 0;
+    }
+  }
 
   Future<void> saveToken(String token) => _prefs.setString(keyToken, token);
 
