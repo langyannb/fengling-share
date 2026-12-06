@@ -1,4 +1,3 @@
-import 'package:flutter/painting.dart' show PaintingBinding;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

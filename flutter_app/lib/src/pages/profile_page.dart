@@ -298,7 +298,7 @@ class _InfoRow extends StatelessWidget {
                 .copyWith(color: scheme.onSurface),
           ),
         ),
-        if (trailing != null) trailing!,
+        trailing ?? const SizedBox.shrink(),
       ],
     );
   }

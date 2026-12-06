@@ -4,8 +4,6 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
-import '../models/auth.dart';
-import '../models/version_info.dart';
 import '../site/site_providers.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';

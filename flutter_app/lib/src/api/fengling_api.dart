@@ -153,11 +153,7 @@ class FenglingApi {
       _client.object(
         'user_update',
         parseUser,
-        params: {
-          if (nickname != null) 'nickname': nickname,
-          if (bio != null) 'bio': bio,
-          if (avatar != null) 'avatar': avatar,
-        },
+        params: _updateParams(nickname: nickname, bio: bio, avatar: avatar),
       );
 
   /// 上传头像（multipart，字段名 `file`）；返回新头像 URL。
@@ -191,4 +187,15 @@ class FenglingApi {
 
   Future<AboutConfig> aboutConfig() =>
       _client.object('about_config_get', parseAboutConfig);
+  Map<String, Object?> _updateParams({
+    String? nickname,
+    String? bio,
+    String? avatar,
+  }) {
+    final params = <String, Object?>{};
+    if (nickname != null) params['nickname'] = nickname;
+    if (bio != null) params['bio'] = bio;
+    if (avatar != null) params['avatar'] = avatar;
+    return params;
+  }
 }
