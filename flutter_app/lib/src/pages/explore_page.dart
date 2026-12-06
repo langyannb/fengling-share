@@ -12,6 +12,7 @@ import '../browse/widgets/dialogs.dart';
 import '../models/app_item.dart';
 import '../models/category.dart';
 import 'detail_page.dart';
+import 'page_bar.dart';
 import '../theme/tokens.dart';
 
 /// 分类 / 搜索：顶级分类 → 子分类 → 该分类下的软件；关键词走后端 `apps?keyword=`。
@@ -75,8 +76,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     final categories = ref.watch(categoriesProvider);
     final query = AppsQuery(categoryId: _categoryId, keyword: _keyword);
     final apps = ref.watch(appsProvider(query));
-    return Padding(
-      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+    return PageBody(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -13,6 +13,7 @@ import '../browse/widgets/remote_image.dart';
 import '../models/banner.dart';
 import '../models/category.dart';
 import 'detail_page.dart';
+import 'page_bar.dart';
 import 'web_page.dart';
 import '../theme/tokens.dart';
 
@@ -63,12 +64,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       ),
       data: _content,
     );
-    // PrismScaffold 把 bar 的高度写进 body 的 MediaQuery top padding，
-    // 滚动视图自己不消费它，这里显式让开。
-    return Padding(
-      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-      child: body,
-    );
+    return PageBody(child: body);
   }
 
   Widget _content(HomeFeed feed) {

@@ -178,8 +178,7 @@ class _WebPageState extends State<WebPage> {
           ),
         ],
       ),
-      body: Padding(
-        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+      body: PageBody(
         child: Column(
           children: [
             SizedBox(

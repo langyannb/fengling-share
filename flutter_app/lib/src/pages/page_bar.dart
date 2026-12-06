@@ -2,6 +2,21 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+/// 页面内容的起点：`PrismScaffold` 把 bar 的高度写进 body 的 MediaQuery
+/// top padding，页面得在 body 里让开这一段；在页面自己的 build 里读
+/// MediaQuery 拿不到它（那时还在 scaffold 外面），所以要包一层 widget。
+class PageBody extends StatelessWidget {
+  const PageBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+        child: child,
+      );
+}
+
 /// 页面的 bar。prism 的 [prism.AppBar] 不是 PreferredSizeWidget，
 /// 这里补上高度，交给 `PrismScaffold.bar`。
 class PageBar extends StatelessWidget implements PreferredSizeWidget {

@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import 'localization.dart';
 import 'pages/shell_page.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
@@ -22,6 +23,9 @@ class FenglingApp extends StatelessWidget {
         final mode = controller.glassMode;
         return prism.PrismApp(
           title: '风铃分享',
+          locale: const Locale('zh', 'CN'),
+          localizationsDelegates: const [AppUiLocalizations.delegate],
+          supportedLocales: const [Locale('zh', 'CN')],
           themeMode: controller.state.mode,
           theme: prism.ThemeData(colorScheme: light),
           darkTheme: prism.ThemeData(colorScheme: dark),

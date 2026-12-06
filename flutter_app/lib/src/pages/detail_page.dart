@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,8 +32,7 @@ class AppDetailPage extends ConsumerWidget {
         title: app?.name ?? '软件详情',
         leading: PageBar.back(context),
       ),
-      body: Padding(
-        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+      body: PageBody(
         child: detail.when(
           loading: () => const _DetailSkeleton(),
           error: (error, _) => BrowseErrorView(
@@ -378,7 +378,11 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
               color: accent.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(AppRadii.sm),
             ),
-            child: GlyphIcon(Glyphs.chevronForward, size: 18, color: accent),
+            child: Icon(
+              CupertinoIcons.cloud_download_fill,
+              size: 20,
+              color: accent,
+            ),
           ),
           title: Text(
             name,
