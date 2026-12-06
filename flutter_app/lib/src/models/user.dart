@@ -5,6 +5,8 @@ part 'user.freezed.dart';
 /// `user_public()` 输出（user_me / 登录 / 注册）。
 @freezed
 abstract class User with _$User {
+  const User._();
+
   const factory User({
     required int id,
     required String username,

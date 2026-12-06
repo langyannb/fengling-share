@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-/// 验证码倒计时状态（纯逻辑，页面负责每秒 tick 一次）。class CountdownState {
+/// 验证码倒计时状态（纯逻辑，页面负责每秒 tick 一次）。
+class CountdownState {
   CountdownState({int seconds = 60}) : _seconds = seconds;
 
   final int _seconds;
