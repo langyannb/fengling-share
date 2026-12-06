@@ -62,6 +62,8 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       _keyword = _search.text.trim();
       _shown = _pageSize;
     });
+    // 搜索栏按下「搜索」就收键盘：结果在下面，键盘挡着只剩两行。
+    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   @override
@@ -214,11 +216,15 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       ),
       data: (all) {
         if (all.isEmpty) {
-          return BrowseEmptyView(
-            label: _keyword.isNotEmpty ? '没有搜索结果' : '这个分类还没有软件',
-            description: _keyword.isNotEmpty
-                ? '换个关键词，或清空搜索看全部软件。'
-                : '换个分类，或者清空搜索看看全部。',
+          // 空态是居中的，body 一直延伸到导航栏下面，不垫一下文案会被导航栏盖住。
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 96),
+            child: BrowseEmptyView(
+              label: _keyword.isNotEmpty ? '没有搜索结果' : '这个分类还没有软件',
+              description: _keyword.isNotEmpty
+                  ? '换个关键词，或清空搜索看全部软件。'
+                  : '换个分类，或者清空搜索看看全部。',
+            ),
           );
         }
         final shown = revealedPage(all, _shown);

@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
@@ -168,7 +169,7 @@ class _WebPageState extends State<WebPage> {
         actions: [
           prism.IconButton(
             onPressed: () => _controller.reload(),
-            icon: const GlyphIcon(Glyphs.picker),
+            icon: const Icon(CupertinoIcons.refresh, size: 20),
             tooltip: '刷新',
           ),
           prism.IconButton(
