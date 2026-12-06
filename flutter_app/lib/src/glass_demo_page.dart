@@ -63,8 +63,7 @@ class _GlassDemoPageState extends State<GlassDemoPage>
     if (!mounted) return;
     setState(() {
       _frameText =
-          '帧均 ${avgMs.toStringAsFixed(1)} ms'
-          '（≈${(1000 / avgMs).toStringAsFixed(0)} fps）'
+          '帧均 ${avgMs.toStringAsFixed(1)} ms（build+raster，非刷新率）'
           ' · 光栅 ${rasterMs.toStringAsFixed(1)} ms';
     });
   }
@@ -136,7 +135,12 @@ class _GlassDemoPageState extends State<GlassDemoPage>
         ],
         child: content,
       ),
-      1 => liquidum.Glass(radius: 28, child: content),
+      1 => liquidum.Glass(
+        // regular 在这台机上是强磨砂白雾面，看不到折射；clear 才是可比的那档。
+        style: liquidum.GlassStyle.clear,
+        radius: 28,
+        child: content,
+      ),
       _ => lgw.GlassContainer(
         shape: const lgw.LiquidRoundedSuperellipse(borderRadius: 28),
         useOwnLayer: true,
