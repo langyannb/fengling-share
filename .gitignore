@@ -32,3 +32,6 @@ local.properties
 
 # 服务端独立 clone (不入本仓库)
 /fengling-server/
+
+# OpenChamber 运行时产物（截图等）
+/.openchamber/
