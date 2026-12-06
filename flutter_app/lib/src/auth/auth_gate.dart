@@ -23,12 +23,14 @@ class AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<AuthGate> {
   late final AuthSession _session;
+  late AuthStatus _lastStatus;
 
   @override
   void initState() {
     super.initState();
     // 页面被压栈时 home 不一定重建，所以直接监听会话，401 时可靠地清栈。
     _session = ref.read(authSessionProvider);
+    _lastStatus = _session.status;
     _session.addListener(_onAuthChanged);
     // 不能直接 await：首帧要先画出 splash。
     Future.microtask(_restore);
@@ -41,10 +43,14 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   }
 
   void _onAuthChanged() {
-    if (_session.status != AuthStatus.signedIn &&
-        _session.status != AuthStatus.signedOut) {
+    final status = _session.status;
+    if (status == _lastStatus) return;
+    _lastStatus = status;
+    if (status != AuthStatus.signedIn && status != AuthStatus.signedOut) {
       return;
     }
+    // 只在登录/退出状态真正切换时清栈；改昵称/头像（仍是 signedIn）不能把
+    // 当前页面弹掉，否则验证邮箱页保存成功后会莫名其妙回到首页。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       prism.rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
     });
