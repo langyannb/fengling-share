@@ -1,5 +1,7 @@
 # Dart / Flutter
 .dart_tool/
+# freezed 产物由 `dart run build_runner build`（CI 里自动跑）生成
+*.freezed.dart
 .packages
 .flutter-plugins
 .flutter-plugins-dependencies

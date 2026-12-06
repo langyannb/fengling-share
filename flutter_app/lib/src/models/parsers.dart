@@ -1,0 +1,99 @@
+import '../network/json_convert.dart';
+import 'app_item.dart';
+import 'banner.dart';
+import 'category.dart';
+import 'contributor.dart';
+import 'pan_link.dart';
+import 'user.dart';
+import 'version_info.dart';
+
+// 手工映射而不是 json_serializable：后端字段类型不稳定，解析逻辑集中在这里，
+// 每个歧义字段都走 JsonConvert。模型只负责结构。
+
+Category parseCategory(Map<String, dynamic> json) => Category(
+      id: JsonConvert.intOr(json['id']),
+      parentId: JsonConvert.intOr(json['parent_id']),
+      name: JsonConvert.asString(json['name']),
+      color: JsonConvert.asString(json['color']),
+      icon: JsonConvert.asString(json['icon']),
+      sortOrder: JsonConvert.intOr(json['sort_order']),
+      createdAt: JsonConvert.asString(json['created_at']),
+    );
+
+AppItem parseAppItem(Map<String, dynamic> json) => AppItem(
+      id: JsonConvert.intOr(json['id']),
+      categoryId: JsonConvert.asInt(json['category_id']),
+      name: JsonConvert.asString(json['name']),
+      icon: JsonConvert.asString(json['icon']),
+      version: JsonConvert.asString(json['version']),
+      description: JsonConvert.asStringOrNull(json['description']),
+      screenshots: JsonConvert.asStringList(json['screenshots']),
+      contributorQq: JsonConvert.asStringOrNull(json['contributor_qq']),
+      packageName: JsonConvert.asString(json['package_name']),
+      downloadCount: JsonConvert.intOr(json['download_count']),
+      rating: JsonConvert.asDouble(json['rating']) ?? 0,
+      sortOrder: JsonConvert.intOr(json['sort_order']),
+      isActive: JsonConvert.intOr(json['is_active']),
+      createdAt: JsonConvert.asString(json['created_at']),
+      updatedAt: JsonConvert.asString(json['updated_at']),
+      packId: JsonConvert.asInt(json['pack_id']),
+      isTop: JsonConvert.intOr(json['is_top']),
+      isFeatured: JsonConvert.intOr(json['is_featured']),
+      releaseDate: JsonConvert.asString(json['release_date']),
+      isNew: JsonConvert.intOr(json['is_new']),
+      newUntil: JsonConvert.asStringOrNull(json['new_until']),
+      categoryName: JsonConvert.asStringOrNull(json['category_name']),
+      categoryColor: JsonConvert.asStringOrNull(json['category_color']),
+    );
+
+Banner parseBanner(Map<String, dynamic> json) => Banner(
+      id: JsonConvert.intOr(json['id']),
+      image: JsonConvert.asString(json['image']),
+      title: JsonConvert.asString(json['title']),
+      appId: JsonConvert.asInt(json['app_id']),
+      url: JsonConvert.asString(json['url']),
+      sortOrder: JsonConvert.intOr(json['sort_order']),
+      isActive: JsonConvert.intOr(json['is_active']),
+      createdAt: JsonConvert.asString(json['created_at']),
+      appName: JsonConvert.asStringOrNull(json['app_name']),
+    );
+
+PanLink parsePanLink(Map<String, dynamic> json) => PanLink(
+      id: JsonConvert.intOr(json['id']),
+      panType: JsonConvert.asString(json['pan_type']),
+      label: JsonConvert.asString(json['label']),
+      url: JsonConvert.asString(json['url']),
+      password: JsonConvert.asString(json['password']),
+    );
+
+VersionInfo parseVersionInfo(Map<String, dynamic> json) => VersionInfo(
+      version: JsonConvert.asString(json['version']),
+      url: JsonConvert.asString(json['url']),
+      updateLog: JsonConvert.asString(json['update_log']),
+      updateMode: JsonConvert.asString(json['update_mode']),
+      forceUpdate: JsonConvert.asInt(json['force_update']),
+      sizeMb: JsonConvert.asDouble(json['size_mb']),
+      releaseDate: JsonConvert.asStringOrNull(json['release_date']),
+    );
+
+User parseUser(Map<String, dynamic> json) => User(
+      id: JsonConvert.intOr(json['id']),
+      username: JsonConvert.asString(json['username']),
+      nickname: JsonConvert.asString(json['nickname']),
+      email: JsonConvert.asString(json['email']),
+      emailVerified: JsonConvert.intOr(json['email_verified']),
+      avatar: JsonConvert.asString(json['avatar']),
+      bio: JsonConvert.asString(json['bio']),
+      role: JsonConvert.asString(json['role'], 'user'),
+      isActive: JsonConvert.intOr(json['is_active'], 1),
+      createdAt: JsonConvert.asString(json['created_at']),
+      tags: JsonConvert.asStringList(json['tags']),
+    );
+
+Contributor parseContributor(Map<String, dynamic> json) => Contributor(
+      id: JsonConvert.intOr(json['id']),
+      avatar: JsonConvert.asString(json['avatar']),
+      name: JsonConvert.asString(json['name']),
+      bio: JsonConvert.asString(json['bio']),
+      appNames: JsonConvert.asStringList(json['app_names']),
+    );

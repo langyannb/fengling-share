@@ -81,11 +81,20 @@ jobs:
         working-directory: flutter_app
         run: flutter pub get
 
+      # freezed 产物不入库，CI 每次生成；analyze/test/build 都依赖它。
+      - name: 生成代码（freezed）
+        working-directory: flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
+
       # 首次跑先不拦：lint 提示不该挡住出包，编译错误会自己让下一步失败。
       - name: 静态检查
         working-directory: flutter_app
         continue-on-error: true
         run: flutter analyze
+
+      - name: 单元测试
+        working-directory: flutter_app
+        run: flutter test --reporter expanded
 
       - name: 编译 debug APK
         working-directory: flutter_app
