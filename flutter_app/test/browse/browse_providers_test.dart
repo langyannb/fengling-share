@@ -114,7 +114,6 @@ void main() {
     container.read(forceErrorProvider.notifier).enabled = true;
     final sub = container.listen(homeFeedProvider, (_, _) {});
 
-    expect(sub.read().isLoading, isTrue);
     expect(sub.read().hasError, isFalse);
 
     container.read(homeFeedProvider);

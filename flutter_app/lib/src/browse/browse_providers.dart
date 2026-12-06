@@ -24,6 +24,11 @@ class ForceErrorNotifier extends Notifier<bool> {
 final forceErrorProvider =
     NotifierProvider<ForceErrorNotifier, bool>(ForceErrorNotifier.new);
 
+/// 浏览页的错误态要立刻可见。riverpod 3 默认对失败的 provider 指数退避重试，
+/// 重试期间状态是 AsyncLoading（带着上一次的 error），`isLoading` 仍为 true，
+/// 页面就会一直停在骨架屏，永远看不到错误态和重试按钮，所以这里全部关掉。
+Duration? noProviderRetry(int retryCount, Object error) => null;
+
 Never _forcedError() => throw const ApiException(
       kind: ApiErrorKind.server,
       message: '调试开关 DEBUG_FORCE_ERROR 已开启：这是强制错误态',
@@ -40,7 +45,8 @@ typedef HomeFeed = ({
   List<AppItem> apps,
 });
 
-final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
+final homeFeedProvider =
+    FutureProvider<HomeFeed>(retry: noProviderRetry, (ref) async {
   if (ref.watch(forceErrorProvider)) _forcedError();
   final api = ref.watch(fenglingApiProvider);
   // 顺序请求而不是 Future.wait：并发时 `.wait` 抛的是 ParallelWaitError，
@@ -51,10 +57,13 @@ final homeFeedProvider = FutureProvider<HomeFeed>((ref) async {
   return (banners: banners, categories: categories, apps: apps);
 });
 
-final categoriesProvider = FutureProvider<List<Category>>((ref) async {
-  if (ref.watch(forceErrorProvider)) _forcedError();
-  return ref.watch(fenglingApiProvider).categories();
-});
+final categoriesProvider = FutureProvider<List<Category>>(
+  retry: noProviderRetry,
+  (ref) async {
+    if (ref.watch(forceErrorProvider)) _forcedError();
+    return ref.watch(fenglingApiProvider).categories();
+  },
+);
 
 /// apps 的查询条件。family 的 key 必须有值相等语义，否则每次 rebuild 都重新请求。
 class AppsQuery {
@@ -82,6 +91,7 @@ class AppsQuery {
 }
 
 final appsProvider = FutureProvider.family<List<AppItem>, AppsQuery>(
+  retry: noProviderRetry,
   (ref, query) async {
     if (ref.watch(forceErrorProvider)) _forcedError();
     return ref.watch(fenglingApiProvider).apps(params: query.toParams());
@@ -89,6 +99,7 @@ final appsProvider = FutureProvider.family<List<AppItem>, AppsQuery>(
 );
 
 final appDetailProvider = FutureProvider.family<AppDetail, int>(
+  retry: noProviderRetry,
   (ref, id) async {
     if (ref.watch(forceErrorProvider)) _forcedError();
     return ref.watch(fenglingApiProvider).appDetail(id);
@@ -96,10 +107,13 @@ final appDetailProvider = FutureProvider.family<AppDetail, int>(
 );
 
 /// 版本检测（M1a 已有 service，这里补一个 provider 供后续更新提示用）。
-final versionProvider = FutureProvider<VersionInfo>((ref) async {
-  if (ref.watch(forceErrorProvider)) _forcedError();
-  return ref.watch(fenglingApiProvider).version();
-});
+final versionProvider = FutureProvider<VersionInfo>(
+  retry: noProviderRetry,
+  (ref) async {
+    if (ref.watch(forceErrorProvider)) _forcedError();
+    return ref.watch(fenglingApiProvider).version();
+  },
+);
 
 /// 分类树：顶级分类 + 某分类下的直接子分类（数据只有一层，旧版也是这样用）。
 List<Category> topCategories(List<Category> all) =>

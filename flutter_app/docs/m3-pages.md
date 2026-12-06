@@ -30,6 +30,10 @@
 - 三态由 `AsyncValue` 提供，页面用 `when(loading/error/data)`。`homeFeedProvider` 一次
   串行拉 banners → categories → apps，任一失败整页进错误态（不用 `Future.wait`，
   否则错误会变成 `ParallelWaitError`，拿不到 `ApiException.message`）。
+- **关掉了 riverpod 3 的默认重试**（`retry: noProviderRetry`）：失败后 riverpod 会指数
+  退避重试，重试期间状态是带 error 的 `AsyncLoading`，`isLoading == true`，页面就一直
+  停在骨架屏、看不到错误态和「重试」按钮。这是本轮单测暴露出来的真问题，不只是测试
+  的写法问题。
 - 登录态还没接：`link_click` / `harm_report` 本身匿名，其余接口带不带 token 都能读。
 
 ## 分页
