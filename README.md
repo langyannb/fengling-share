@@ -49,3 +49,19 @@ flutter build apk --debug
 签名：release 签名口令只从环境变量 `FENGLING_KEYSTORE_PASSWORD` 或未跟踪的
 `flutter_app/android/local.properties` 的 `fengling.keystore.password` 读；
 两者都没有时 release 退回 debug 签名，不会出无签名包，也不会把口令写进仓库。
+
+## 真机验证（本机 chroot 的宿主就是测试机）
+
+真机上已装有 release 签名的 `com.fengling.share`，debug 签名装不上去，所以要用
+release 包覆盖升级（版本号不能降，当前 164）。`system_server` 读不了 `/storage`，
+APK 必须先落 `/data/local/tmp`：
+
+```bash
+nsenter -t 1 -m -- cp /storage/emulated/0/oc-test/fengling-m0-release.apk /data/local/tmp/m0.apk
+nsenter -t 1 -m -- pm install -r /data/local/tmp/m0.apk
+nsenter -t 1 -m -- am start -n com.fengling.share/.MainActivity
+nsenter -t 1 -m -- screencap -p /storage/emulated/0/oc-test/shot.png
+nsenter -t 1 -m -- logcat -d | grep -i "rendering backend"   # 确认 Vulkan / GLES
+nsenter -t 1 -m -- am force-stop com.fengling.share
+```
+
