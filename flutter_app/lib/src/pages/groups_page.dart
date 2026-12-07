@@ -543,7 +543,12 @@ class _SwipeRowState extends State<_SwipeRow> {
             ),
           ),
           if (_dx != 0)
-            Positioned.fill(
+            // 只盖住卡片本身；右侧露出的操作按钮要能点到，不能被这层挡住。
+            Positioned(
+              top: 0,
+              bottom: 0,
+              left: 0,
+              right: -_dx,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: _close,
