@@ -532,16 +532,13 @@ class _SwipeRowState extends State<_SwipeRow> {
           GestureDetector(
             onHorizontalDragUpdate: (details) => _drag(details.delta.dx),
             onHorizontalDragEnd: (_) => _settle(),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                return AnimatedSlide(
-                  offset: Offset(width > 0 ? _dx / width : 0, 0),
-                  duration: _dragging ? Duration.zero : AppMotion.press,
-                  curve: AppMotion.fade,
-                  child: widget.child,
-                );
-              },
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: _dx),
+              duration: _dragging ? Duration.zero : AppMotion.press,
+              curve: AppMotion.fade,
+              builder: (context, value, child) =>
+                  Transform.translate(offset: Offset(value, 0), child: child),
+              child: widget.child,
             ),
           ),
           if (_dx != 0)
