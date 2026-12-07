@@ -55,7 +55,7 @@ class ThemeMockup extends fw.StatelessWidget {
                   ),
                 ],
               ),
-              const fw.SizedBox(height: 10),
+              const fw.SizedBox(height: 8),
               _Tile(
                 height: 52,
                 child: fw.Stack(
@@ -426,17 +426,20 @@ class _ThumbDock extends fw.StatelessWidget {
             : prism.SurfaceLevel.card.colorOf(scheme),
         borderRadius: fw.BorderRadius.circular(wide ? 0 : 3.5),
       ),
-      padding: const fw.EdgeInsets.symmetric(horizontal: 1),
+      padding: const fw.EdgeInsets.symmetric(horizontal: 0.5),
       child: fw.Row(
-        mainAxisAlignment: fw.MainAxisAlignment.spaceEvenly,
         children: [
           for (var i = 0; i < 4; i++)
-            fw.Container(
-              width: 2.2,
-              height: 2.2,
-              decoration: fw.BoxDecoration(
-                color: i == 0 ? scheme.primary : scheme.onSurfaceVariant,
-                shape: fw.BoxShape.circle,
+            fw.Expanded(
+              child: fw.Center(
+                child: fw.Container(
+                  width: 2.2,
+                  height: 2.2,
+                  decoration: fw.BoxDecoration(
+                    color: i == 0 ? scheme.primary : scheme.onSurfaceVariant,
+                    shape: fw.BoxShape.circle,
+                  ),
+                ),
               ),
             ),
         ],
