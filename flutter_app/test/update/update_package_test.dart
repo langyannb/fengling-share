@@ -62,6 +62,27 @@ void main() {
     expect(choice.sha256, isNull);
   });
 
+  test('只下发 arm64 一项时仍能选中并取到大小（当前发布形态）', () {
+    final choice = chooseUpdatePackage(
+      _info(
+        url: 'https://x/fengling-1.1.30-arm64-v8a.apk',
+        apks: const [
+          ApkArtifact(
+            abi: 'arm64-v8a',
+            url: 'https://x/fengling-1.1.30-arm64-v8a.apk',
+            size: 21533495,
+            sha256: 'abc',
+          ),
+        ],
+      ),
+      abi: 'arm64-v8a',
+    );
+    expect(choice.unsupported, isFalse);
+    expect(choice.abi, 'arm64-v8a');
+    expect(choice.url, 'https://x/fengling-1.1.30-arm64-v8a.apk');
+    expect(choice.sizeBytes, 21533495);
+  });
+
   test('有 apks 但无匹配时不退回 url，标记 unsupported', () {
     final choice = chooseUpdatePackage(
       _info(

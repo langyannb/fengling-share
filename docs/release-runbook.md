@@ -23,7 +23,7 @@ gh release view v1.1.30 --web
 
 流水线会：校验版本 → analyze/test → 构建 release APK → 校验包名/版本/证书指纹
 → 用 `CHANGELOG.md` 同名小节（没有则按 feat/fix/perf 归纳提交）生成正文
-→ 建 **草稿** Release 并附 `app-release.apk`。
+→ 建 **草稿** Release 并附单个 arm64 安装包 `fengling-<version>-arm64-v8a.apk`。
 
 ---
 
@@ -72,10 +72,11 @@ lock，并与 `pubspec.yaml` 同 commit 提交。当前 `prism_ui` 的 `ref` 与
       `18:EF:1B:62:4E:F5:86:DA:7B:FA:CC:B8:F7:F4:30:70:C6:E0:39:A6:B5:6F:5F:29:A8:A2:C6:40:04:EA:E7:8E`
       （alias `fengling`，`CN=FengLing Share`）。流水线会对 keystore 和最终 APK 各校验一次。
 - [ ] release 包不是 debug 签名（本流水线在缺 secret 时直接失败，不退回 debug）。
-- [ ] Release 附件是两个拆分包：`fengling-<version>-arm64-v8a.apk`、
-      `fengling-<version>-armeabi-v7a.apk`；x86_64 不分发，正文有选包说明。
-- [ ] 两个 ABI 包的 versionCode 相同（`force-version-code-ignoring-abi=true`），
-      避免自更新比较和覆盖安装被 ABI 偏移干扰。
+- [ ] Release 附件只有一个：`fengling-<version>-arm64-v8a.apk`；32 位 ARM 设备与
+      x86 模拟器不再提供安装包（正文有一句说明）。
+- [ ] 包内 `lib/` 只有 `arm64-v8a`（流水线校验；混进其它架构说明
+      `--target-platform android-arm64` 没生效）。versionCode 直接用 pubspec 的值，
+      没有 ABI 偏移。
 - [ ] 真机覆盖升级验证：先装上一发布版，再装本次 `fengling-<version>-arm64-v8a.apk`
       （arm64 设备），确认能覆盖、登录态在、主要页面能打开。
 
@@ -135,7 +136,7 @@ gh workflow run "发布 Release" --ref v1.1.30
 gh workflow run release.yml --ref <分支> -f dry_run=true
 ```
 
-`dry_run` 会用 `pubspec.yaml` 的版本跑完整套构建与逐包校验，产物作为 1 天期的
+`dry_run` 会用 `pubspec.yaml` 的版本跑完整套构建与产物校验，产物作为 1 天期的
 workflow artifact 上传，不创建 Release、不需要 tag。注意 GitHub 要求
 `workflow_dispatch` 的 workflow 先存在于默认分支，`release.yml` 合并到 `main`
 之前这条命令会 404。
@@ -182,7 +183,7 @@ git push origin v1.1.30
 - 只删错的附件（不删 tag）：
 
 ```bash
-gh release delete-asset v1.1.30 app-release.apk --yes
+gh release delete-asset v1.1.30 fengling-1.1.30-arm64-v8a.apk --yes
 ```
 
 ---
@@ -305,13 +306,12 @@ gh release delete-asset v1.1.30 app-release.apk --yes
   资源名被压成 `res/-B.png` 形态。审计报告 M3 只看 `app/build.gradle.kts`，结论已过时。
   Dart AOT 符号仍未混淆（构建没传 `--obfuscate`），但 GPL 全开源，混淆不用于保护
   逻辑；R8 的名字压缩顺带减小 dex，去掉反而变大。
-- **Release 已按 ABI 拆包（2026-12-07）**：体积大头是 `libflutter.so` +
-  `libapp.so`。实测：arm64-v8a `21,533,495` 字节（lib/ 19,023,552，占 88.3%）、
-  armeabi-v7a `19,415,603` 字节（lib/ 16,902,636，占 87.1%）；通用包
-  `58,846,769` 字节（lib/ 56,235,564，占 95.6%）。相对通用包分别小 63% / 67%。
-  两个包的包名、versionCode、versionName、证书指纹一致，且 `lib/` 只含对应 ABI。
-  x86_64 不随 Release 分发：只有模拟器/极少数 x86 平板会用，多一个附件还容易被错装；
-  需要的开发者用 debug 包或本地构建。要再小可上 AAB，但 GitHub 直发用不上。
+- **Release 只出 arm64-v8a（2026-12-07 起）**：体积大头是 `libflutter.so` +
+  `libapp.so`，单 ABI 已经去掉另外两份引擎。arm64 包实测 <SIZE> 字节（lib/ <LIB>，
+  占 <PCT>）；通用包曾是 `58,846,769` 字节。32 位 ARM 与 x86 模拟器不再提供安装包：
+  32 位设备占比极低，x86_64 只有模拟器/极少数 x86 平板会用，多一个附件容易被错装；
+  需要的开发者用 debug 包或本地构建。客户端 `version.apks` 数组与按 ABI 选包能力保留，
+  服务端继续只下发 arm64 一项即可。要再小可上 AAB，但 GitHub 直发用不上。
 - **Release 附件在公开仓库里是公开的**（草稿阶段只对有写权限的人可见）；
   现有 `flutter-build.yml` 仍把 debug/release APK 作为 workflow artifact 上传，
   公共仓库里任何登录账号都能下载（审计 M6），发版前应改成私有或缩短保留期。

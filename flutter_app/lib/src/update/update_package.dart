@@ -13,7 +13,7 @@ const String checksumMismatchMessage = '下载的安装包与服务器记录不�
 const String githubReleasesUrl =
     'https://github.com/langyannb/fengling-share/releases';
 
-/// dart:ffi 的 ABI -> Android split-per-abi 后缀；不认识的平台返回 null。
+/// dart:ffi 的 ABI -> Android ABI 目录后缀（`lib/<这里>/`）；不认识的平台返回 null。
 String? androidAbiName(Abi abi) => switch (abi) {
   Abi.androidArm64 => 'arm64-v8a',
   Abi.androidArm => 'armeabi-v7a',

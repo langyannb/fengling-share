@@ -121,16 +121,17 @@ jobs:
         working-directory: flutter_app
         run: flutter test --reporter expanded
 
-      - name: 编译 debug APK
+      - name: 编译 debug APK（仅 arm64-v8a）
         working-directory: flutter_app
-        run: flutter build apk --debug
+        # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
+        run: flutter build apk --debug --target-platform android-arm64
 
-      - name: 编译 release APK（同签名，可覆盖升级）
+      - name: 编译 release APK（同签名，可覆盖升级；仅 arm64-v8a）
         if: steps.keystore.outputs.has_key == 'true'
         working-directory: flutter_app
         env:
           FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: flutter build apk --release
+        run: flutter build apk --release --target-platform android-arm64
 
       - name: 收集 APK
         run: |
@@ -153,7 +154,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # 118MB 的整包里 168MB debug 占了大部分；单独留一份 release（~30MB），
+      # debug 包体积比 release 大好几倍；单独留一份 release（~20MB），
       # 真机验收只下这个就够。
       - name: 上传 release APK（精简）
         if: steps.keystore.outputs.has_key == 'true'
