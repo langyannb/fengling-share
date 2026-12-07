@@ -129,6 +129,10 @@ class ServerConfig {
 
   static SharedPreferences? _prefs;
   static AppConfig _config = AppConfig.defaults();
+
+  /// 拉配置的固定入口：不随 `api_base` 走，否则换成坏地址后永远拉不回来。
+  /// 换服务器/域名时，旧入口继续提供 `config.json` 指向新 `api_base` 即可。
+  static String _configBase = defaultApiBase;
   static String? _notice;
   static final StreamController<void> _changes =
       StreamController<void>.broadcast();
@@ -148,6 +152,9 @@ class ServerConfig {
   static Stream<void> get changes => _changes.stream;
 
   static String configUrlFor(String apiBase) => '$apiBase/config.json';
+
+  /// 配置入口地址（固定），客户端只从这里拉 `config.json`。
+  static String get configUrl => configUrlFor(_configBase);
 
   /// 去掉尾部 `/`，并容忍运维把 `/api.php` 一起写进 `api_base`。
   static String? normalizeApiBase(String raw) {
@@ -189,7 +196,7 @@ class ServerConfig {
     final httpClient = client ?? http.Client();
     try {
       final response = await httpClient
-          .get(Uri.parse(configUrlFor(current.apiBase)))
+          .get(Uri.parse(configUrl))
           .timeout(fetchTimeout);
       if (response.statusCode != 200) return;
 
@@ -202,7 +209,10 @@ class ServerConfig {
       final changed = remote.apiBase != current.apiBase;
 
       _config = remote;
-      await _prefs?.setString(prefsKey, jsonEncode(remote.toJson()));
+      await _prefs?.setString(
+        prefsKey,
+        jsonEncode({...remote.toJson(), 'config_base': _configBase}),
+      );
 
       if (changed) {
         await store?.clear();
@@ -227,6 +237,7 @@ class ServerConfig {
   static void resetForTest() {
     _prefs = null;
     _config = AppConfig.defaults();
+    _configBase = defaultApiBase;
     _notice = null;
   }
 
@@ -236,6 +247,10 @@ class ServerConfig {
     try {
       final map = JsonConvert.asMap(jsonDecode(raw));
       if (map == null) return null;
+      final configBase = normalizeApiBase(
+        JsonConvert.asString(map['config_base']),
+      );
+      if (configBase != null) _configBase = configBase;
       final fetchedRaw = JsonConvert.asString(map['fetched_at']).trim();
       return AppConfig.fromJson(
         map,

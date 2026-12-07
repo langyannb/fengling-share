@@ -28,25 +28,28 @@ flutter_app/
 
 ## 服务器配置与迁移期指向
 
-默认值全在 `assets/config.json`：
+唯一的内置兜底是 `ServerConfig.defaultApiBase`（仅首次安装、且远端拉不到时用），
+运行期地址全部从配置对象推导：
 
 ```json
 {
-  "configUrl": "http://43.248.184.131:9845/config.json",
-  "api": "http://43.248.184.131:9845/api.php",
-  "ws": "ws://43.248.184.131:9845/ws",
-  "captcha": "http://43.248.184.131:9845/captcha.php"
+  "api_base": "http://43.248.184.131:9845",
+  "min_app_version": "1.1.29",
+  "message": "",
+  "updated_at": "2026-12-07T00:00:00Z"
 }
 ```
 
-- 启动时优先读 SharedPreferences 里的 `server_config` 缓存，没有才读这个文件。
-- 然后后台请求 `configUrl`（静态 JSON，形状 `{api,ws,captcha}`，也接受
-  `{code:0,msg:"",data:{...}}`）；成功写缓存，失败（离线 / 服务端尚未部署
-  `/config.json`）静默保留缓存或内置默认，不阻塞首帧。
-- 换服务器：改 `configUrl`、`api`、`ws`、`captcha` 四处（都在这一个文件），
-  或让服务端在 `/config.json` 返回新值。代码里没有第二份地址。
-- 只填 `api` 时，`ws` 由 `.../api.php` 推导为 `.../ws`，`captcha` 推导为
-  `.../captcha.php`（与旧 Kotlin `ServerConfig` 的算法一致）。
+- 启动时优先读 SharedPreferences 里的 `server_config` 缓存；24h 内直接用，不再请求。
+- 无缓存 / 过期时先用缓存或默认起 App，后台请求 `${api_base}/config.json`；
+  成功写缓存并生效，失败（离线 / 404 / 非法配置）静默保留原值，不阻塞首帧。
+- 校验：`api_base` 必须 http/https、非空、≤200 字符、不带账号/query/fragment；
+  `min_app_version` 必须是合法版本号；任一失败整份配置作废。
+- 换 `api_base` 会清 token 并提示重新登录：旧 token 绑定旧服务器，不能拿去打新地址。
+- `api` / `ws` / `captcha` 由 `api_base` 推导（与旧 Kotlin `ServerConfig` 算法一致），
+  网络层只读配置对象，不直接读常量。
+- 远程配置是公开 HTTP，没有签名；能改到网络流量的人也能改 `api_base`。这是已知取舍，
+  不代替 HTTPS。
 
 ## 信封与错误
 

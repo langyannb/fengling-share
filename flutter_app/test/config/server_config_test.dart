@@ -24,6 +24,7 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{
       ServerConfig.prefsKey: jsonEncode(<String, Object?>{
         'api_base': apiBase,
+        'config_base': 'http://cache.local:1',
         'fetched_at': DateTime.now().subtract(age).toIso8601String(),
       }),
     });
@@ -118,6 +119,27 @@ void main() {
         reason: '$body',
       );
     }
+  });
+
+  test('换 api_base 后仍从固定 config_base 拉配置，坏地址可恢复', () async {
+    await withCache();
+    final requested = <String>[];
+    Future<http.Response> respond(http.Request request) async {
+      requested.add(request.url.toString());
+      return http.Response(
+        jsonEncode(<String, Object?>{'api_base': 'http://127.0.0.1:1'}),
+        200,
+      );
+    }
+
+    await ServerConfig.refresh(client: MockClient(respond));
+    await ServerConfig.refresh(client: MockClient(respond));
+
+    expect(ServerConfig.config.apiBase, 'http://127.0.0.1:1');
+    expect(requested, [
+      'http://cache.local:1/config.json',
+      'http://cache.local:1/config.json',
+    ]);
   });
 
   test('换 api_base 清 token 并给出重新登录提示', () async {
