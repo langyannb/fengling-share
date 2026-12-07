@@ -100,4 +100,17 @@ void main() {
     expect(sha256Matches(actual: actual, expected: 'f' * 64), isFalse);
     expect(checksumMismatchMessage, contains('已删除'));
   });
+
+  test('校验失败删除落盘文件；路径为空或文件不在时不抛错', () async {
+    final dir = await Directory.systemTemp.createTemp('abi-update-del-');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/bad.apk');
+    await file.writeAsString('bad');
+    expect(await file.exists(), isTrue);
+
+    await deleteDownloadedFile(file.path);
+    expect(await file.exists(), isFalse);
+    await deleteDownloadedFile(file.path);
+    await deleteDownloadedFile('');
+  });
 }

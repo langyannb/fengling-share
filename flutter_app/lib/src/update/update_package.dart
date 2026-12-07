@@ -68,3 +68,13 @@ Future<String> sha256OfFile(String path) async {
 
 bool sha256Matches({required String actual, required String expected}) =>
     actual.trim().toLowerCase() == expected.trim().toLowerCase();
+
+/// 校验失败时删掉落盘文件；DownloadManager.remove 在部分 ROM 上只删记录不删文件。
+Future<void> deleteDownloadedFile(String path) async {
+  if (path.trim().isEmpty) return;
+  try {
+    await File(path).delete();
+  } catch (_) {
+    // 文件已经不在了（或没有权限）就保持原状，错误由调用方的提示承接。
+  }
+}

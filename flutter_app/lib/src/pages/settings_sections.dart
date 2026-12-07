@@ -185,8 +185,9 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
     }
     if (sha256Matches(actual: actual, expected: expected)) return;
     if (!mounted) return;
-    // remove() 同时删系统任务和文件，避免用户点到坏包。
+    // remove() 删系统记录；再显式删文件，部分 ROM 的 remove 不会删已完成的文件。
     await ref.read(downloadControllerProvider).remove(task);
+    await deleteDownloadedFile(task.filePath);
     if (!mounted) return;
     await showMessage(
       context,
