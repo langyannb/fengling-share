@@ -59,7 +59,8 @@ class AuthSession extends ChangeNotifier {
       if (!store.hasToken) {
         _user = null;
         _status = AuthStatus.signedOut;
-        _message ??= '登录已失效，请重新登录';
+        final notice = ServerConfig.takeNotice();
+        _message ??= notice ?? '登录已失效，请重新登录';
         notifyListeners();
         return;
       }
@@ -77,7 +78,9 @@ class AuthSession extends ChangeNotifier {
       if (!store.hasToken) {
         _user = null;
         _status = AuthStatus.signedOut;
-        _message ??= error is ApiException ? error.message : '无法连接服务器，请稍后重试';
+        final notice = ServerConfig.takeNotice();
+        _message ??=
+            notice ?? (error is ApiException ? error.message : '无法连接服务器，请稍后重试');
         notifyListeners();
         return;
       }
