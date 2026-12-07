@@ -1,15 +1,24 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
+import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
 import '../browse/pan_type.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
-import '../browse/widgets/remote_image.dart';
+import '../design/components/app_card.dart';
+import '../design/components/collapsing_header.dart';
+import '../design/components/content_list_row.dart';
+import '../design/components/scroll_glass.dart';
+import '../design/components/skeleton_group.dart';
+import '../design/components/states.dart';
+import '../design/motion/app_hero.dart';
+import '../design/motion/count_up_text.dart';
+import '../design/motion/cross_fade_async.dart';
+import '../design/motion/fade_in_image_box.dart';
+import '../design/motion/stagger_list.dart';
 import '../models/app_detail.dart';
 import '../models/app_item.dart';
 import '../models/pan_link.dart';
@@ -17,29 +26,45 @@ import '../theme/tokens.dart';
 import 'page_bar.dart';
 import 'web_page.dart';
 
-/// 详情页：截图、整合包/子包、网盘链接（link_click）、和谐反馈入口。
+/// 详情页：折叠头图、截图、整合包/子包、网盘链接（link_click）、和谐反馈。
 class AppDetailPage extends ConsumerWidget {
-  const AppDetailPage({super.key, required this.appId});
+  const AppDetailPage({super.key, required this.appId, this.heroScope});
 
   final int appId;
+
+  /// 从哪条列表点进来；用它拼 Hero tag，避免同时挂着的列表撞 tag。
+  final String? heroScope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final detail = ref.watch(appDetailProvider(appId));
     final app = detail.asData?.value.app;
     return prism.PrismScaffold(
-      bar: PageBar(
-        title: app?.name ?? '软件详情',
-        leading: PageBar.back(context),
-      ),
+      bar: PageBar(title: app?.name ?? '软件详情'),
       body: PageBody(
-        child: detail.when(
-          loading: () => const _DetailSkeleton(),
-          error: (error, _) => BrowseErrorView(
-            message: messageOf(error),
-            onRetry: () => ref.invalidate(appDetailProvider(appId)),
-          ),
-          data: (data) => _DetailBody(detail: data, ref: ref),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CrossFadeAsync<AppDetail>(
+                value: detail,
+                loading: const SkeletonGroup(
+                  header: true,
+                  blockHeight: 220,
+                  rows: 3,
+                ),
+                onRetry: () => ref.invalidate(appDetailProvider(appId)),
+                error: (error, retry) =>
+                    ErrorState(message: messageOf(error), onRetry: retry),
+                data: (data) => _DetailBody(detail: data, heroScope: heroScope),
+              ),
+            ),
+            // 返回按钮浮在头图上，滚动后也留在左上角。
+            Positioned(
+              left: AppSpacing.xs,
+              top: AppSpacing.xs,
+              child: _headerBack(context),
+            ),
+          ],
         ),
       ),
     );
@@ -47,212 +72,331 @@ class AppDetailPage extends ConsumerWidget {
 }
 
 class _DetailBody extends StatelessWidget {
-  const _DetailBody({required this.detail, required this.ref});
+  const _DetailBody({required this.detail, required this.heroScope});
 
   final AppDetail detail;
-  final WidgetRef ref;
+  final String? heroScope;
 
   @override
   Widget build(BuildContext context) {
     final app = detail.app;
     final scheme = prism.Theme.of(context).colorScheme;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
-        AppSpacing.sm,
-        AppSpacing.page,
-        96,
+    final meta = [
+      if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
+      if (app.rating > 0) '评分 ${app.rating.toStringAsFixed(1)}',
+    ].join(' · ');
+    return ScrollGlassWatcher(
+      child: CustomScrollView(
+        slivers: [
+          CollapsingHeader(
+            image: _HeaderBackdrop(app: app),
+            icon: AppHero(
+              scope: heroScope ?? '',
+              appId: app.id,
+              enabled: heroScope != null,
+              child: _AppIcon(app: app),
+            ),
+            title: app.name,
+            subtitle: meta.isEmpty ? null : meta,
+            badge: app.version.isEmpty ? null : 'v${app.version}',
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.md,
+              AppSpacing.page,
+              96,
+            ),
+            sliver: SliverList.list(
+              children: [
+                AppCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '介绍',
+                        style: prism.AppTextStyle.headline
+                            .of(context, emphasized: true)
+                            .copyWith(color: scheme.onSurface),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        (app.description ?? '').trim().isEmpty
+                            ? '这个软件还没有写介绍。'
+                            : app.description!.trim(),
+                        style: prism.AppTextStyle.callout
+                            .of(context)
+                            .copyWith(color: scheme.onSurface),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        children: [
+                          Text(
+                            '下载 ',
+                            style: prism.AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          CountUpText(
+                            value: app.downloadCount,
+                            style: prism.AppTextStyle.caption1
+                                .of(context, emphasized: true)
+                                .copyWith(color: scheme.onSurface),
+                          ),
+                          Text(
+                            ' 次',
+                            style: prism.AppTextStyle.caption1
+                                .of(context)
+                                .copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          if (app.updatedAt.isNotEmpty) ...[
+                            Text(
+                              ' · ',
+                              style: prism.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                            Expanded(
+                              child: Text(
+                                '更新于 ${app.updatedAt}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: prism.AppTextStyle.caption1
+                                    .of(context)
+                                    .copyWith(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                if (app.screenshots.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.card),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SectionTitle(
+                          '截图',
+                          trailing: '${app.screenshots.length} 张',
+                        ),
+                        SizedBox(
+                          height: 220,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: app.screenshots.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: AppSpacing.xs),
+                            itemBuilder: (context, index) => FadeInImageBox(
+                              url: app.screenshots[index],
+                              width: 124,
+                              height: 220,
+                              radius: AppRadii.md,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (detail.parentPack != null) ...[
+                  const SizedBox(height: AppSpacing.card),
+                  AppCard(
+                    padding: EdgeInsets.zero,
+                    onTap: () => prism.BaseNavigator.push(
+                      context,
+                      AppDetailPage(appId: detail.parentPack!.id),
+                    ),
+                    child: ContentListRow(
+                      leading: SizedBox.square(
+                        dimension: 44,
+                        child: FadeInImageBox(
+                          url: detail.parentPack!.icon,
+                          radius: AppRadii.small,
+                        ),
+                      ),
+                      title: detail.parentPack!.name,
+                      subtitle: '整合包 · 这里是其中的一个子项',
+                      badge: '整合包',
+                    ),
+                  ),
+                ],
+                if (detail.packItems.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.section),
+                  SectionTitle(
+                    '整合包子项',
+                    trailing: '${detail.packItems.length} 个',
+                  ),
+                  StaggerList(
+                    children: [
+                      for (final item in detail.packItems)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpacing.card,
+                          ),
+                          child: _PackItemRow(item: item),
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.section),
+                SectionTitle('下载', trailing: '${detail.panLinks.length} 个链接'),
+                if (detail.panLinks.isEmpty)
+                  Text(
+                    '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。',
+                    style: prism.AppTextStyle.footnote
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  )
+                else
+                  StaggerList(
+                    children: [
+                      for (final link in detail.panLinks)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            bottom: AppSpacing.card,
+                          ),
+                          child: _PanLinkCard(link: link, appName: app.name),
+                        ),
+                    ],
+                  ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '下载次数来自链接点击统计；链接失效请反馈。',
+                        style: prism.AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                    prism.TonalButton(
+                      label: '反馈和谐',
+                      size: prism.TonalButtonSize.compact,
+                      onPressed: () => _reportHarm(
+                        context,
+                        appId: app.id,
+                        appName: app.name,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
-      children: [
-        _Header(app: app),
-        if (app.screenshots.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('截图'),
-          SizedBox(
-            height: 220,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: app.screenshots.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-              itemBuilder: (context, index) => RemoteImage(
-                url: app.screenshots[index],
-                width: 124,
-                height: 220,
-                radius: AppRadii.md,
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        const SectionTitle('介绍'),
-        Text(
-          (app.description ?? '').trim().isEmpty
-              ? '这个软件还没有写介绍。'
-              : app.description!.trim(),
-          style: prism.AppTextStyle.callout
-              .of(context)
-              .copyWith(color: scheme.onSurface),
-        ),
-        if (detail.parentPack != null) ...[
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('所属整合包'),
-          prism.Card(
-            padding: EdgeInsets.zero,
-            onPressed: () => prism.BaseNavigator.push(
-              context,
-              AppDetailPage(appId: detail.parentPack!.id),
-            ),
-            child: prism.ListRow(
-              leading: SizedBox.square(
-                dimension: 44,
-                child: RemoteImage(url: detail.parentPack!.icon),
-              ),
-              title: Text(
-                detail.parentPack!.name,
-                style: prism.AppTextStyle.subheadline
-                    .of(context, emphasized: true)
-                    .copyWith(color: scheme.onSurface),
-              ),
-              subtitle: Text(
-                '整合包 · 这里是其中的一个子项',
-                style: prism.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-              trailing: GlyphIcon(
-                Glyphs.chevronForward,
-                size: 16,
-                color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-        if (detail.packItems.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          SectionTitle('整合包子项', trailing: '${detail.packItems.length} 个'),
-          for (final item in detail.packItems)
-            _PackItemRow(item: item),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        SectionTitle('下载', trailing: '${detail.panLinks.length} 个链接'),
-        if (detail.panLinks.isEmpty)
-          Text(
-            '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。',
-            style: prism.AppTextStyle.footnote
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          )
-        else
-          for (final link in detail.panLinks)
-            _PanLinkCard(link: link, appName: app.name),
-        const SizedBox(height: AppSpacing.lg),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '下载次数来自链接点击统计；链接失效请反馈。',
-                style: prism.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ),
-            prism.TonalButton(
-              label: '反馈和谐',
-              size: prism.TonalButtonSize.compact,
-              onPressed: () => _reportHarm(
-                context,
-                ref: ref,
-                appId: app.id,
-                appName: app.name,
-              ),
-            ),
-          ],
-        ),
-        if (app.updatedAt.isNotEmpty) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '更新于 ${app.updatedAt}',
-            style: prism.AppTextStyle.caption2
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ],
     );
   }
 }
 
-class _Header extends StatelessWidget {
-  const _Header({required this.app});
+/// 头图背景：主题色渐变 + 右侧一张放大的淡图标，不用每帧模糊。
+class _HeaderBackdrop extends StatelessWidget {
+  const _HeaderBackdrop({required this.app});
 
   final AppItem app;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final meta = [
-      if (app.version.isNotEmpty) 'v${app.version}',
-      if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
-      if (app.downloadCount > 0) '${app.downloadCount} 次下载',
-      if (app.rating > 0) '评分 ${app.rating.toStringAsFixed(1)}',
-    ].join(' · ');
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox.square(
-          dimension: 72,
-          child: RemoteImage(url: app.icon, radius: AppRadii.md),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primaryContainer,
+            scheme.secondaryContainer,
+            scheme.surfaceContainerHigh,
+          ],
         ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      app.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: prism.AppTextStyle.title2
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.onSurface),
-                    ),
-                  ),
-                  if (app.isNew == 1)
-                    Padding(
-                      padding: const EdgeInsets.only(left: AppSpacing.xs),
-                      child: prism.Chip(label: '新', selected: true),
-                    ),
-                ],
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            right: -28,
+            top: -28,
+            child: Opacity(
+              opacity: 0.22,
+              child: SizedBox.square(
+                dimension: 200,
+                child: FadeInImageBox(
+                  url: app.icon,
+                  radius: AppRadii.sheet,
+                  fit: BoxFit.cover,
+                ),
               ),
-              if (meta.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  meta,
-                  style: prism.AppTextStyle.footnote
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-              if (app.packageName.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  app.packageName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
+}
+
+class _AppIcon extends StatelessWidget {
+  const _AppIcon({required this.app});
+
+  final AppItem app;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 76,
+      height: 76,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        boxShadow: AppElevation.overlay,
+      ),
+      child: FadeInImageBox(
+        url: app.icon,
+        width: 76,
+        height: 76,
+        radius: AppRadii.card,
+        fallback: _IconFallback(name: app.name),
+      ),
+    );
+  }
+}
+
+class _IconFallback extends StatelessWidget {
+  const _IconFallback({required this.name});
+
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Container(
+      alignment: Alignment.center,
+      color: scheme.surfaceContainerHigh,
+      child: Text(
+        name.isEmpty ? '?' : String.fromCharCode(name.runes.first),
+        style: prism.AppTextStyle.title2
+            .of(context, emphasized: true)
+            .copyWith(color: scheme.primary),
+      ),
+    );
+  }
+}
+
+Widget _headerBack(BuildContext context) {
+  return ClipOval(
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Color(0x40000000),
+        shape: BoxShape.circle,
+      ),
+      child: IconTheme(
+        data: const IconThemeData(color: Color(0xFFFFFFFF)),
+        child: PageBar.back(context),
+      ),
+    ),
+  );
 }
 
 class _PackItemRow extends StatelessWidget {
@@ -262,44 +406,22 @@ class _PackItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: prism.Card(
-        padding: EdgeInsets.zero,
-        onPressed: () => prism.BaseNavigator.push(
-          context,
-          AppDetailPage(appId: item.id),
+    final meta = [
+      if (item.version.isNotEmpty) 'v${item.version}',
+      if (item.downloadCount > 0) '${item.downloadCount} 次下载',
+    ].join(' · ');
+    return AppCard(
+      padding: EdgeInsets.zero,
+      onTap: () =>
+          prism.BaseNavigator.push(context, AppDetailPage(appId: item.id)),
+      child: ContentListRow(
+        leading: SizedBox.square(
+          dimension: 44,
+          child: FadeInImageBox(url: item.icon, radius: AppRadii.small),
         ),
-        child: prism.ListRow(
-          leading: SizedBox.square(
-            dimension: 44,
-            child: RemoteImage(url: item.icon),
-          ),
-          title: Text(
-            item.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: prism.AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(color: scheme.onSurface),
-          ),
-          subtitle: Text(
-            [
-              if (item.version.isNotEmpty) 'v${item.version}',
-              if (item.downloadCount > 0) '${item.downloadCount} 次下载',
-            ].join(' · '),
-            style: prism.AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-          trailing: Text(
-            '查看',
-            style: prism.AppTextStyle.caption1
-                .of(context, emphasized: true)
-                .copyWith(color: scheme.primary),
-          ),
-        ),
+        title: item.name,
+        subtitle: meta.isEmpty ? null : meta,
+        badge: '子项',
       ),
     );
   }
@@ -339,11 +461,7 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
       );
     } catch (error) {
       if (!mounted) return;
-      await showMessage(
-        context,
-        title: '打不开链接',
-        message: messageOf(error),
-      );
+      await showMessage(context, title: '打不开链接', message: messageOf(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -364,59 +482,54 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
     final name = panDisplayName(link.panType, link.label);
     final accent = panAccent(scheme, link.panType);
     final password = link.password.trim();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: prism.Card(
-        padding: EdgeInsets.zero,
-        onPressed: _busy ? null : _open,
-        child: prism.ListRow(
-          leading: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(AppRadii.sm),
-            ),
-            child: Icon(
-              CupertinoIcons.cloud_download_fill,
-              size: 20,
-              color: accent,
-            ),
-          ),
-          title: Text(
-            name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: prism.AppTextStyle.subheadline
-                .of(context, emphasized: true)
-                .copyWith(color: scheme.onSurface),
-          ),
-          subtitle: Text(
-            password.isEmpty ? '点击打开网盘链接' : '提取码 $password',
-            style: prism.AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-          trailing: _busy
-              ? const SizedBox(
-                  width: 20,
-                  height: 20,
-                  child: Center(child: prism.ActivityIndicator(size: 18)),
-                )
-              : password.isEmpty
-                  ? GlyphIcon(
-                      Glyphs.chevronForward,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    )
-                  : prism.TonalButton(
-                      label: _copied ? '已复制' : '复制',
-                      size: prism.TonalButtonSize.compact,
-                      glyph: Glyphs.copy,
-                      onPressed: _copy,
-                    ),
-        ),
+    return AppCard(
+      padding: EdgeInsets.zero,
+      onTap: _busy ? null : _open,
+      child: ContentListRow(
+        leading: _PanTypeIcon(panType: link.panType, accent: accent),
+        title: name,
+        subtitle: password.isEmpty ? '点击打开网盘链接' : '提取码 $password',
+        trailing: _busy
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: Center(child: prism.ActivityIndicator(size: 18)),
+              )
+            : password.isEmpty
+            ? null
+            : prism.TonalButton(
+                label: _copied ? '已复制' : '复制',
+                size: prism.TonalButtonSize.compact,
+                glyph: Glyphs.copy,
+                onPressed: _copy,
+              ),
+      ),
+    );
+  }
+}
+
+/// 网盘图标：没有品牌图资源，用 pan_type 的类型字 + 品牌色块。
+class _PanTypeIcon extends StatelessWidget {
+  const _PanTypeIcon({required this.panType, required this.accent});
+
+  final String panType;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 40,
+      height: 40,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadii.small),
+      ),
+      child: Text(
+        panBadge(panType),
+        style: prism.AppTextStyle.caption1
+            .of(context, emphasized: true)
+            .copyWith(color: accent),
       ),
     );
   }
@@ -424,7 +537,6 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
 
 Future<void> _reportHarm(
   BuildContext context, {
-  required WidgetRef ref,
   required int appId,
   required String appName,
 }) async {
@@ -437,8 +549,9 @@ Future<void> _reportHarm(
     await showMessage(context, title: '还没写内容', message: '写一句哪里被和谐了再提交。');
     return;
   }
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
-    await ref
+    await container
         .read(fenglingApiProvider)
         .harmReport(content: content, appId: appId, appName: appName);
     if (!context.mounted) return;
@@ -485,43 +598,8 @@ class _HarmReportDialogState extends State<_HarmReportDialog> {
         autofocus: true,
         maxLines: 3,
         maxLength: 500,
-        decoration: const prism.InputDecoration(
-          hintText: '哪里被和谐了？比如链接失效、内容不符',
-        ),
+        decoration: const prism.InputDecoration(hintText: '哪里被和谐了？比如链接失效、内容不符'),
       ),
-    );
-  }
-}
-
-class _DetailSkeleton extends StatelessWidget {
-  const _DetailSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.page),
-      children: const [
-        Row(
-          children: [
-            prism.SkeletonPill(width: 72, height: 72),
-            SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  prism.SkeletonText(width: 160),
-                  SizedBox(height: AppSpacing.xs),
-                  prism.SkeletonText(width: 100),
-                ],
-              ),
-            ),
-          ],
-        ),
-        SizedBox(height: AppSpacing.lg),
-        prism.SkeletonPill(width: double.infinity, height: 220),
-        SizedBox(height: AppSpacing.lg),
-        BrowseSkeleton(rows: 3),
-      ],
     );
   }
 }
