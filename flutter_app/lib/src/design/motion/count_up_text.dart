@@ -1,5 +1,3 @@
-import 'dart:ui' show FontFeature;
-
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 

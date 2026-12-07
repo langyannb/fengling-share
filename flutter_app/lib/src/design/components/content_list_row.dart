@@ -70,9 +70,9 @@ class ContentListRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             spacing: AppSpacing.xs,
             children: [
-              if (trailing != null) trailing,
+              ?trailing,
               if (badge != null) _Badge(label: badge),
-              if (handle != null) handle,
+              ?handle,
             ],
           );
     return Opacity(

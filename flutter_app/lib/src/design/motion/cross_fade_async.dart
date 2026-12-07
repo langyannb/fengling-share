@@ -27,8 +27,8 @@ class CrossFadeAsync<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = value.when(
-      data: (data) =>
-          KeyedSubtree(key: const ValueKey('data'), child: data(data)),
+      data: (value) =>
+          KeyedSubtree(key: const ValueKey('data'), child: data(value)),
       loading: () => KeyedSubtree(
         key: const ValueKey('loading'),
         child: loading ?? const SizedBox.shrink(),

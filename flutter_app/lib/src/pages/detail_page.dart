@@ -62,7 +62,7 @@ class AppDetailPage extends ConsumerWidget {
             Positioned(
               left: AppSpacing.xs,
               top: AppSpacing.xs,
-              child: _HeaderBack(context),
+              child: _headerBack(context),
             ),
           ],
         ),
@@ -384,7 +384,7 @@ class _IconFallback extends StatelessWidget {
   }
 }
 
-Widget _HeaderBack(BuildContext context) {
+Widget _headerBack(BuildContext context) {
   return ClipOval(
     child: DecoratedBox(
       decoration: const BoxDecoration(

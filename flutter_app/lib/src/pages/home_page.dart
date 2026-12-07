@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
 import 'package:flutter/widgets.dart' hide Banner;
@@ -300,7 +299,8 @@ class _BannerCarouselState extends State<_BannerCarousel>
   }
 
   void _advance() {
-    if (!mounted || _dragging) {
+    if (!mounted) return;
+    if (_dragging) {
       _schedule();
       return;
     }
