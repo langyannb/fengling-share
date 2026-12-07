@@ -7,6 +7,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart' show messageOf, showMessage;
+import '../design/components/app_dock.dart';
 import '../design/components/app_card.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/scroll_glass.dart';
@@ -129,7 +130,9 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                 ),
               ),
             SliverToBoxAdapter(child: _footer(context, controller)),
-            const SliverToBoxAdapter(child: SizedBox(height: 128)),
+            SliverToBoxAdapter(
+              child: SizedBox(height: AppDock.insetOf(context)),
+            ),
           ],
         ),
       ),

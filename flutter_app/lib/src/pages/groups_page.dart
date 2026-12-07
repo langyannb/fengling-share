@@ -8,6 +8,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart';
+import '../design/components/app_dock.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
@@ -258,7 +259,7 @@ class _GroupsBody extends StatelessWidget {
                 ),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 128)),
+          SliverToBoxAdapter(child: SizedBox(height: AppDock.insetOf(context))),
         ],
       ),
     );

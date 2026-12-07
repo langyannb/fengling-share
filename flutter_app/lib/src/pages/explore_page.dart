@@ -10,6 +10,7 @@ import '../browse/browse_providers.dart';
 import '../browse/catalog.dart';
 import '../browse/paging.dart';
 import '../browse/search_history.dart';
+import '../design/components/app_dock.dart';
 import '../browse/widgets/app_card.dart' show StoreAppRow;
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
@@ -536,18 +537,18 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   ) {
     return CrossFadeAsync<List<AppItem>>(
       value: apps,
-      loading: const Padding(
+      loading: Padding(
         padding: EdgeInsets.fromLTRB(
           AppSpacing.page,
           AppSpacing.xs,
           AppSpacing.page,
-          120,
+          AppDock.insetOf(context),
         ),
-        child: BrowseSkeleton(rows: 6),
+        child: const BrowseSkeleton(rows: 6),
       ),
       onRetry: () => ref.invalidate(appsProvider(_query)),
       error: (error, retry) => Padding(
-        padding: const EdgeInsets.only(bottom: 96),
+        padding: EdgeInsets.only(bottom: AppDock.insetOf(context)),
         child: SizedBox(
           height: 320,
           child: BrowseErrorView(
@@ -665,7 +666,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       );
     }
     return const Padding(
-      padding: EdgeInsets.only(bottom: 96),
+      padding: EdgeInsets.only(bottom: AppDock.insetOf(context)),
       child: SizedBox(
         height: 300,
         child: BrowseEmptyView(

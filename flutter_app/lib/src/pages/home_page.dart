@@ -10,6 +10,7 @@ import '../browse/browse_providers.dart';
 import '../browse/catalog.dart';
 import '../browse/paging.dart';
 import '../browse/widgets/app_card.dart' show StoreAppRow, StoreAppTile;
+import '../design/components/app_dock.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart' as design;
@@ -214,7 +215,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                     ),
                               ),
                             ),
-                          const SizedBox(height: 120),
+                          SizedBox(height: AppDock.insetOf(context)),
                         ],
                       ),
               ),
