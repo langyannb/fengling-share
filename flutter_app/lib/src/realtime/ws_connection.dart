@@ -89,18 +89,23 @@ class WsConnection implements RealtimeGateway {
   RealtimeException? _lastError;
   bool _disposed = false;
 
+  @override
   RealtimeState get state => _state;
 
   /// 连接状态流（broadcast，不重放；读当前值用 [state]）。
+  @override
   Stream<RealtimeState> get states => _states.stream;
 
   /// 消息/回执流（broadcast，不重放；补拉结果按到达顺序插入）。
+  @override
   Stream<RealtimeEvent> get events => _events.stream;
 
   /// 错误流。发送类错误同时会以异常形式抛给 `send()` 的调用方。
+  @override
   Stream<RealtimeException> get errors => _errors.stream;
 
   /// 开始连接。重复调用是幂等的；token 失效后重新登录也用它。
+  @override
   void start() {
     if (_disposed) return;
     _active = true;
@@ -111,6 +116,7 @@ class WsConnection implements RealtimeGateway {
   }
 
   /// 断开并停止自动重连。
+  @override
   Future<void> stop() async {
     _wanted = false;
     _generation++;
@@ -122,6 +128,7 @@ class WsConnection implements RealtimeGateway {
 
   /// 前台/后台切换。后台断开（Flutter 侧没有常驻前台服务，后台维持连接留到 M4），
   /// 回前台立刻重连并从游标补拉。
+  @override
   Future<void> setAppActive(bool active) async {
     if (_active == active) return;
     _active = active;
@@ -140,6 +147,7 @@ class WsConnection implements RealtimeGateway {
   }
 
   /// 立刻重连（网络恢复时调；不等退避）。
+  @override
   Future<void> reconnectNow() async {
     if (_disposed) return;
     _generation++;
@@ -156,6 +164,7 @@ class WsConnection implements RealtimeGateway {
   ///
   /// 抛 [RealtimeSendException]：连接不在/写入失败/超时时消息仍在 outbox，
   /// 连上后自动补发；服务端明确拒绝时是 `server`。
+  @override
   Future<SendAck> send(OutgoingSend message) async {
     if (message.clientMsgId.isEmpty) {
       throw const RealtimeSendException(
@@ -201,6 +210,7 @@ class WsConnection implements RealtimeGateway {
   }
 
   /// 已读回执，fire-and-forget。
+  @override
   bool sendRead({int convId = 0, int groupId = 0, required int lastReadId}) =>
       _write(encodeReadFrame(
         convId: convId,
@@ -209,9 +219,11 @@ class WsConnection implements RealtimeGateway {
       ));
 
   /// 输入中，fire-and-forget。
+  @override
   bool sendTyping({int convId = 0, int groupId = 0}) =>
       _write(encodeTypingFrame(convId: convId, groupId: groupId));
 
+  @override
   Future<void> dispose() async {
     if (_disposed) return;
     await stop();

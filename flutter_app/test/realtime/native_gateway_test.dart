@@ -10,7 +10,6 @@ import 'package:fengling_share/src/realtime/native_bridge.dart';
 import 'package:fengling_share/src/realtime/native_realtime_gateway.dart';
 import 'package:fengling_share/src/realtime/outbox.dart';
 import 'package:fengling_share/src/realtime/realtime_providers.dart';
-import 'package:fengling_share/src/realtime/realtime_state.dart';
 import 'package:fengling_share/src/realtime/ws_connection.dart';
 import 'package:fengling_share/src/realtime/ws_errors.dart';
 import 'package:fengling_share/src/realtime/ws_protocol.dart';
