@@ -334,11 +334,24 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
   }
 
   Future<void> _openInfo() async {
-    await prism.BaseNavigator.push(
+    final result = await prism.BaseNavigator.push<Object?>(
       context,
-      GroupInfoPage(group: _group, isAdmin: _isAdmin, myId: _chat.myId),
+      GroupInfoPage(
+        group: _group,
+        isAdmin: _isAdmin,
+        myId: _chat.myId,
+        chatMessages: _chat.store.messages,
+      ),
     );
     if (!mounted) return;
+    if (result is int) {
+      await _jumpToQuote(result);
+      return;
+    }
+    if (result == GroupInfoResult.left) {
+      Navigator.of(context).pop();
+      return;
+    }
     try {
       final latest = await ref.read(fenglingApiProvider).socialGroup(_group.id);
       if (!mounted) return;

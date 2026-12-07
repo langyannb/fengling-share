@@ -23,6 +23,35 @@ SocialGroupMember _member({
   muteReason: '',
 );
 
+SocialMessage _message({
+  required int id,
+  required String content,
+  bool recalled = false,
+  String nickname = '用户',
+}) => SocialMessage(
+  id: id,
+  groupId: 1,
+  userId: 1,
+  nickname: nickname,
+  avatar: '',
+  msgType: 'text',
+  content: content,
+  image: '',
+  imageW: 0,
+  imageH: 0,
+  video: '',
+  videoW: 0,
+  videoH: 0,
+  videoDuration: 0,
+  at: const [],
+  quoteId: 0,
+  quoteNickname: '',
+  quoteContent: '',
+  isRecalled: recalled,
+  createdAt: '2026-12-01 10:00:00',
+  timeText: '10:00',
+);
+
 void main() {
   group('成员角色权限', () {
     test('群角色文案', () {
@@ -117,6 +146,108 @@ void main() {
     test('空相册有标题和说明', () {
       expect(albumEmptyLabel(), '还没有图片');
       expect(albumEmptyDescription(), isNotEmpty);
+    });
+  });
+
+  group('公告编辑权限', () {
+    test('只有全站管理员能改公告', () {
+      expect(canEditNotice(isSiteAdmin: true), isTrue);
+      expect(canEditNotice(isSiteAdmin: false), isFalse);
+    });
+  });
+
+  group('群资料页操作集', () {
+    test('成员：免打扰/置顶/查找/相册/退出', () {
+      expect(groupActionsFor(joined: true, isSiteAdmin: false), [
+        GroupAction.mute,
+        GroupAction.pin,
+        GroupAction.search,
+        GroupAction.album,
+        GroupAction.leave,
+      ]);
+    });
+
+    test('非成员：只能查找/看相册/加入', () {
+      expect(groupActionsFor(joined: false, isSiteAdmin: false), [
+        GroupAction.search,
+        GroupAction.album,
+        GroupAction.join,
+      ]);
+    });
+
+    test('全站管理员多一个全体禁言', () {
+      expect(groupActionsFor(joined: true, isSiteAdmin: true), [
+        GroupAction.mute,
+        GroupAction.pin,
+        GroupAction.search,
+        GroupAction.album,
+        GroupAction.allMute,
+        GroupAction.leave,
+      ]);
+    });
+
+    test('退出后动作集翻成非成员（列表由服务端重拉）', () {
+      final after = groupActionsFor(joined: false, isSiteAdmin: true);
+      expect(after, isNot(contains(GroupAction.leave)));
+      expect(after, isNot(contains(GroupAction.mute)));
+      expect(after, contains(GroupAction.join));
+    });
+  });
+
+  group('成员分组', () {
+    test('群主/管理员/成员顺序，组内保持服务端顺序', () {
+      final sections = groupMemberSections([
+        _member(id: 4),
+        _member(id: 2, role: 'admin'),
+        _member(id: 1, role: 'owner'),
+        _member(id: 3),
+      ]);
+      expect(sections.map((section) => section.role), [
+        'owner',
+        'admin',
+        'member',
+      ]);
+      expect(sections.map((section) => section.label), ['群主', '管理员', '成员']);
+      expect(sections[0].members.map((member) => member.id), [1]);
+      expect(sections[1].members.map((member) => member.id), [2]);
+      expect(sections[2].members.map((member) => member.id), [4, 3]);
+    });
+
+    test('没有的角色不出现空分组', () {
+      final sections = groupMemberSections([_member(id: 5)]);
+      expect(sections, hasLength(1));
+      expect(sections.single.role, 'member');
+    });
+
+    test('未知角色归到成员', () {
+      final sections = groupMemberSections([_member(id: 6, role: 'vip')]);
+      expect(sections.single.role, 'member');
+      expect(sections.single.members.single.id, 6);
+    });
+  });
+
+  group('查找聊天记录', () {
+    test('按正文匹配、忽略大小写，最新在前', () {
+      final results = searchGroupMessages([
+        _message(id: 1, content: 'Hello 世界'),
+        _message(id: 2, content: 'world'),
+        _message(id: 3, content: 'hello world'),
+      ], 'HELLO');
+      expect(results.map((message) => message.id), [3, 1]);
+    });
+
+    test('空关键词与撤回消息不返回', () {
+      final messages = [
+        _message(id: 1, content: '要撤回的'),
+        _message(id: 2, content: '保留的'),
+      ];
+      expect(searchGroupMessages(messages, '   '), isEmpty);
+      expect(
+        searchGroupMessages([
+          _message(id: 3, content: '撤回的', recalled: true),
+        ], '撤回'),
+        isEmpty,
+      );
     });
   });
 }

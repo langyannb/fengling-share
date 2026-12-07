@@ -18,6 +18,7 @@ class ContentListRow extends StatelessWidget {
     this.enabled = true,
     this.showDragHandle = false,
     this.showChevron = true,
+    this.danger = false,
     this.minHeight,
     this.subtitleMaxLines = 1,
   });
@@ -36,6 +37,10 @@ class ContentListRow extends StatelessWidget {
 
   /// 没有 trailing/badge 时补一个 chevron，表示整行可点。
   final bool showChevron;
+
+  /// 危险操作（退出群聊、删除）用错误色。
+  final bool danger;
+
   final double? minHeight;
 
   /// 副标题行数。通知正文需要多行，默认仍是一行。
@@ -47,6 +52,8 @@ class ContentListRow extends StatelessWidget {
     final subtitle = this.subtitle;
     final badge = this.badge;
     final trailing = this.trailing;
+    final titleColor = danger ? scheme.error : scheme.onSurface;
+    final detailColor = danger ? scheme.error : scheme.onSurfaceVariant;
     final handle = showDragHandle
         ? SizedBox.square(
             dimension: 24,
@@ -64,7 +71,7 @@ class ContentListRow extends StatelessWidget {
               ? GlyphIcon(
                   Glyphs.chevronForward,
                   size: 16,
-                  color: scheme.onSurfaceVariant,
+                  color: detailColor,
                 )
               : null)
         : null;
@@ -90,7 +97,7 @@ class ContentListRow extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: prism.AppTextStyle.subheadline
               .of(context, emphasized: true)
-              .copyWith(color: scheme.onSurface),
+              .copyWith(color: titleColor),
         ),
         subtitle: subtitle == null
             ? null
@@ -100,7 +107,7 @@ class ContentListRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: prism.AppTextStyle.caption1
                     .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
+                    .copyWith(color: detailColor),
               ),
         trailing: end,
       ),

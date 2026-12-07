@@ -158,6 +158,9 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   Future<void> _open(SocialGroup group) async {
     await prism.BaseNavigator.push(context, GroupChatPage(group: group));
     if (!mounted) return;
+    // 资料页可能改过置顶；回到列表时重新读本机 prefs。
+    await _loadPins();
+    if (!mounted) return;
     // 退出后列表未读数归零：进群时已 social_read，回来再拉一次群列表。
     ref.invalidate(socialGroupsProvider);
   }
