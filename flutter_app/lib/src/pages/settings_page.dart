@@ -74,7 +74,7 @@ class SettingsPage extends ConsumerWidget {
         ? '已完成'
         : '未完成';
     return prism.PrismScaffold(
-      bar: PageBar(title: '设置', leading: PageBar.back(context)),
+      bar: PageBar(leading: PageBar.circleBack(context)),
       body: PageBody(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
@@ -84,10 +84,16 @@ class SettingsPage extends ConsumerWidget {
             AppSpacing.xxl,
           ),
           children: [
-            if (user != null) ...[
-              _AccountCard(user: user),
-              const SizedBox(height: AppSpacing.section),
-            ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+              child: Text(
+                '设置',
+                style: prism.AppTextStyle.title2
+                    .of(context, emphasized: true)
+                    .copyWith(color: scheme.onSurface),
+              ),
+            ),
+            if (user != null) ...[_AccountCard(user: user)],
             SettingsGroup(
               title: '账号与安全',
               children: [
@@ -114,7 +120,6 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.section),
             SettingsGroup(
               title: '外观',
               children: [
@@ -130,7 +135,6 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.section),
             SettingsGroup(
               title: '通知与保活',
               children: [
@@ -145,7 +149,6 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.section),
             SettingsGroup(
               title: '存储与下载',
               children: [
@@ -161,7 +164,6 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.section),
             SettingsGroup(
               title: '关于',
               children: [
@@ -185,10 +187,8 @@ class SettingsPage extends ConsumerWidget {
                   icon: CupertinoIcons.doc_text,
                   title: '开源许可',
                   subtitle: 'GPL-3.0 声明与第三方依赖',
-                  onTap: () => prism.BaseNavigator.push(
-                    context,
-                    const LicensesPage(),
-                  ),
+                  onTap: () =>
+                      prism.BaseNavigator.push(context, const LicensesPage()),
                 ),
                 SettingsRow(
                   icon: CupertinoIcons.hand_raised,
@@ -209,7 +209,6 @@ class SettingsPage extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: AppSpacing.section),
             SettingsGroup(
               title: '危险操作',
               children: [
@@ -256,10 +255,8 @@ class _AccountCard extends StatelessWidget {
     final email = user.email.trim();
     return prism.Card(
       padding: const EdgeInsets.all(AppSpacing.md),
-      onPressed: () => prism.BaseNavigator.push(
-        context,
-        EditProfilePage(user: user),
-      ),
+      onPressed: () =>
+          prism.BaseNavigator.push(context, EditProfilePage(user: user)),
       child: Row(
         children: [
           ClipOval(

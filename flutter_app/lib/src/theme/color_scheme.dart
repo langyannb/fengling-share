@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart' show Brightness, Color;
 import 'package:libmonet/material_color_utilities.dart' as monet;
+import 'package:prism_ui/hct/hct.dart' show Hct;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 /// 旧版 `PaletteStyle` 的持久化名与顺序保持不变（Settings.paletteStyle 存枚举名）。
@@ -60,11 +63,36 @@ prism.ColorScheme buildColorScheme({
     platform: monet.Platform.phone,
     specVersion: spec.version,
   );
+  final dark = brightness == Brightness.dark;
+  final seed = Hct.fromInt(seedArgb);
+
+  /// M3 的中性色阶带着种子的色度，暖色种子会把整页染成橄榄/土黄；
+  /// 和 FlClash 的实物对齐，surface 只留 1.5~3 的色度。
+  Color neutral(int argb, double maxChroma) {
+    final hct = Hct.fromInt(argb);
+    return Color(
+      Hct.from(hct.hue, math.min(hct.chroma, maxChroma), hct.tone).toInt(),
+    );
+  }
+
+  /// primary 不走 M3 的 tone 40（暖色种子在 40 是发闷的棕），按种子自己的
+  /// 鲜度重新定调：浅色 35~60、深色 50~75，落在 FlClash 的橙色 #DE7405 附近。
+  Color toned(double tone) =>
+      Color(Hct.from(seed.hue, seed.chroma, tone).toInt());
+  final accent = toned(
+    seed.tone.clamp(dark ? 50.0 : 35.0, dark ? 75.0 : 60.0).toDouble(),
+  );
+  // 白字在鲜橙上只有 3.2:1；按对比度挑字色，宁可与 FlClash 的橙底白字差一点。
+  Color on(Color fill) => _contrast(fill, const Color(0xFFFFFFFF)) >= 4.5
+      ? const Color(0xFFFFFFFF)
+      : toned(dark ? 20 : 10);
+  final useSeedAccent = _seedAccentStyles.contains(style);
+  final primary = useSeedAccent ? accent : Color(scheme.primary);
   Color color(int argb) => Color(argb);
   return prism.ColorScheme(
     brightness: brightness,
-    primary: color(scheme.primary),
-    onPrimary: color(scheme.onPrimary),
+    primary: primary,
+    onPrimary: useSeedAccent ? on(accent) : color(scheme.onPrimary),
     primaryContainer: color(scheme.primaryContainer),
     onPrimaryContainer: color(scheme.onPrimaryContainer),
     primaryFixed: color(scheme.primaryFixed),
@@ -91,23 +119,40 @@ prism.ColorScheme buildColorScheme({
     onError: color(scheme.onError),
     errorContainer: color(scheme.errorContainer),
     onErrorContainer: color(scheme.onErrorContainer),
-    surface: color(scheme.surface),
+    surface: neutral(scheme.surface, dark ? 3 : 1.5),
     onSurface: color(scheme.onSurface),
-    surfaceDim: color(scheme.surfaceDim),
-    surfaceBright: color(scheme.surfaceBright),
-    surfaceContainerLowest: color(scheme.surfaceContainerLowest),
-    surfaceContainerLow: color(scheme.surfaceContainerLow),
-    surfaceContainer: color(scheme.surfaceContainer),
-    surfaceContainerHigh: color(scheme.surfaceContainerHigh),
-    surfaceContainerHighest: color(scheme.surfaceContainerHighest),
+    surfaceDim: neutral(scheme.surfaceDim, dark ? 3 : 4),
+    surfaceBright: neutral(scheme.surfaceBright, dark ? 3 : 1.5),
+    surfaceContainerLowest: neutral(scheme.surfaceContainerLowest, 3),
+    surfaceContainerLow: neutral(scheme.surfaceContainerLow, 3),
+    surfaceContainer: neutral(scheme.surfaceContainer, 3),
+    surfaceContainerHigh: neutral(scheme.surfaceContainerHigh, 3),
+    surfaceContainerHighest: neutral(scheme.surfaceContainerHighest, 3),
     onSurfaceVariant: color(scheme.onSurfaceVariant),
     outline: color(scheme.outline),
-    outlineVariant: color(scheme.outlineVariant),
+    outlineVariant: neutral(scheme.outlineVariant, 4),
     shadow: color(scheme.shadow),
     scrim: color(scheme.scrim),
     inverseSurface: color(scheme.inverseSurface),
     onInverseSurface: color(scheme.inverseOnSurface),
     inversePrimary: color(scheme.inversePrimary),
-    surfaceTint: color(scheme.surfaceTint),
+    surfaceTint: primary,
   );
+}
+
+/// 种子就是本色主题的四种样式；expressive/rainbow 之类故意换色调，还 M3 的结果。
+const _seedAccentStyles = {
+  PaletteStyle.tonalSpot,
+  PaletteStyle.vibrant,
+  PaletteStyle.fidelity,
+  PaletteStyle.content,
+};
+
+/// WCAG 对比度，只用来决定 primary 上的字色是白还是深。
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final high = la > lb ? la : lb;
+  final low = la > lb ? lb : la;
+  return (high + 0.05) / (low + 0.05);
 }

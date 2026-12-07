@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/hct/hct.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../theme/tokens.dart';
@@ -36,13 +35,19 @@ class AppDock extends StatelessWidget {
   final ValueChanged<int> onSelected;
 
   static const double _barHeight = 62;
-  static const double _edge = 21;
+
+  /// FlClash 实物的左右浮边只有 13dp（源码里的 21 是更早一版）。
+  static const double _edge = 13;
   static const double _shadowRoom = 8;
 
   static double heightOf(BuildContext context) =>
       _shadowRoom +
       _barHeight +
       math.max(_edge, MediaQuery.paddingOf(context).bottom);
+
+  /// 列表滚到底要留的空白：底栏整条高度 + 一点呼吸，最后一项才不会被胶囊盖住。
+  static double insetOf(BuildContext context) =>
+      heightOf(context) + AppSpacing.md;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +122,9 @@ class _DockBar extends StatelessWidget {
   static const double _inset = 4;
   static const double _iconSize = 24;
 
+  /// 镜头几乎顶满整格：FlClash 的选中块是盖住图标和标签的一整块气泡。
+  static const double _lensInset = 2.5;
+
   @override
   Widget build(BuildContext context) {
     final count = destinations.length;
@@ -137,9 +145,9 @@ class _DockBar extends StatelessWidget {
                 curve: AppMotion.settle,
                 builder: (context, position, _) => Positioned(
                   left: _inset + position * cell,
-                  top: _inset,
-                  bottom: _inset,
-                  width: math.max(0, cell - _inset * 2),
+                  top: _lensInset,
+                  bottom: _lensInset,
+                  width: math.max(0, cell),
                   child: _Lens(glass: glass),
                 ),
               ),
@@ -166,7 +174,8 @@ class _DockBar extends StatelessWidget {
   }
 }
 
-/// 选中项背后的镜头：纯色是浮层再抬一级，玻璃是 secondary 在 90/4 色阶的托盘。
+/// 选中项背后的镜头：玻璃上是一层主色薄雾，纯色底时把主色压进底色，
+/// 于是选中项看起来是一块橙色气泡而不是圆角方块。
 class _Lens extends StatelessWidget {
   const _Lens({required this.glass});
 
@@ -177,16 +186,10 @@ class _Lens extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     final Color color;
     if (glass) {
-      final secondary = Hct.fromInt(scheme.secondary.toARGB32());
-      final platter = Hct.from(
-        secondary.hue,
-        secondary.chroma,
-        scheme.brightness == Brightness.dark ? 4 : 90,
-      );
-      color = Color(platter.toInt()).withValues(alpha: 0.85);
+      color = scheme.primary.withValues(alpha: 0.16);
     } else {
       color = Color.alphaBlend(
-        scheme.onSurface.withValues(alpha: 0.08),
+        scheme.primary.withValues(alpha: 0.22),
         prism.SurfaceLevel.floatingOf(scheme).next.colorOf(scheme),
       );
     }

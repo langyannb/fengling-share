@@ -12,19 +12,28 @@ class PageBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-        child: child,
-      );
+    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+    child: child,
+  );
 }
 
 /// 页面的 bar。prism 的 [prism.AppBar] 不是 PreferredSizeWidget，
 /// 这里补上高度，交给 `PrismScaffold.bar`。
 class PageBar extends StatelessWidget implements PreferredSizeWidget {
-  const PageBar({super.key, this.title, this.leading, this.actions = const []});
+  const PageBar({
+    super.key,
+    this.title,
+    this.leading,
+    this.actions = const [],
+    this.titleStyle,
+  });
 
   final String? title;
   final Widget? leading;
   final List<Widget> actions;
+
+  /// 页面级标题的字号；不传就用 AppBar 默认的 title3。
+  final prism.AppTextStyle? titleStyle;
 
   @override
   Size get preferredSize => const Size.fromHeight(prism.pageToolbarHeight);
@@ -32,18 +41,45 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final title = this.title;
+    final titleStyle = this.titleStyle;
     return prism.AppBar(
       title: title == null ? null : Text(title),
       leading: leading,
       actions: actions,
       centerTitle: false,
+      titleTextStyle: titleStyle
+          ?.of(context)
+          .copyWith(color: prism.Theme.of(context).colorScheme.onSurface),
     );
   }
 
   /// 返回按钮（CardPageRoute 自带左滑返回，这只补可见的入口）。
   static Widget back(BuildContext context) => prism.IconButton(
+    onPressed: () => Navigator.of(context).maybePop(),
+    icon: const GlyphIcon(Glyphs.chevronBack),
+    tooltip: '返回',
+  );
+
+  /// 外观/设置用的圆形返回键：FlClash 实物里是一枚落在页面上的圆片。
+  static Widget circleBack(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: prism.PressSurface(
+        fill: prism.SurfaceLevel.card.colorOf(scheme),
+        shape: prism.AppShape.circle,
         onPressed: () => Navigator.of(context).maybePop(),
-        icon: const GlyphIcon(Glyphs.chevronBack),
-        tooltip: '返回',
-      );
+        child: SizedBox.square(
+          dimension: 40,
+          child: Center(
+            child: GlyphIcon(
+              Glyphs.chevronBack,
+              size: 20,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

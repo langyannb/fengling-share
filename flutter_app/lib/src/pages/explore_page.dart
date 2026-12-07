@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
+import '../design/components/app_dock.dart';
 import '../browse/paging.dart';
 import '../browse/widgets/app_card.dart';
 import '../browse/widgets/browse_states.dart';
@@ -188,28 +189,26 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   }
 
   void _selectTop(int id) => setState(() {
-        _top = id;
-        _child = 0;
-        _shown = _pageSize;
-      });
+    _top = id;
+    _child = 0;
+    _shown = _pageSize;
+  });
 
   void _selectChild(int id) => setState(() {
-        _child = id;
-        _shown = _pageSize;
-      });
+    _child = id;
+    _shown = _pageSize;
+  });
 
   Widget _appsArea(AsyncValue<List<AppItem>> apps, AppsQuery query) {
-    const padding = EdgeInsets.fromLTRB(
+    final padding = EdgeInsets.fromLTRB(
       AppSpacing.page,
       AppSpacing.xs,
       AppSpacing.page,
-      120,
+      AppDock.insetOf(context),
     );
     return apps.when(
-      loading: () => ListView(
-        padding: padding,
-        children: const [BrowseSkeleton(rows: 6)],
-      ),
+      loading: () =>
+          ListView(padding: padding, children: const [BrowseSkeleton(rows: 6)]),
       error: (error, _) => BrowseErrorView(
         message: messageOf(error),
         onRetry: () => ref.invalidate(appsProvider(query)),
@@ -218,7 +217,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
         if (all.isEmpty) {
           // 空态是居中的，body 一直延伸到导航栏下面，不垫一下文案会被导航栏盖住。
           return Padding(
-            padding: const EdgeInsets.only(bottom: 96),
+            padding: EdgeInsets.only(bottom: AppDock.insetOf(context)),
             child: BrowseEmptyView(
               label: _keyword.isNotEmpty ? '没有搜索结果' : '这个分类还没有软件',
               description: _keyword.isNotEmpty

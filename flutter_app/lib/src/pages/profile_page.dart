@@ -14,6 +14,7 @@ import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
 import '../design/components/app_card.dart';
+import '../design/components/app_dock.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/unread_badge.dart';
 import '../models/user.dart';
@@ -102,11 +103,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     }
     return PageBody(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.page,
           AppSpacing.sm,
           AppSpacing.page,
-          128,
+          AppDock.insetOf(context),
         ),
         children: [
           _ProfileHeader(

@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../design/components/app_dock.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart';
@@ -100,10 +101,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   }
 
   Future<void> _open(SocialGroup group) async {
-    await prism.BaseNavigator.push(
-      context,
-      GroupChatPage(group: group),
-    );
+    await prism.BaseNavigator.push(context, GroupChatPage(group: group));
     if (!mounted) return;
     // 退出后列表未读数归零：进群时已 social_read，回来再拉一次群列表。
     ref.invalidate(socialGroupsProvider);
@@ -182,9 +180,7 @@ class _GroupsBody extends StatelessWidget {
                   children: [
                     for (final group in groups)
                       Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.card,
-                        ),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.card),
                         child: _GroupRow(
                           group: group,
                           onTap: () => onOpen(group),
@@ -195,7 +191,7 @@ class _GroupsBody extends StatelessWidget {
                 ),
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 128)),
+          SliverToBoxAdapter(child: SizedBox(height: AppDock.insetOf(context))),
         ],
       ),
     );

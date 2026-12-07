@@ -2,32 +2,40 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../browse/widgets/browse_states.dart' show SectionTitle;
 import '../../theme/tokens.dart';
 
-/// 设置页的分组：小标题 + 一组同色卡片行。
+/// 设置页的分组：灰棕色小标题 + 一组同色卡片行。
 ///
-/// 行本体用 prism 的 [prism.DecorationListItem]，贴相邻行自动拼成一张卡片，
-/// 首尾圆角、行间发丝线、按压墨迹都由 prism 给，不在页面里手画。
+/// 标题用 prism 自己的 [prism.ListHeader]（35dp 上留白、17sp w600、两侧 16dp），
+/// 行本体用 [prism.DecorationListItem]，贴相邻行自动拼成一张卡片。
 class SettingsGroup extends StatelessWidget {
-  const SettingsGroup({super.key, required this.title, required this.children});
+  const SettingsGroup({
+    super.key,
+    required this.title,
+    required this.children,
+    this.atTop = false,
+  });
 
   final String title;
   final List<Widget> children;
+
+  /// 分组位于列表最顶端时省掉上面的 35dp 留白。
+  final bool atTop;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SectionTitle(title),
+      prism.ListHeader(title: title, atTop: atTop),
       prism.generateGroup(children),
     ],
   );
 }
 
-/// 一行设置项：左侧图标井、标题、可选副标题，右侧值/开关/箭头。
+/// 一行设置项：左侧图标、标题、可选副标题，右侧值/开关/箭头。
 ///
-/// [danger] 把标题与图标染成 error；业务上仍需二次确认，颜色只是提示。
+/// 图标不再垫底色容器（FlClash 实物是裸图标）；[danger] 只染图标与标题，
+/// 业务上仍需二次确认。
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
@@ -80,7 +88,7 @@ class SettingsRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.end,
-                      style: prism.AppTextStyle.subheadline
+                      style: prism.AppTextStyle.body
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
@@ -101,14 +109,23 @@ class SettingsRow extends StatelessWidget {
                     )
                   : null));
     return prism.DecorationListItem(
-      leading: leading ??
-          (icon == null ? null : _RowIcon(icon: icon, danger: danger)),
+      leading:
+          leading ??
+          (icon == null
+              ? null
+              : ExcludeSemantics(
+                  child: Icon(
+                    icon,
+                    size: 22,
+                    color: danger ? scheme.error : scheme.onSurfaceVariant,
+                  ),
+                )),
       title: Text(
         title,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: prism.AppTextStyle.subheadline
-            .of(context, emphasized: true)
+        style: prism.AppTextStyle.body
+            .of(context)
             .copyWith(color: danger ? scheme.error : scheme.onSurface),
       ),
       subtitle: subtitle == null
@@ -117,41 +134,12 @@ class SettingsRow extends StatelessWidget {
               subtitle,
               maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis,
-              style: prism.AppTextStyle.caption1
+              style: prism.AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),
             ),
       trailing: end,
       onPressed: enabled ? onTap : null,
-    );
-  }
-}
-
-/// 图标井：抬升一级的中性表面，图标本身不上色，只有危险项借 error。
-class _RowIcon extends StatelessWidget {
-  const _RowIcon({required this.icon, required this.danger});
-
-  final IconData icon;
-  final bool danger;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        width: 40,
-        height: 40,
-        alignment: Alignment.center,
-        decoration: ShapeDecoration(
-          color: prism.SurfaceScope.of(context).next.colorOf(scheme),
-          shape: prism.AppShape.md,
-        ),
-        child: Icon(
-          icon,
-          size: 20,
-          color: danger ? scheme.error : scheme.onSurfaceVariant,
-        ),
-      ),
     );
   }
 }

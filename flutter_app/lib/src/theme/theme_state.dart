@@ -55,7 +55,8 @@ class ThemeState {
 
   static const defaults = ThemeState(
     mode: prism.ThemeMode.system,
-    color: PresetColor.blue,
+    // 默认种子跟 FlClash 的橙同色系：暖米白底 + 橙主色，不会像琥珀那样发橄榄。
+    color: PresetColor.orange,
     customColor: 0xFF4C8DFF,
     style: PaletteStyle.tonalSpot,
     spec: ColorSpecVersion.v2021,

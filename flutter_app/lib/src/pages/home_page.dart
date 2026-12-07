@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' hide Banner;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../design/components/app_dock.dart';
 import '../browse/browse_providers.dart';
 import '../browse/paging.dart';
 import '../browse/widgets/browse_states.dart';
@@ -73,11 +74,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     return PageBody(
       child: CrossFadeAsync<HomeFeed>(
         value: feed,
-        loading: const SkeletonGroup(
-          bannerHeight: 176,
-          rows: 4,
-          chips: true,
-        ),
+        loading: const SkeletonGroup(bannerHeight: 176, rows: 4, chips: true),
         onRetry: () => ref.invalidate(homeFeedProvider),
         error: (error, retry) =>
             ErrorState(message: messageOf(error), onRetry: retry),
@@ -174,7 +171,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                                 ),
                           ),
                         ),
-                      const SizedBox(height: 120),
+                      SizedBox(height: AppDock.insetOf(context)),
                     ],
                   ],
                 ),
