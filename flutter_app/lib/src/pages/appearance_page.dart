@@ -53,13 +53,6 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
               children: [
                 const ThemeMockup(),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  '颜色、玻璃与模式改完立即生效，并随主题设置一起保存。',
-                  style: prism.AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
                 const _SectionGap(),
                 const _SectionHeader(
                   icon: CupertinoIcons.sun_max,

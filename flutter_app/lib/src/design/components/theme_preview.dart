@@ -233,9 +233,9 @@ class ThemeMockup extends fw.StatelessWidget {
                   ),
                 ),
               ),
-              const fw.SizedBox(height: 8),
+              const fw.SizedBox(height: 6),
               _Tile(
-                height: 28,
+                height: 24,
                 child: fw.Padding(
                   padding: const fw.EdgeInsets.fromLTRB(8, 6, 8, 0),
                   child: fw.Align(
@@ -246,6 +246,10 @@ class ThemeMockup extends fw.StatelessWidget {
               ),
               const fw.SizedBox(height: 8),
               _MiniDock(scheme: scheme),
+              const fw.SizedBox(height: 6),
+              fw.Center(
+                child: _Bar(width: 26, height: 4, color: faint, alpha: .4),
+              ),
             ],
           ),
         ),
@@ -351,36 +355,39 @@ class _ThumbBody extends fw.StatelessWidget {
     final ink = dark ? scheme.onSurface : scheme.onSurfaceVariant;
     return fw.Container(
       color: bright,
-      padding: const fw.EdgeInsets.fromLTRB(4, 3, 4, 3),
+      padding: const fw.EdgeInsets.fromLTRB(3, 3, 3, 3),
       child: fw.Column(
         crossAxisAlignment: fw.CrossAxisAlignment.stretch,
         children: [
           fw.Row(
             children: [
               fw.Expanded(
-                child: _ThumbTile(tile: tile, scheme: scheme),
+                child: _ThumbTile(tile: tile, scheme: scheme, ink: ink),
               ),
               const fw.SizedBox(width: 2),
               fw.Expanded(
-                child: _ThumbTile(tile: tile, scheme: scheme),
+                child: _ThumbTile(tile: tile, scheme: scheme, ink: ink),
               ),
             ],
           ),
           const fw.Spacer(),
-          _Bar(
-            width: 14,
-            height: 2,
-            radius: 1,
-            color: ink,
-            alpha: dark ? .5 : .4,
-          ),
-          const fw.SizedBox(height: 2),
-          _Bar(
-            width: 10,
-            height: 2,
-            radius: 1,
-            color: scheme.primary,
-            alpha: .9,
+          fw.Row(
+            children: [
+              fw.Expanded(
+                flex: 3,
+                child: _ThumbSegment(fill: scheme.primary, height: 3.5),
+              ),
+              const fw.SizedBox(width: 1.5),
+              fw.Expanded(
+                flex: 4,
+                child: _ThumbSegment(fill: tile, height: 3.5),
+              ),
+              const fw.SizedBox(width: 1.5),
+              fw.Expanded(
+                flex: 4,
+                child: _ThumbSegment(fill: tile, height: 3.5),
+              ),
+            ],
           ),
           const fw.Spacer(),
           if (floating)
@@ -448,35 +455,61 @@ class _ThumbDock extends fw.StatelessWidget {
   }
 }
 
+/// 缩略图里的小波形卡：一块浅底 + 一条主色正弦，和实物缩略图同一套元素。
 class _ThumbTile extends fw.StatelessWidget {
-  const _ThumbTile({required this.tile, required this.scheme});
+  const _ThumbTile({
+    required this.tile,
+    required this.scheme,
+    required this.ink,
+  });
 
   final fw.Color tile;
   final prism.ColorScheme scheme;
+  final fw.Color ink;
 
   @override
   fw.Widget build(fw.BuildContext context) {
-    return fw.Container(
-      height: 7,
-      decoration: fw.BoxDecoration(
-        color: tile,
-        borderRadius: fw.BorderRadius.circular(2),
-      ),
-      alignment: fw.Alignment.centerLeft,
-      padding: const fw.EdgeInsets.symmetric(horizontal: 1.5),
-      child: fw.Align(
-        alignment: fw.Alignment.bottomLeft,
-        child: fw.Container(
-          height: 1.6,
-          width: 8,
-          decoration: fw.BoxDecoration(
-            color: scheme.primary.withValues(alpha: .9),
-            borderRadius: fw.BorderRadius.circular(1),
-          ),
+    return fw.ClipRRect(
+      borderRadius: fw.BorderRadius.circular(2),
+      child: fw.SizedBox(
+        height: 9,
+        child: fw.Stack(
+          fit: fw.StackFit.expand,
+          children: [
+            fw.ColoredBox(color: tile),
+            fw.Positioned(
+              left: 2,
+              top: 2,
+              child: _Bar(
+                width: 5,
+                height: 1.5,
+                radius: 0.75,
+                color: ink,
+                alpha: .45,
+              ),
+            ),
+            fw.CustomPaint(painter: _WavePainter(color: scheme.primary)),
+          ],
         ),
       ),
     );
   }
+}
+
+class _ThumbSegment extends fw.StatelessWidget {
+  const _ThumbSegment({required this.fill, required this.height});
+
+  final fw.Color fill;
+  final double height;
+
+  @override
+  fw.Widget build(fw.BuildContext context) => fw.Container(
+    height: height,
+    decoration: fw.BoxDecoration(
+      color: fill,
+      borderRadius: fw.BorderRadius.circular(height / 2),
+    ),
+  );
 }
 
 /// 白色内容卡：迷你界面里所有块共用同一种底与圆角。

@@ -117,7 +117,7 @@ class SettingsRow extends StatelessWidget {
                   child: Icon(
                     icon,
                     size: 22,
-                    color: danger ? scheme.error : scheme.onSurfaceVariant,
+                    color: danger ? scheme.error : scheme.onSurface,
                   ),
                 )),
       title: Text(
