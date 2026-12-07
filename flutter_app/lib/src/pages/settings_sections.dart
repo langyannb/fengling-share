@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
@@ -11,7 +14,9 @@ import '../design/tokens.dart';
 import '../download/download_channel.dart';
 import '../download/download_format.dart';
 import '../download/download_providers.dart';
+import '../download/download_task.dart';
 import '../models/version_info.dart';
+import '../update/update_package.dart';
 import '../update/version_check.dart';
 import 'download_center_page.dart';
 
@@ -30,6 +35,13 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
   bool _downloading = false;
   String? _error;
   VersionInfo? _latest;
+  Timer? _checksumTimer;
+
+  @override
+  void dispose() {
+    _checksumTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _check() async {
     setState(() {
@@ -49,10 +61,21 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
   }
 
   Future<void> _download(VersionInfo info) async {
-    final uri = Uri.tryParse(info.url.trim());
+    final choice = chooseUpdatePackage(info);
+    if (choice.unsupported) {
+      final open = await confirmDialog(
+        context,
+        title: unsupportedAbiTitle,
+        message: unsupportedAbiMessage,
+        confirmLabel: '去 GitHub',
+      );
+      if (open) await _openGithubReleases();
+      return;
+    }
+    final uri = Uri.tryParse(choice.url);
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
-        info.url.trim().isEmpty) {
+        choice.url.isEmpty) {
       await showMessage(
         context,
         title: '没有下载地址',
@@ -63,16 +86,19 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
     setState(() => _downloading = true);
     try {
       final fileName = _fileNameFor(uri, info.version);
-      await ref
+      final id = await ref
           .read(downloadControllerProvider)
           .enqueue(
-            url: info.url.trim(),
+            url: choice.url,
             fileName: fileName,
             mimeType: fileName.toLowerCase().endsWith('.apk')
                 ? 'application/vnd.android.package-archive'
                 : '',
             title: '风铃分享 ${info.version}',
           );
+      if (choice.sha256 != null && mounted) {
+        _watchChecksum(id, choice.sha256!);
+      }
       if (!mounted) return;
       await showMessage(
         context,
@@ -89,6 +115,85 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
     }
   }
 
+  Future<void> _openGithubReleases() async {
+    final uri = Uri.tryParse(githubReleasesUrl);
+    if (uri != null) {
+      try {
+        if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await showMessage(
+      context,
+      title: '没有应用能打开',
+      message: '可以复制链接到浏览器打开：$githubReleasesUrl',
+    );
+  }
+
+  /// 系统 DownloadManager 没有给 Dart 的完成数据，只能轮询任务列表；
+  /// 30 分钟还没完成就放弃（下载中心仍会继续，安装前由用户自己判断）。
+  void _watchChecksum(int id, String expected) {
+    _checksumTimer?.cancel();
+    final deadline = DateTime.now().add(const Duration(minutes: 30));
+    _checksumTimer = Timer.periodic(const Duration(seconds: 2), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      final controller = ref.read(downloadControllerProvider);
+      await controller.refresh(silent: true);
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      DownloadTask? task;
+      for (final item in controller.tasks) {
+        if (item.id == id) {
+          task = item;
+          break;
+        }
+      }
+      if (task == null) {
+        if (DateTime.now().isAfter(deadline)) timer.cancel();
+        return;
+      }
+      if (task.status == DownloadStatus.failed) {
+        timer.cancel();
+        return;
+      }
+      if (task.status != DownloadStatus.done) {
+        if (DateTime.now().isAfter(deadline)) timer.cancel();
+        return;
+      }
+      timer.cancel();
+      await _verifyChecksum(task, expected);
+    });
+  }
+
+  Future<void> _verifyChecksum(DownloadTask task, String expected) async {
+    String actual;
+    try {
+      actual = await sha256OfFile(task.filePath);
+    } catch (_) {
+      if (!mounted) return;
+      await showMessage(
+        context,
+        title: '安装包校验失败',
+        message: '无法读取下载的安装包，请到下载中心重新下载。',
+      );
+      return;
+    }
+    if (sha256Matches(actual: actual, expected: expected)) return;
+    // remove() 同时删系统任务和文件，避免用户点到坏包。
+    await ref.read(downloadControllerProvider).remove(task);
+    if (!mounted) return;
+    await showMessage(
+      context,
+      title: '安装包校验失败',
+      message: checksumMismatchMessage,
+    );
+  }
+
   static String _fileNameFor(Uri uri, String version) {
     final last = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
     if (last.toLowerCase().endsWith('.apk')) return last;
@@ -102,6 +207,7 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
     final hasUpdate =
         latest != null &&
         isNewerVersion(latest: latest.version, current: appVersionName);
+    final choice = latest == null ? null : chooseUpdatePackage(latest);
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,11 +269,20 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
             ),
             const SizedBox(height: AppSpacing.xxs),
             Text(
-              _summaryOf(latest),
+              _summaryOf(latest, choice!),
               style: prism.AppTextStyle.caption1
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),
             ),
+            if (choice.unsupported) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                unsupportedAbiTitle,
+                style: prism.AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.error),
+              ),
+            ],
             if (latest.updateLog.trim().isNotEmpty) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
@@ -187,21 +302,31 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
-            prism.TonalButton(
-              label: _downloading ? '正在加入…' : '下载',
-              size: prism.TonalButtonSize.compact,
-              onPressed: _downloading ? null : () => _download(latest),
-            ),
+            if (choice.unsupported)
+              prism.TonalButton(
+                label: '去 GitHub 下载',
+                size: prism.TonalButtonSize.compact,
+                onPressed: _openGithubReleases,
+              )
+            else
+              prism.TonalButton(
+                label: _downloading ? '正在加入…' : '下载',
+                size: prism.TonalButtonSize.compact,
+                onPressed: _downloading ? null : () => _download(latest),
+              ),
           ],
         ],
       ),
     );
   }
 
-  static String _summaryOf(VersionInfo info) {
+  static String _summaryOf(VersionInfo info, UpdateChoice choice) {
     final parts = <String>[];
+    final sizeBytes = choice.sizeBytes;
     final sizeMb = info.sizeMb;
-    if (sizeMb != null && sizeMb > 0) {
+    if (sizeBytes != null && sizeBytes > 0) {
+      parts.add(formatBytes(sizeBytes));
+    } else if (sizeMb != null && sizeMb > 0) {
       parts.add(formatBytes((sizeMb * 1024 * 1024).round()));
     }
     final date = info.releaseDate?.trim() ?? '';
