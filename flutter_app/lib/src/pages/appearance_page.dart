@@ -52,7 +52,7 @@ class _AppearancePageState extends State<AppearancePage> {
                 AppSpacing.xxl,
               ),
               children: [
-                const ThemeMockup(),
+                ThemeMockup(glass: GlassModeScope.modeOf(context)),
                 const _SectionGap(),
                 const _SectionHeader(
                   icon: CupertinoIcons.sun_max,

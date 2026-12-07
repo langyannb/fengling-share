@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart' as fw;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../theme/glass.dart';
 import '../../theme/tokens.dart';
 
 /// 外观页顶部的整块预览：一台迷你手机，里面是同款界面的缩样。
@@ -10,7 +11,10 @@ import '../../theme/tokens.dart';
 /// 形状和比例按 FlClash 实物截图换算（卡 322×364dp、机 168×312dp），
 /// 这里只画形状不排真实内容，避免预览里的假文案跟着业务漂移。
 class ThemeMockup extends fw.StatelessWidget {
-  const ThemeMockup({super.key});
+  const ThemeMockup({super.key, this.glass = GlassMode.off});
+
+  /// 外观页当前的三档玻璃：预览里的迷你底栏要跟着变，才好对照。
+  final GlassMode glass;
 
   @override
   fw.Widget build(fw.BuildContext context) {
@@ -245,7 +249,7 @@ class ThemeMockup extends fw.StatelessWidget {
                 ),
               ),
               const fw.SizedBox(height: 8),
-              _MiniDock(scheme: scheme),
+              _MiniDock(scheme: scheme, glass: glass),
               const fw.SizedBox(height: 6),
               fw.Center(
                 child: _Bar(width: 26, height: 4, color: faint, alpha: .4),
@@ -691,18 +695,28 @@ class _Switch extends fw.StatelessWidget {
 }
 
 class _MiniDock extends fw.StatelessWidget {
-  const _MiniDock({required this.scheme});
+  const _MiniDock({required this.scheme, required this.glass});
 
   final prism.ColorScheme scheme;
+  final GlassMode glass;
 
   @override
   fw.Widget build(fw.BuildContext context) {
-    final bar = prism.SurfaceLevel.card.colorOf(scheme);
+    final base = prism.SurfaceLevel.card.colorOf(scheme);
+    final ultra = glass == GlassMode.shader || glass == GlassMode.fallback;
+    final bar = glass == GlassMode.off
+        ? base
+        : base.withValues(alpha: ultra ? .62 : .78);
     return fw.Container(
       height: 24,
       decoration: fw.BoxDecoration(
         color: bar,
         borderRadius: fw.BorderRadius.circular(12),
+        border: glass == GlassMode.off
+            ? null
+            : fw.Border.all(
+                color: scheme.onSurface.withValues(alpha: ultra ? .14 : .08),
+              ),
       ),
       padding: const fw.EdgeInsets.symmetric(horizontal: 3),
       child: fw.Row(
