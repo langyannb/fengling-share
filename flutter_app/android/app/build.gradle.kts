@@ -35,6 +35,14 @@ android {
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Flutter 3.50 的 Gradle 插件在不用 --split-per-abi 时会把三种 ABI 全写进
+        // abiFilters（--target-platform 只决定编哪份引擎，不限制 APK 里的 lib/）。
+        // 这段在插件 apply 之后执行，清掉再只留 arm64-v8a，产物才是单 ABI。
+        ndk {
+            abiFilters.clear()
+            abiFilters.add("arm64-v8a")
+        }
     }
 
     signingConfigs {

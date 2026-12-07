@@ -5,7 +5,9 @@ name: arm64 冒烟（临时，验证后删除）
 on:
   push:
     branches: ['feat/arm64-only']
-    paths: ['.github/workflows/arm64-smoke.yml']
+    paths:
+      - '.github/workflows/arm64-smoke.yml'
+      - 'flutter_app/android/app/build.gradle.kts'
 
 permissions:
   contents: read

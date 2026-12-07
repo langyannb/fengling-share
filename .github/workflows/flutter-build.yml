@@ -124,6 +124,7 @@ jobs:
       - name: 编译 debug APK（仅 arm64-v8a）
         working-directory: flutter_app
         # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
+        # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
         run: flutter build apk --debug --target-platform android-arm64
 
       - name: 编译 release APK（同签名，可覆盖升级；仅 arm64-v8a）

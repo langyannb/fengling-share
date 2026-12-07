@@ -268,6 +268,7 @@ jobs:
           FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         # 只出 arm64-v8a：32 位 ARM 设备与 x86 模拟器不再提供安装包（见 runbook §8）。
         # 单 ABI 不加 --split-per-abi：产物直接是 arm64-only 的 app-release.apk。
+        # 打包层面的 ABI 过滤在 android/app/build.gradle.kts 的 ndk.abiFilters。
         run: flutter build apk --release --target-platform android-arm64
 
       - name: 校验 release APK（存在、包名、版本、ABI、签名）

@@ -74,9 +74,10 @@ lock，并与 `pubspec.yaml` 同 commit 提交。当前 `prism_ui` 的 `ref` 与
 - [ ] release 包不是 debug 签名（本流水线在缺 secret 时直接失败，不退回 debug）。
 - [ ] Release 附件只有一个：`fengling-<version>-arm64-v8a.apk`；32 位 ARM 设备与
       x86 模拟器不再提供安装包（正文有一句说明）。
-- [ ] 包内 `lib/` 只有 `arm64-v8a`（流水线校验；混进其它架构说明
-      `--target-platform android-arm64` 没生效）。versionCode 直接用 pubspec 的值，
-      没有 ABI 偏移。
+- [ ] 包内 `lib/` 只有 `arm64-v8a`（流水线校验）。打包过滤在
+      `flutter_app/android/app/build.gradle.kts` 的 `ndk.abiFilters`：
+      `--target-platform android-arm64` 只决定编哪份引擎（Flutter 3.50.1 起不限制
+      APK 里的 `lib/`）。versionCode 直接用 pubspec 的值，没有 ABI 偏移。
 - [ ] 真机覆盖升级验证：先装上一发布版，再装本次 `fengling-<version>-arm64-v8a.apk`
       （arm64 设备），确认能覆盖、登录态在、主要页面能打开。
 
@@ -312,6 +313,11 @@ gh release delete-asset v1.1.30 fengling-1.1.30-arm64-v8a.apk --yes
   32 位设备占比极低，x86_64 只有模拟器/极少数 x86 平板会用，多一个附件容易被错装；
   需要的开发者用 debug 包或本地构建。客户端 `version.apks` 数组与按 ABI 选包能力保留，
   服务端继续只下发 arm64 一项即可。要再小可上 AAB，但 GitHub 直发用不上。
+- **Flutter 3.50.1 起 `--target-platform` 不再限制 APK 内的 `lib/`**：只用
+  `flutter build apk --target-platform android-arm64` 仍然打出三 ABI 的胖包（实测
+  2026-12-07：`lib/` 里有 arm64-v8a/armeabi-v7a/x86_64）。单 ABI 产物要靠
+  `android/app/build.gradle.kts` 的 `ndk.abiFilters`（本项目 clear 后只加 arm64-v8a），
+  `--target-platform` 只负责选编哪份引擎。流水线的 `lib/` 校验是这条的回退闸门。
 - **Release 附件在公开仓库里是公开的**（草稿阶段只对有写权限的人可见）；
   现有 `flutter-build.yml` 仍把 debug/release APK 作为 workflow artifact 上传，
   公共仓库里任何登录账号都能下载（审计 M6），发版前应改成私有或缩短保留期。
