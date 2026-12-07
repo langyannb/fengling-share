@@ -11,6 +11,7 @@ import '../auth/auth_validators.dart';
 import '../auth/code_countdown.dart';
 import '../auth/widgets/auth_ui.dart';
 import '../browse/browse_providers.dart';
+import '../legal/privacy_policy.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
 
@@ -257,6 +258,30 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               onSubmitted: (_) => _register(),
             ),
             const SizedBox(height: AppSpacing.lg),
+            Center(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    '注册即表示你已阅读并同意',
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  prism.TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => prism.BaseNavigator.push(
+                            context,
+                            const PrivacyPolicyPage(),
+                          ),
+                    child: const Text('《隐私政策》'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
             SizedBox(
               width: double.infinity,
               child: prism.TonalButton(
