@@ -108,6 +108,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                       action: '使用私聊',
                     );
                     if (!ok) return;
+                    if (!mounted) return;
                   }
                   setState(() => _tab = value);
                 },
@@ -156,7 +157,8 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   Future<void> _join(SocialGroup group) async {
     if (!ref.read(authSessionProvider).isSignedIn) {
       final ok = await requireSignIn(context, ref, action: '加入群聊');
-      if (!ok || !mounted) return;
+      if (!ok) return;
+      if (!mounted) return;
     }
     if (_joining) return;
     setState(() => _joining = true);
@@ -175,7 +177,8 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
     // 群消息接口要登录（游客只能看公开的群列表）。
     if (!ref.read(authSessionProvider).isSignedIn) {
       final ok = await requireSignIn(context, ref, action: '查看群消息和发言');
-      if (!ok || !mounted) return;
+      if (!ok) return;
+      if (!mounted) return;
     }
     await prism.BaseNavigator.push(context, GroupChatPage(group: group));
     if (!mounted) return;

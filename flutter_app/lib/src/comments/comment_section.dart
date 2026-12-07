@@ -60,7 +60,8 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
 
   Future<void> _submit(String content, int? rating) async {
     final error = await _controller.submit(content: content, rating: rating);
-    if (!mounted || error == null) return;
+    if (!mounted) return;
+    if (error == null) return;
     await showMessage(context, title: '发表失败', message: error);
   }
 
@@ -73,7 +74,8 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
       confirmLabel: '删除',
       destructive: true,
     );
-    if (!ok || !mounted) return;
+    if (!ok) return;
+    if (!mounted) return;
     setState(() => _deleting = true);
     final error = await _controller.delete(comment.id);
     if (!mounted) return;

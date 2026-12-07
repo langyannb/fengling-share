@@ -18,7 +18,8 @@ Future<bool> requireSignIn(
 }) async {
   if (ref.read(authSessionProvider).isSignedIn) return true;
   final go = await _askToSignIn(context, action);
-  if (go != true || !context.mounted) return false;
+  if (go != true) return false;
+  if (!context.mounted) return false;
   await prism.BaseNavigator.push(context, const LoginPage());
   return ref.read(authSessionProvider).isSignedIn;
 }
