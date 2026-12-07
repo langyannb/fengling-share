@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin 2.4、Compose、miuix-nav 0.9.4、OkHttp 4.12、Go 1.27.4（本机已装，仅用于协议探针/未来服务端工具）、GitHub Actions。
 
-**Spec:** `docs/superpowers/specs/2026-11-27-websocket-and-motion-design.md`
+**Spec:** `docs/legacy/superpowers/specs/2026-11-27-websocket-and-motion-design.md`
 
 ## Global Constraints
 
@@ -369,7 +369,7 @@ git commit -m "feat: P1/P2 页面动效迁移"
 ### Task 8: 性能、回归与文档
 
 **Files:**
-- Modify: `docs/superpowers/specs/2026-11-27-websocket-and-motion-design.md`（记录 spike 结论）
+- Modify: `docs/legacy/superpowers/specs/2026-11-27-websocket-and-motion-design.md`（记录 spike 结论）
 - Modify: `docs/roadmap.md`（若已合并规则分支）
 
 **Interfaces:**

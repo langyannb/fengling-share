@@ -93,13 +93,15 @@ CI：
 | `flutter_app/` | 新客户端（Flutter）。`lib/src/pages/` 页面，`network/` + `api/` HTTP，`realtime/` WebSocket，`design/` 组件与动效 token，`theme/` 主题与玻璃 |
 | `app/` | 旧客户端（Kotlin + Compose，1.1.26）。功能参考，冻结 |
 | `fengling-server/` | 后端：PHP `api.php` + Go WebSocket。**独立仓库**（`langyannb/fengling-server`），代码不在本仓库 |
-| `docs/` | 架构、发布手册与合规记录 |
+| `docs/` | 文档索引、架构、发布手册、合规记录与归档 |
 | `.github/` | CI 工作流、Issue 表单与 PR 模板 |
 
 ## 文档
 
+- [文档索引](docs/README.md) — 按「给用户 / 给开发者 / 历史记录」分类
 - [架构说明](docs/ARCHITECTURE.md) — 客户端分层、数据流与关键约束
 - [贡献指南](CONTRIBUTING.md) — 环境、分支、提交信息、PR 要求与真机验证
+- [行为准则](CODE_OF_CONDUCT.md)
 - [安全策略](SECURITY.md) — 漏洞报告方式与已知的明文传输风险
 - [更新日志](CHANGELOG.md)
 - [发布手册](docs/release-runbook.md)

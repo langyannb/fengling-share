@@ -87,10 +87,11 @@ token 失效（unauth 后不再重连）、前后台切换、stop 后不重连�
 - 本机没有 Flutter/Dart SDK，分析/测试/APK 结论以 CI 输出为准。
 - 没有和真实服务端联调：`/internal/publish` 默认关闭，线上收不到真实推送；
   测试里的服务端行为是照 `ws/` 源码手写的替身。
-- `native.legacyPrefs.readLegacyPrefs` 原生实现留到 M4：现在读旧游标会拿到 null，
-  首次 Flutter 启动游标从 0 开始（不重放历史，但旧客户端期间的积压也不会补）。
+- `native.legacyPrefs.readLegacyPrefs` 已由 `MainActivity` 实现；旧游标的一次性迁移在
+  `RealtimeCursorStore.migrateLegacy`（`lib/src/realtime/ws_cursor_store.dart`）。
 - WS 握手 401 拿不到状态码（`WebSocket.connect` 只抛无状态的异常），
   失效判定靠失败后补一次 `user_me` 探测；探测本身超时就按普通失败继续退避。
-- 后台维持长连接要等 M4 的原生前台服务；现在进后台直接断开。
+- 后台维持长连接由 M4-1 的原生前台服务负责（`android/app/src/main/kotlin/com/fengling/share/service/MessageService.kt`）；
+  Android 上连接在原生，Dart 只收发；桌面 / 单测仍退回 Dart 直连，进后台直接断开。
 - 单个会话/群最多补 5 页（250 条），更早的积压留给聊天页按需加载。
 - 补拉是 at-least-once：中途失败时已发事件不撤回，UI 需要按消息 id 去重。

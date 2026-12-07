@@ -8,13 +8,12 @@
 
 ```
 flutter_app/
-├── assets/config.json                  # 唯一的默认服务器地址来源
 └── lib/src/
     ├── api/fengling_api.dart           # 本批只读接口（categories/apps/banners/contributors/version/user_me）
     ├── bootstrap.dart                  # 启动点：配置 -> 旧登录态迁移 -> 后台刷新配置
     ├── config/
-    │   ├── server_config.dart          # 远程配置 + SharedPreferences 缓存
-    │   └── migration_bridge.dart       # native.legacyPrefs 接入点（原生实现留到 M4）
+    │   ├── server_config.dart          # 内置兜底 defaultApiBase + 远程配置缓存
+    │   └── migration_bridge.dart       # native.legacyPrefs 接入点（MainActivity 已实现）
     ├── models/                         # freezed 模型 + parsers.dart（手工映射）
     ├── network/
     │   ├── api_client.dart             # 信封 / GET-POST / Bearer / 超时 / 错误映射
@@ -69,13 +68,16 @@ Flutter 的 shared_preferences 与旧 Kotlin 版不是同一个文件，key 也�
 `LegacyPrefsMigration` 在“Flutter 侧没有 token”时调用 MethodChannel
 `native.legacyPrefs` 的 `readLegacyPrefs`，参数为
 `{prefs: "fengling_user", keys: ["token","user","recent_accounts","account_vault"]}`。
-原生侧在 M4 实现；未实现时 `MissingPluginException` 被吞掉，启动不受影响。
+原生侧由 `MainActivity` 的 `configureFlutterEngine` 实现（`native.legacyPrefs` 通道）；
+桌面 / 单测没有原生实现时 `MissingPluginException` 被吞掉，启动不受影响。
 
 ## 未验证项
 
 - 本机没有 Flutter/Dart SDK，所有分析/测试/编译结论以 CI 输出为准。
-- 生产 `/config.json` 尚未部署（当前 404）；客户端会走内置默认，部署后才会远程切换。
+- 生产 `/config.json` 尚未部署（2026-12-08 实测仍返回 404）；客户端会走内置默认
+  `ServerConfig.defaultApiBase`，部署后才会远程切换。
 - 真机（2026-12-07，本地假配置服务）已验证：`api_base` 改成无效地址后 App 正常启动、
   清登录态并提示「服务器地址已更新，请重新登录」；改回正确地址后恢复首页。
-- `native.legacyPrefs` 只有 Dart 调用点和 Mock 测试，Android 原生实现留到 M4。
-- 未接 SSE；WebSocket 传输层见 `docs/m1b-realtime.md`（M1b），未接登录流程（M2）。
+- `native.legacyPrefs` 的 Android 原生实现已由 `MainActivity` 提供；桌面 / 单测使用 Mock。
+- 未接 SSE；WebSocket 传输层见 `docs/m1b-realtime.md`（M1b），登录流程见
+  `docs/m3b-account.md`（M3b）。

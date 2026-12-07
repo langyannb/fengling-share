@@ -207,7 +207,7 @@ gh release delete-asset v1.1.30 fengling-1.1.30-arm64-v8a.apk --yes
   `http://` / `ws://`，release 保留 `usesCleartextTraffic="true"`。
   此前「必须上 TLS」的闸门作废，本条不再挡打 tag，也不挡 Publish。
 - 现状：`flutter_app/android/app/src/main/AndroidManifest.xml` 允许明文；
-  `assets/config.json` 与 `api`/`ws`/`captcha` 端点均为明文。
+  `lib/src/config/server_config.dart` 的 `defaultApiBase` 与 `api`/`ws`/`captcha` 端点均为明文。
 - 实际影响（接受的是什么）：登录密码、邮箱验证码、`token`、卡密、私信与聊天内容、
   上传的图片/视频在公共 Wi-Fi、运营商链路或任何中间人位置可被读取；也可被篡改。
   商店审核若追问明文流量，需要单独解释。
@@ -245,12 +245,13 @@ gh release delete-asset v1.1.30 fengling-1.1.30-arm64-v8a.apk --yes
 
 #### H4. 远程配置未落地：`config.json` 404 且地址硬编码
 
-- 现状：`curl http://43.248.184.131:9845/config.json` 返回 404；`assets/config.json`
-  仍把生产 `api`/`ws`/`captcha` 明文打进 APK；改服务器仍必须重新发版。
+- 现状：`curl http://43.248.184.131:9845/config.json` 返回 404；
+  `lib/src/config/server_config.dart` 的 `defaultApiBase` 仍把生产 `api`/`ws`/`captcha`
+  明文打进 APK；改服务器仍必须重新发版。
 - 影响：远程配置能力等于没有；「藏地址」也没收益（地址就在 APK 里可读）。
   **这不依赖 HTTPS**：是服务端缺文件 + 客户端把地址写死，属代码/部署问题。
 - 「已解决」的定义：服务端提供 `/config.json`（`Cache-Control: no-cache`），
-  `assets/config.json` 只保留 `configUrl`，运行地址来自远端；换服务器不需要发版。
+  `server_config.dart` 的 `defaultApiBase` 只作引导地址，运行地址来自远端；换服务器不需要发版。
 - 阻塞规则：`/config.json` 仍 404 或地址仍硬编码 → 不 Publish（可留在草稿/内测）。
 
 ---
