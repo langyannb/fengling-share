@@ -45,3 +45,28 @@ Color panAccent(prism.ColorScheme scheme, String panType) {
     _ => scheme.primary,
   };
 }
+
+/// 网盘图标占位字：契约没有品牌图，用类型首字配 [panAccent] 的色块。
+String panBadge(String panType) {
+  final key = panType.trim().toLowerCase();
+  final named = switch (key) {
+    'baidu' => '百',
+    'quark' => '夸',
+    'aliyun' || 'ali' => '阿',
+    'lanzou' || 'lanzouyun' => '蓝',
+    'xunlei' || 'thunder' => '迅',
+    'uc' => 'UC',
+    '115' => '115',
+    '123' || '123pan' => '123',
+    'tianyi' || 'ctyun' => '天',
+    'mobile' => '移',
+    'weiyun' => '微',
+    'onedrive' => 'OD',
+    'googledrive' => 'GD',
+    'mega' => 'M',
+    _ => null,
+  };
+  if (named != null) return named;
+  final name = panDisplayName(panType, '');
+  return name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
+}
