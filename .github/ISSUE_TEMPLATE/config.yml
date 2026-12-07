@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全漏洞（私密报告）
+    url: https://github.com/langyannb/fengling-share/security/advisories/new
+    about: 不要用公开 Issue 报告安全问题，处理方式见 SECURITY.md
+  - name: 发布与已知问题
+    url: https://github.com/langyannb/fengling-share/releases
+    about: 先确认最新版本是否已经修复

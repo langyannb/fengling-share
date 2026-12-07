@@ -1,0 +1,27 @@
+# 默认按文本处理，仓库内统一 LF
+* text=auto eol=lf
+
+# 二进制资源，不做换行与 diff 转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.so binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.zip binary
+*.jks binary
+*.keystore binary
+
+# 脚本与 Windows 批处理
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
