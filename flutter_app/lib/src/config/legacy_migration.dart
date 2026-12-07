@@ -63,11 +63,24 @@ class LegacyMigration {
     }
 
     try {
-      // 主题：先拿一次旧 map，再交给 store 写空 key，避免通道读两遍。
+      // 两个都先读到再写：通道完全不可用（都为 null）时不留半套数据，下次重试。
       final themeValues = await themeSource.read();
+      final rawTasks = await downloadsSource.read();
+      if (themeValues == null && rawTasks == null) {
+        await prefs.setString(
+          keySummary,
+          'v$version 未完成：旧版偏好读不到，下次启动重试',
+        );
+        return const LegacyMigrationReport(
+          completed: false,
+          themeCount: 0,
+          downloadCount: 0,
+          missingCount: 0,
+        );
+      }
+
       final themeCount = await themeStore.importLegacyValues(themeValues);
 
-      final rawTasks = await downloadsSource.read();
       final tasks = await normalizeLegacyDownloads(rawTasks);
       final missing = tasks.where(_isMissing).length;
       if (rawTasks != null && rawTasks.trim().isNotEmpty) {

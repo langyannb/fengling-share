@@ -92,9 +92,11 @@ SharedPreferences.getInstance()
   → M4-1 游标迁移（不动）
   → LegacyMigration.run
       version >= 1 ? 直接返回
-      themeSource.read() → importLegacyValues（只补空 key）
-      downloadsSource.read() → normalizeLegacyDownloads → 写 legacy_download_tasks
-      写 summary → 写 version
+      themeSource.read() + downloadsSource.read()
+      （两者都 null = 通道完全不可用 → 不写标记，下次重试）
+      → importLegacyValues（只补空 key）
+      → normalizeLegacyDownloads → 写 legacy_download_tasks
+      → 写 summary → 写 version
       异常：只写「未完成，下次启动重试」，不写 version
 ```
 
@@ -113,12 +115,13 @@ SharedPreferences.getInstance()
 
 ## 单测
 
-`test/config/legacy_migration_test.dart`（7 条）：
+`test/config/legacy_migration_test.dart`（8 条）：
 
 - 主题 4 项 + 下载 4 条一起迁移：`DONE` 文件在→`done` 原路径；`DONE` 文件不在→
   `failed`/「文件已丢失」；`RUNNING`→`paused`；`PAUSED` 保留
 - 版本已写 → 0 次通道调用
-- 旧数据为空 → 不写下载 key、仍写版本
+- 旧数据为空（通道可用、没有 key）→ 不写下载 key、仍写版本
+- 旧通道完全读不到 → 不算完成、无版本标记、下次重试
 - 坏 JSON / 元素不是对象 / 空文件名 / 字符串数字 → 跳过坏条目或容错，不抛
 - 通道抛异常 → `completed=false`、无版本标记、摘要含「下次启动重试」；下次成功
 - 重跑不覆盖已改主题值，但仍补空 key

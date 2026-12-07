@@ -158,13 +158,31 @@ void main() {
     final report = await LegacyMigration.run(
       prefs: prefs,
       themeStore: ThemeSettingsStore(prefs),
-      themeSource: _FakeThemeSource(null),
+      // 空 map = 通道可用但没有旧 key；null = 通道不可用。
+      themeSource: _FakeThemeSource(const {}),
       downloadsSource: _FakeDownloadsSource(null),
     );
 
     expect(report.completed, isTrue);
     expect(prefs.getInt(LegacyMigration.keyVersion), 1);
     expect(prefs.getString(LegacyMigration.keyLegacyDownloads), isNull);
+  });
+
+  test('旧通道完全读不到时不算完成，下次启动重试', () async {
+    final prefs = await _prefs(<String, Object>{});
+    final first = await LegacyMigration.run(
+      prefs: prefs,
+      themeStore: ThemeSettingsStore(prefs),
+      themeSource: _FakeThemeSource(null),
+      downloadsSource: _FakeDownloadsSource(null),
+    );
+
+    expect(first.completed, isFalse);
+    expect(prefs.getInt(LegacyMigration.keyVersion), isNull);
+    expect(
+      prefs.getString(LegacyMigration.keySummary),
+      contains('下次启动重试'),
+    );
   });
 
   test('坏 JSON / 类型不匹配：跳过坏条目，不抛异常', () async {
