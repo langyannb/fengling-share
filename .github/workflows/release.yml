@@ -217,9 +217,21 @@ jobs:
           fi
           echo "签名证书 SHA-256: $RAW"
 
-      - name: 取依赖
+      - name: 取依赖（按 pubspec.lock，不允许漂移）
         working-directory: flutter_app
-        run: flutter pub get
+        run: |
+          set -euo pipefail
+          if [ ! -f pubspec.lock ]; then
+            echo "::error::flutter_app/pubspec.lock 未入库：发布包必须用锁定的依赖构建。"
+            exit 1
+          fi
+          flutter pub get
+          if ! git -C .. diff --quiet -- flutter_app/pubspec.lock; then
+            echo "::error::pubspec.lock 与 pubspec.yaml 不一致：先提交重新生成的 lock 再打 tag。"
+            git -C .. --no-pager diff -- flutter_app/pubspec.lock
+            exit 1
+          fi
+          echo "依赖锁一致：$(git -C .. rev-parse --short HEAD:flutter_app/pubspec.lock)"
 
       - name: 生成代码（freezed）
         working-directory: flutter_app
