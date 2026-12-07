@@ -514,19 +514,21 @@ class _SwipeRowState extends State<_SwipeRow> {
       borderRadius: AppRadii.circular(AppRadii.card),
       child: Stack(
         children: [
-          Positioned.fill(
-            child: Row(
-              children: [
-                const Spacer(),
-                for (final action in widget.actions)
-                  _SwipeButton(
-                    action: action,
-                    width: _actionWidth,
-                    onDone: _close,
-                  ),
-              ],
+          // 玻璃卡片是半透明的：收起时不能把操作按钮垫在下面，否则会透出来。
+          if (_dx != 0)
+            Positioned.fill(
+              child: Row(
+                children: [
+                  const Spacer(),
+                  for (final action in widget.actions)
+                    _SwipeButton(
+                      action: action,
+                      width: _actionWidth,
+                      onDone: _close,
+                    ),
+                ],
+              ),
             ),
-          ),
           GestureDetector(
             onHorizontalDragUpdate: (details) => _drag(details.delta.dx),
             onHorizontalDragEnd: (_) => _settle(),
