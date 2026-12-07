@@ -418,7 +418,7 @@ jobs:
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: 上传试跑产物（dry_run）
-        if: ${{ inputs.dry_run == true }}
+        if: steps.ver.outputs.dry_run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: split-apks-dry-run-${{ github.run_number }}
@@ -427,7 +427,7 @@ jobs:
           retention-days: 1
 
       - name: 创建/更新草稿 Release
-        if: ${{ inputs.dry_run != true }}
+        if: steps.ver.outputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.ver.outputs.tag }}
