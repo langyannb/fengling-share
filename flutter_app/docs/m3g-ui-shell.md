@@ -18,7 +18,7 @@
 |---|---|---|
 | 底栏 | `plugins/prism_ui/lib/navigation_dock.dart`（`NavigationDock`）、`lib/pages/home.dart` 的浮动分支 | 62dp 胶囊、左右 21dp 悬浮、选中镜头跨格滑动、图标 24dp、标签一行；玻璃可用时整条栏走 Liquid Glass，否则用抬升的纯色 + 阴影 |
 | 底栏动效 | 同上 | 镜头位置用 `TweenAnimationBuilder<double>` 走 `AppMotion.settle`（450ms）；图标/标签颜色、角标缩放用 `AppMotion.enter` 过渡；角标从 0 缩放到 1 |
-| 页面切换 | `lib/pages/home.dart` 的 `_HomePageView` / `_FadeTabPage` | 采用 fade 思路：四页常驻，`AnimatedOpacity` 交叉淡入；`TickerMode` 放在透明度动画**外层**，否则切走页的淡出会冻住（本次踩过并修复） |
+| 页面切换 | `lib/pages/home.dart` 的 `_HomePageView` / `_FadeTabPage` | 采用 fade 思路：四页常驻，`AnimatedOpacity` 交叉淡入；`AnimatedOpacity` 必须在 `TickerMode` 外层（`TickerMode` 只包页面内容），否则切走页的淡出会冻住（本次踩过并修复） |
 | 分组列表 | `lib/views/config/general.dart` 的 `generateSection`、`lib/ui/list_item.dart` 的 `DecorationListItem` + `ItemPositionProvider` | 设置/关于页改成「标题 + 一张 group 卡片」；首尾圆角、行间发丝线、按压墨迹全部由 prism 生成，不手画 |
 | 设置行 | `lib/ui/list_item.dart` 的 `_buildRow`、`lib/views/config/general.dart` 的 `_appSettingToggle` | 40dp 图标井、标题 + 副标题、右侧当前值/开关/箭头；危险项 `error` 色；整行可点 |
 | 设置分区 | `lib/ui/scaffold/scaffold.dart` 的分区节奏、`lib/views/config/general.dart` | 账号摘要卡 + 账号与安全 / 外观 / 通知与保活 / 存储与下载 / 关于 / 危险操作；脚注说明放分区下方 |
@@ -86,8 +86,19 @@
 
 ## 验证
 
-- `flutter analyze` / `flutter test`：合并后 CI run 见下。
-- 真机（PHK110 / Android 16，1240×2772 / 560dpi）：
-  `ui-navbar-light/dark`、`ui-settings-light/dark`、`ui-theme-light/dark`、
-  `ui-about-light/dark`，另加换种子色后的 `ui-theme-seed-teal`、
-  `ui-settings-seed-teal`。
+- CI run **120**（commit `ca81c5f`）：`flutter analyze` 无 error/warning，
+  `flutter test` 全部通过（含 `test/theme/appearance_page_test.dart`），
+  arm64-only debug / release APK 均构建并上传。
+- 真机：OnePlus PHK110 / Android 16，1240×2772，density 560；
+  安装 run 120 的 release 包，覆盖升级后登录态由原 token 恢复。
+- 截图（`docs/screenshots/`）：
+  - `ui-navbar-light.png` / `ui-navbar-dark.png`：首页 + 悬浮底栏
+  - `ui-settings-light.png` / `ui-settings-dark.png`：设置首屏
+  - `ui-theme-light.png` / `ui-theme-dark.png`：外观页（预览、模式、种子色）
+  - `ui-about-light.png` / `ui-about-dark.png`：关于页首屏（图标、版本、更新、
+    项目链接）
+  - `ui-theme-seed-teal.png`：外观页把种子色从琥珀改成海洋青后，预览与整页
+    立即变青
+  - `ui-settings-seed-teal.png`：同一时刻的设置页，证明不是只改了外观页
+- 截图里的「深色」由外观页的分段控件切换；「海洋青」由种子色网格点选，
+  都是真实交互，不是改代码后重新构建的摆拍。
