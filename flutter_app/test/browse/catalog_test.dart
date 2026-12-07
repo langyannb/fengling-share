@@ -2,6 +2,7 @@ import 'dart:ui' show Color;
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:fengling_share/src/browse/browse_providers.dart';
 import 'package:fengling_share/src/browse/catalog.dart';
 import 'package:fengling_share/src/models/app_item.dart';
 import 'package:fengling_share/src/models/category.dart';

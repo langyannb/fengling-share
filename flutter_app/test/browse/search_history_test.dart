@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fengling_share/src/browse/search_history.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late SearchHistory history;
 
   setUp(() async {

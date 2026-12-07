@@ -314,7 +314,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
           : _categoryHeader(
               all,
               // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
-              _child == 0 ? apps.asData?.value?.length : null,
+              _child == 0 ? apps.asData?.value.length : null,
             );
       content = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
