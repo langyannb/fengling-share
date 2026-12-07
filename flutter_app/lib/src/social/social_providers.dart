@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/legacy.dart' show ChangeNotifierProvider;
 import '../browse/browse_providers.dart';
 import '../core/provider_retry.dart';
 import '../models/social.dart';
+import 'lottery_controller.dart';
+import 'notification_controller.dart';
 import 'pm_conversations_controller.dart';
 
 /// 群列表（含未读）。进群已读上报成功后由页面 `invalidate` 重拉。
@@ -25,3 +27,27 @@ final pmConversationsProvider =
       controller.refresh();
       return controller;
     });
+
+/// 通知中心。外壳红点与页面共用同一份状态，标已读/删除立即反映到红点。
+final notificationsProvider = ChangeNotifierProvider<NotificationsController>((
+  ref,
+) {
+  final controller = NotificationsController(ref.watch(fenglingApiProvider));
+  ref.onDispose(controller.dispose);
+  controller.refresh();
+  return controller;
+});
+
+/// 抽奖页状态；进页面时才创建并加载，不拖慢 App 启动。
+final lotteryProvider = ChangeNotifierProvider<LotteryController>((ref) {
+  final controller = LotteryController(ref.watch(fenglingApiProvider));
+  ref.onDispose(controller.dispose);
+  return controller;
+});
+
+/// 两个未读来源相加并夹到非负；抽离出来便于单测。
+int combinedUnread(int pm, int notifications) {
+  final a = pm < 0 ? 0 : pm;
+  final b = notifications < 0 ? 0 : notifications;
+  return a + b;
+}

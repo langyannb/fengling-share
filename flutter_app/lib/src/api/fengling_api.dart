@@ -7,6 +7,8 @@ import '../models/banner.dart';
 import '../models/category.dart';
 import '../models/contributor.dart';
 import '../models/link_target.dart';
+import '../models/lottery.dart';
+import '../models/notification.dart';
 import '../models/parsers.dart';
 import '../models/pm.dart';
 import '../models/social.dart';
@@ -358,13 +360,11 @@ class FenglingApi {
   }
 
   /// 当前用户的群消息免打扰开关。
-  Future<void> socialMuteSet({
-    required int groupId,
-    required bool muted,
-  }) => _client.none(
-    'social_mute_set',
-    params: {'group_id': groupId, 'muted': muted ? 1 : 0},
-  );
+  Future<void> socialMuteSet({required int groupId, required bool muted}) =>
+      _client.none(
+        'social_mute_set',
+        params: {'group_id': groupId, 'muted': muted ? 1 : 0},
+      );
 
   /// 群内禁言（仅全站管理员）。minutes=0 为永久；返回「剩余时间」文案。
   Future<String> adminUserMute({
@@ -386,13 +386,11 @@ class FenglingApi {
   }
 
   /// 解除群内禁言（仅全站管理员）。
-  Future<void> adminUserUnmute({
-    required int userId,
-    required int groupId,
-  }) => _client.none(
-    'admin_user_unmute',
-    params: {'user_id': userId, 'group_id': groupId},
-  );
+  Future<void> adminUserUnmute({required int userId, required int groupId}) =>
+      _client.none(
+        'admin_user_unmute',
+        params: {'user_id': userId, 'group_id': groupId},
+      );
 
   /// 移除群成员（仅全站管理员；后台接口，不写系统消息）。
   Future<void> adminGroupMemberRemove({
@@ -439,10 +437,7 @@ class FenglingApi {
   }) => _client.object(
     'pm_conversations',
     parsePmConversationPage,
-    params: {
-      if (page > 1) 'page': page,
-      if (page > 1) 'page_size': pageSize,
-    },
+    params: {if (page > 1) 'page': page, if (page > 1) 'page_size': pageSize},
   );
 
   /// 私聊消息：`conv_id` / `user_id` 二选一；`before_id` 取更早一页。
@@ -472,6 +467,52 @@ class FenglingApi {
   /// 撤回私聊消息（普通用户只能撤自己 5 分钟内的）。
   Future<void> pmRecall(int id) =>
       _client.none('pm_recall', params: {'id': id});
+
+  // ---------------- 通知 / 抽奖（M3d-2） ----------------
+
+  /// 我的通知分页；`unread` 始终是全站未读总数。
+  Future<NotificationPage> notifications({
+    int page = 1,
+    int pageSize = 20,
+    bool unreadOnly = false,
+  }) => _client.object(
+    'notifications',
+    parseNotificationPage,
+    params: {
+      'page': page,
+      'page_size': pageSize,
+      if (unreadOnly) 'unread_only': 1,
+    },
+  );
+
+  /// 标记已读：`all=true` 清空全部，否则按 [id]；返回剩余未读数。
+  Future<int> notificationRead({int id = 0, bool all = false}) async {
+    final data = await _client.call(
+      'notification_read',
+      params: all ? {'all': 1} : {'id': id},
+    );
+    return JsonConvert.intOr(JsonConvert.asMap(data)?['unread']);
+  }
+
+  /// 删除一条通知（不存在也返回成功）。
+  Future<void> notificationDelete(int id) =>
+      _client.none('notification_delete', params: {'id': id});
+
+  /// 抽奖页全量信息（剩余次数、开关、时段、奖项）。
+  Future<LotteryInfo> lotteryInfo() =>
+      _client.object('lottery_info', parseLotteryInfo);
+
+  /// 抽一次奖。没有参数也必须 POST，不能走 GET。
+  Future<LotteryResult> lotteryDraw() =>
+      _client.object('lottery_draw', parseLotteryResult, forcePost: true);
+
+  /// 我的中奖记录（id DESC）。
+  Future<LotteryRecordPage> lotteryRecords({int page = 1, int pageSize = 20}) =>
+      _client.object(
+        'lottery_records',
+        parseLotteryRecordPage,
+        params: {'page': page, 'page_size': pageSize},
+      );
 
   Map<String, Object?> _updateParams({
     String? nickname,

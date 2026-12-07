@@ -78,13 +78,22 @@ class ApiClient {
     ];
   }
 
+  /// 强制 POST：无参数也要写请求体（如 lottery_draw），交给服务端按写操作处理。
+  Future<Object?> post(String action, {Map<String, Object?>? params}) async {
+    final response = await _execute(_request(action, params, forcePost: true));
+    return _decode(response);
+  }
+
   /// `data` 是对象的接口。
   Future<T> object<T>(
     String action,
     T Function(JsonMap json) parse, {
     Map<String, Object?>? params,
+    bool forcePost = false,
   }) async {
-    final data = await call(action, params: params);
+    final data = forcePost
+        ? await post(action, params: params)
+        : await call(action, params: params);
     final map = JsonConvert.asMap(data);
     if (map == null) {
       throw const ApiException(
@@ -107,17 +116,24 @@ class ApiClient {
     );
   }
 
-  http.Request _request(String action, Map<String, Object?>? params) {
+  http.Request _request(
+    String action,
+    Map<String, Object?>? params, {
+    bool forcePost = false,
+  }) {
     final body = (params == null || params.isEmpty) ? null : jsonEncode(params);
-    final request = http.Request(body == null ? 'GET' : 'POST', _uriFor(action))
-      ..headers['Accept'] = 'application/json';
+    final payload = body ?? (forcePost ? '{}' : null);
+    final request = http.Request(
+      payload == null ? 'GET' : 'POST',
+      _uriFor(action),
+    )..headers['Accept'] = 'application/json';
     final token = _store.token;
     if (token.isNotEmpty) {
       request.headers['Authorization'] = 'Bearer $token';
     }
-    if (body != null) {
+    if (payload != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
-      request.body = body;
+      request.body = payload;
     }
     return request;
   }
