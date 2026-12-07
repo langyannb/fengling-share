@@ -10,10 +10,12 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:video_player/video_player.dart';
 
 import '../browse/browse_providers.dart';
-import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
 import '../browse/widgets/remote_image.dart';
+import '../design/components/scroll_glass.dart';
+import '../design/components/states.dart';
+import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../realtime/realtime_providers.dart';
 import '../social/chat_controller.dart';
@@ -249,7 +251,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       return const _ChatSkeleton();
     }
     if (_chat.loadError != null && !_chat.hasMessages) {
-      return BrowseErrorView(
+      return ErrorState(
         message: _chat.loadError!,
         onRetry: _chat.load,
       );
@@ -274,36 +276,43 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       return const Center(
         child: Padding(
           padding: EdgeInsets.only(bottom: 96),
-          child: BrowseEmptyView(
+          child: EmptyState(
             label: '还没有消息',
             description: '发第一条，或者下拉聊天看看群里聊了什么。',
           ),
         ),
       );
     }
-    return ListView.builder(
-      controller: _scroll,
-      reverse: true,
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
-        AppSpacing.sm,
-        AppSpacing.page,
-        AppSpacing.sm,
+    return ScrollGlassWatcher(
+      child: ListView.builder(
+        controller: _scroll,
+        reverse: true,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.sm,
+          AppSpacing.page,
+          AppSpacing.sm,
+        ),
+        itemCount: entries.length + 1,
+        itemBuilder: (context, index) {
+          if (index == entries.length) return _olderLoader(context);
+          final position = entries.length - 1 - index;
+          final entry = entries[position];
+          return _MessageRow(
+            entry: entry,
+            myId: _chat.myId,
+            showTime: _needsTime(
+              entry,
+              position > 0 ? entries[position - 1] : null,
+            ),
+            onRetry: () => _chat.retry(entry.clientMsgId),
+            onRecall: () => _confirmRecall(entry.id),
+            onImage: _openImage,
+            onVideo: _openVideo,
+          );
+        },
       ),
-      itemCount: entries.length + 1,
-      itemBuilder: (context, index) {
-        if (index == entries.length) return _olderLoader(context);
-        final entry = entries[entries.length - 1 - index];
-        return _MessageRow(
-          entry: entry,
-          myId: _chat.myId,
-          onRetry: () => _chat.retry(entry.clientMsgId),
-          onRecall: () => _confirmRecall(entry.id),
-          onImage: _openImage,
-          onVideo: _openVideo,
-        );
-      },
     );
   }
 
@@ -517,6 +526,7 @@ class _MessageRow extends StatelessWidget {
   const _MessageRow({
     required this.entry,
     required this.myId,
+    required this.showTime,
     required this.onRetry,
     required this.onRecall,
     required this.onImage,
@@ -525,6 +535,9 @@ class _MessageRow extends StatelessWidget {
 
   final ChatEntry entry;
   final int myId;
+
+  /// 与上一条（更早）消息相隔 5 分钟以上时，在气泡上方显示一次时间。
+  final bool showTime;
   final VoidCallback onRetry;
   final VoidCallback onRecall;
   final void Function(String url) onImage;
@@ -562,64 +575,80 @@ class _MessageRow extends StatelessWidget {
             ? pending.createdAt.substring(11, 16)
             : '');
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-      padding: atMe
-          ? const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: AppSpacing.xxs,
-            )
-          : EdgeInsets.zero,
-      decoration: atMe
-          ? BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.08),
-              borderRadius: AppRadii.circular(AppRadii.sm),
-            )
-          : null,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment:
-            mine ? MainAxisAlignment.end : MainAxisAlignment.start,
-        children: [
-          if (!mine) ...[
-            _Avatar(url: _avatarUrl(message), name: nickname),
-            const SizedBox(width: AppSpacing.xs),
-          ],
-          Flexible(
-            child: Column(
-              crossAxisAlignment:
-                  mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-              children: [
-                if (!mine)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2, left: 2),
-                    child: Text(
-                      nickname,
-                      style: prism.AppTextStyle.caption2
-                          .of(context)
-                          .copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ),
-                if (atMe)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      '@你',
-                      style: prism.AppTextStyle.caption2
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.primary),
-                    ),
-                  ),
-                _bubble(context, mine: mine),
-                const SizedBox(height: 2),
-                _statusLine(context, time: time),
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showTime && time.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: Center(
+              child: Text(
+                time,
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
             ),
           ),
-          if (mine) const SizedBox(width: AppSpacing.xs),
-          if (mine) _Avatar(url: _avatarUrl(message), name: nickname),
-        ],
-      ),
+        Container(
+          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+          padding: atMe
+              ? const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xxs,
+                )
+              : EdgeInsets.zero,
+          decoration: atMe
+              ? BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.08),
+                  borderRadius: AppRadii.circular(AppRadii.sm),
+                )
+              : null,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment:
+                mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+            children: [
+              if (!mine) ...[
+                _Avatar(url: _avatarUrl(message), name: nickname),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              Flexible(
+                child: Column(
+                  crossAxisAlignment:
+                      mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+                  children: [
+                    if (!mine)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2, left: 2),
+                        child: Text(
+                          nickname,
+                          style: prism.AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ),
+                    if (atMe)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          '@你',
+                          style: prism.AppTextStyle.caption2
+                              .of(context, emphasized: true)
+                              .copyWith(color: scheme.primary),
+                        ),
+                      ),
+                    _bubble(context, mine: mine),
+                    _statusLine(context, time: time, showTime: showTime),
+                  ],
+                ),
+              ),
+              if (mine) const SizedBox(width: AppSpacing.xs),
+              if (mine) _Avatar(url: _avatarUrl(message), name: nickname),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -713,7 +742,12 @@ class _MessageRow extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: background,
-          borderRadius: AppRadii.circular(AppRadii.md),
+          borderRadius: BorderRadius.only(
+            topLeft: Radius.circular(mine ? AppRadii.md : AppRadii.xs),
+            topRight: Radius.circular(mine ? AppRadii.xs : AppRadii.md),
+            bottomLeft: const Radius.circular(AppRadii.md),
+            bottomRight: const Radius.circular(AppRadii.md),
+          ),
           border: failed
               ? Border.all(color: scheme.error, width: 1.5)
               : null,
@@ -751,7 +785,11 @@ class _MessageRow extends StatelessWidget {
         : bubble;
   }
 
-  Widget _statusLine(BuildContext context, {required String time}) {
+  Widget _statusLine(
+    BuildContext context, {
+    required String time,
+    required bool showTime,
+  }) {
     final scheme = prism.Theme.of(context).colorScheme;
     final failed = entry.status == SendStatus.failed;
     final pending = entry.status == SendStatus.pending;
@@ -760,39 +798,57 @@ class _MessageRow extends StatelessWidget {
         ? '发送失败 · 点击重试'
         : pending
         ? '发送中…'
-        : time;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (label.isNotEmpty)
-          Text(
-            label,
-            style: prism.AppTextStyle.caption2
-                .of(context, emphasized: failed)
-                .copyWith(
-                  color: failed ? scheme.error : scheme.onSurfaceVariant,
-                ),
-          ),
-        if (failed && error.isNotEmpty) ...[
-          const SizedBox(width: AppSpacing.xxs),
-          Flexible(
-            child: Text(
-              error,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+        : (showTime ? '' : time);
+    if (label.isEmpty && error.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (label.isNotEmpty)
+            Text(
+              label,
               style: prism.AppTextStyle.caption2
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
+                  .of(context, emphasized: failed)
+                  .copyWith(
+                    color: failed ? scheme.error : scheme.onSurfaceVariant,
+                  ),
             ),
-          ),
+          if (failed && error.isNotEmpty) ...[
+            const SizedBox(width: AppSpacing.xxs),
+            Flexible(
+              child: Text(
+                error,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }
 
 String _avatarUrl(SocialMessage? message) =>
     message == null ? '' : message.avatar;
+
+DateTime? _entryTime(ChatEntry entry) {
+  final raw = entry.message?.createdAt ?? entry.pending?.createdAt ?? '';
+  return DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+}
+
+/// 与更早一条相隔 5 分钟以上才另起一个时间标签。
+bool _needsTime(ChatEntry entry, ChatEntry? previous) {
+  if (previous == null) return true;
+  final current = _entryTime(entry);
+  final before = _entryTime(previous);
+  if (current == null || before == null) return current != before;
+  return current.difference(before).inMinutes >= 5;
+}
 
 Size _imageSize(int width, int height) {
   const maxWidth = 200.0;
@@ -818,7 +874,7 @@ class _Avatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final initial = name.trim().isEmpty ? '?' : name.trim().substring(0, 1);
-    return RemoteImage(
+    return FadeInImageBox(
       url: url,
       width: 32,
       height: 32,

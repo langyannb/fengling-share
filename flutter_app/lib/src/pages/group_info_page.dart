@@ -5,7 +5,9 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
-import '../browse/widgets/remote_image.dart';
+import '../design/components/app_card.dart';
+import '../design/components/content_list_row.dart';
+import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../social/group_rules.dart';
 import '../theme/tokens.dart';
@@ -239,8 +241,8 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
           children: [
             _Header(group: _group, memberCount: _memberCount),
             const SizedBox(height: AppSpacing.md),
-            prism.Card(
-              onPressed: _busy
+            AppCard(
+              onTap: _busy
                   ? null
                   : () {
                       if (widget.isAdmin) {
@@ -283,38 +285,32 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
-            prism.Card(
+            AppCard(
+              padding: EdgeInsets.zero,
               child: Column(
                 children: [
                   _tapRow(
                     _openMembers,
-                    prism.ListRow(
+                    ContentListRow(
                       leading: const Icon(CupertinoIcons.person_2, size: 20),
-                      title: const Text('群成员'),
-                      subtitle: Text('$_memberCount 位成员'),
-                      trailing: const Icon(
-                        CupertinoIcons.chevron_right,
-                        size: 16,
-                      ),
+                      title: '群成员',
+                      subtitle: '$_memberCount 位成员',
                     ),
                   ),
                   const prism.Divider(),
                   _tapRow(
                     _openAlbum,
-                    prism.ListRow(
-                      leading: const Icon(CupertinoIcons.photo, size: 20),
-                      title: const Text('群相册'),
-                      trailing: const Icon(
-                        CupertinoIcons.chevron_right,
-                        size: 16,
-                      ),
+                    const ContentListRow(
+                      leading: Icon(CupertinoIcons.photo, size: 20),
+                      title: '群相册',
                     ),
                   ),
                   if (_joined) ...[
                     const prism.Divider(),
-                    prism.ListRow(
+                    ContentListRow(
                       leading: const Icon(CupertinoIcons.bell_slash, size: 20),
-                      title: const Text('消息免打扰'),
+                      title: '消息免打扰',
+                      showChevron: false,
                       trailing: prism.Switch(
                         value: _muted,
                         onChanged: _busy ? null : _toggleMute,
@@ -324,13 +320,14 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
                   ],
                   if (widget.isAdmin) ...[
                     const prism.Divider(),
-                    prism.ListRow(
+                    ContentListRow(
                       leading: const Icon(
                         CupertinoIcons.speaker_slash,
                         size: 20,
                       ),
-                      title: const Text('全体禁言'),
-                      subtitle: const Text('普通成员不能发言，管理员不受影响'),
+                      title: '全体禁言',
+                      subtitle: '普通成员不能发言，管理员不受影响',
+                      showChevron: false,
                       trailing: prism.Switch(
                         value: _allMuted,
                         onChanged: _busy ? null : _toggleAllMute,
@@ -388,21 +385,20 @@ class _Header extends StatelessWidget {
         : group.name.trim().substring(0, 1);
     return Row(
       children: [
-        RemoteImage(
-          url: group.icon,
-          width: 64,
-          height: 64,
-          radius: AppRadii.md,
-          fallback: Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            color: scheme.primary.withValues(alpha: 0.14),
-            child: Text(
-              initial,
-              style: prism.AppTextStyle.title2
-                  .of(context, emphasized: true)
-                  .copyWith(color: scheme.primary),
+        SizedBox.square(
+          dimension: 64,
+          child: FadeInImageBox(
+            url: group.icon,
+            radius: AppRadii.md,
+            fallback: Container(
+              alignment: Alignment.center,
+              color: scheme.primary.withValues(alpha: 0.14),
+              child: Text(
+                initial,
+                style: prism.AppTextStyle.title2
+                    .of(context, emphasized: true)
+                    .copyWith(color: scheme.primary),
+              ),
             ),
           ),
         ),

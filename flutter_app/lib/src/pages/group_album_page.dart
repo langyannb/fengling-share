@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
-import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
-import '../browse/widgets/remote_image.dart';
+import '../design/components/states.dart';
+import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../social/group_rules.dart';
 import '../theme/tokens.dart';
@@ -125,10 +125,10 @@ class _GroupAlbumPageState extends ConsumerState<GroupAlbumPage> {
       );
     }
     if (_error != null && _images.isEmpty) {
-      return BrowseErrorView(message: _error!, onRetry: _reload);
+      return ErrorState(message: _error!, onRetry: _reload);
     }
     if (_images.isEmpty) {
-      return BrowseEmptyView(
+      return EmptyState(
         label: albumEmptyLabel(),
         description: albumEmptyDescription(),
       );
@@ -154,7 +154,7 @@ class _GroupAlbumPageState extends ConsumerState<GroupAlbumPage> {
         final image = _images[index];
         return GestureDetector(
           onTap: () => FullScreenImage.open(context, image.image),
-          child: RemoteImage(
+          child: FadeInImageBox(
             url: image.image,
             radius: 0,
             fit: BoxFit.cover,

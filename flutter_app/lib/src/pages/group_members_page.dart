@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
-import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
-import '../browse/widgets/remote_image.dart';
+import '../design/components/app_card.dart';
+import '../design/components/states.dart';
+import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../social/group_rules.dart';
 import '../theme/tokens.dart';
@@ -243,10 +244,10 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       );
     }
     if (_error != null && _items.isEmpty) {
-      return BrowseErrorView(message: _error!, onRetry: _reload);
+      return ErrorState(message: _error!, onRetry: _reload);
     }
     if (_items.isEmpty) {
-      return const BrowseEmptyView(
+      return const EmptyState(
         label: '还没有成员',
         description: '有人加入群聊后会出现在这里。',
       );
@@ -269,9 +270,8 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
           target: member,
           myId: widget.myId,
         );
-        return prism.Card(
-          onPressed: canTap ? () => _openActions(member) : null,
-          inert: !canTap,
+        return AppCard(
+          onTap: canTap ? () => _openActions(member) : null,
           padding: EdgeInsets.zero,
           child: _MemberRow(member: member),
         );
@@ -320,24 +320,23 @@ class _MemberRow extends StatelessWidget {
         : member.displayName.trim().substring(0, 1);
     final mute = muteStatusText(member);
     return prism.ListRow(
-      leading: RemoteImage(
-        url: member.avatar,
-        width: 40,
-        height: 40,
-        radius: 20,
-        fallback: Container(
-          width: 40,
-          height: 40,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: scheme.primary.withValues(alpha: 0.14),
-            shape: BoxShape.circle,
-          ),
-          child: Text(
-            initial,
-            style: prism.AppTextStyle.caption1
-                .of(context, emphasized: true)
-                .copyWith(color: scheme.primary),
+      leading: SizedBox.square(
+        dimension: 40,
+        child: FadeInImageBox(
+          url: member.avatar,
+          radius: 20,
+          fallback: Container(
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              initial,
+              style: prism.AppTextStyle.caption1
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.primary),
+            ),
           ),
         ),
       ),
