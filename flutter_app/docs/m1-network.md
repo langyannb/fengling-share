@@ -74,7 +74,8 @@ Flutter 的 shared_preferences 与旧 Kotlin 版不是同一个文件，key 也�
 ## 未验证项
 
 - 本机没有 Flutter/Dart SDK，所有分析/测试/编译结论以 CI 输出为准。
-- 远程配置接口 `/config.json` 当前线上不存在，`refresh()` 走的是失败回退路径；
-  成功写缓存的逻辑只有单测层面的配置解析，没有端到端验证。
+- 生产 `/config.json` 尚未部署（当前 404）；客户端会走内置默认，部署后才会远程切换。
+- 真机（2026-12-07，本地假配置服务）已验证：`api_base` 改成无效地址后 App 正常启动、
+  清登录态并提示「服务器地址已更新，请重新登录」；改回正确地址后恢复首页。
 - `native.legacyPrefs` 只有 Dart 调用点和 Mock 测试，Android 原生实现留到 M4。
 - 未接 SSE；WebSocket 传输层见 `docs/m1b-realtime.md`（M1b），未接登录流程（M2）。

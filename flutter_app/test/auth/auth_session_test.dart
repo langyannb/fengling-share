@@ -149,4 +149,48 @@ void main() {
     expect(session.message, '登录已过期，请重新登录');
     expect(store.token, isEmpty);
   });
+
+  test('换 base 清 token 后，迟到的 user_me 失败不再复活内存用户', () async {
+    final store = await makeStore(
+      token: 'tok',
+      user: {'id': 1, 'username': 'zjyzjy', 'nickname': '缓存昵称'},
+    );
+    final session = AuthSession(store);
+
+    await session.restore(() async {
+      // 模拟后台 refresh 在 user_me 返回前换了 api_base 并清 token。
+      await store.clear();
+      throw const ApiException(kind: ApiErrorKind.transport, message: '网络异常');
+    });
+
+    expect(session.status, AuthStatus.signedOut);
+    expect(session.user, isNull);
+    expect(store.token, isEmpty);
+  });
+
+  test('换 base 清 token 后，迟到的 user_me 成功也不复活登录', () async {
+    final store = await makeStore(token: 'tok', user: makeUser().toJson());
+    final session = AuthSession(store);
+
+    await session.restore(() async {
+      await store.clear();
+      return makeUser();
+    });
+
+    expect(session.status, AuthStatus.signedOut);
+    expect(session.user, isNull);
+  });
+
+  test('handleServerChanged 清登录态并提示重新登录', () async {
+    final store = await makeStore(token: 'tok');
+    final session = AuthSession(store);
+    await session.save(AuthResult(token: 'tok', user: makeUser()));
+
+    session.handleServerChanged();
+    await pumpEventQueue();
+
+    expect(session.status, AuthStatus.signedOut);
+    expect(session.message, '服务器地址已更新，请重新登录');
+    expect(store.token, isEmpty);
+  });
 }
