@@ -149,6 +149,9 @@ class MessageService : Service() {
         // 被系统重启 / 重复 startService 时，保证连接线程还活着
         stopping = false
         ensureWorker()
+        // 服务可能早就连上了（这次 start 只是幂等对齐），把当前状态补推一次，
+        // 免得 Dart 停在「connecting」等一个永远不会再发的变化
+        emitCurrentState()
         return START_STICKY
     }
 
@@ -417,6 +420,7 @@ class MessageService : Service() {
         }
         val type = obj.optString("type")
         val data = obj.optJSONObject("data")
+        Log.i(TAG, "收到帧 type=$type")
         when (type) {
             "hello" -> {
                 val cursor = data?.optJSONObject("cursor")

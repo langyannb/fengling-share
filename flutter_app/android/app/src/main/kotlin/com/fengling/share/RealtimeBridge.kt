@@ -76,6 +76,12 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     sink = eventSink
                     RealtimeHub.attach(eventSink)
                     MessageService.emitCurrentState()
+                    // 连接早于 Dart 的 listen 时，第一帧可能落在握手之前；半秒后再补一次
+                    // （重复的 offline/connected 无害，幂等）
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                        { MessageService.emitCurrentState() },
+                        500L,
+                    )
                 }
 
                 override fun onCancel(arguments: Any?) {
@@ -177,6 +183,8 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
             endpoint = call.argument<String>("endpoint")?.trim().orEmpty(),
         )
         MessageService.start(context, fromForeground = true)
+        // 服务已在跑时 onCreate 不会再发状态（start 是幂等的），这里主动对齐一次
+        MessageService.emitCurrentState()
         result.success(mapOf("running" to MessageService.running))
     }
 

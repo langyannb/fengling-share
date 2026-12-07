@@ -42,6 +42,7 @@ object RealtimeHub {
         nextRetryMs: Long? = null,
         reason: String? = null,
     ) {
+        Log.i(TAG, "状态 -> $status (attempt=$attempt) sink=${sink != null}")
         val data = mutableMapOf<String, Any?>(
             "status" to status,
             "attempt" to attempt,
