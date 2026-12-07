@@ -65,7 +65,7 @@ void main() {
     test('今天 / 昨天 / 星期几 / 完整日期', () {
       expect(chatDayLabel(DateTime(2026, 12, 7, 1), now: now), '今天');
       expect(chatDayLabel(DateTime(2026, 12, 6, 23), now: now), '昨天');
-      expect(chatDayLabel(DateTime(2026, 12, 3), now: now), '星期三');
+      expect(chatDayLabel(DateTime(2026, 12, 3), now: now), '星期四');
       expect(chatDayLabel(DateTime(2026, 11, 20), now: now), '2026年11月20日');
       expect(chatDayLabel(DateTime(2025, 12, 7), now: now), '2025年12月7日');
     });

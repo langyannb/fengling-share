@@ -42,7 +42,8 @@ ChatEntry _sent({int quoteId = 0}) => ChatEntry.sent(
 );
 
 Widget _wrap(Widget child) => MediaQuery(
-  data: const MediaQueryData(),
+  // 有真实宽度，气泡的 maxWidth 才不是 0，点击才能命中引用块。
+  data: const MediaQueryData(size: Size(400, 800)),
   child: Directionality(textDirection: TextDirection.ltr, child: child),
 );
 
