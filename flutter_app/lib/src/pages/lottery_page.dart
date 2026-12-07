@@ -307,6 +307,10 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
   }
 }
 
+/// 老虎机奖项池：空池不能显示「抽奖中」——那是正在转的文案。
+List<String> lotteryReelPool(List<String> labels, {required bool spinning}) =>
+    labels.isEmpty ? [spinning ? '抽奖中' : '暂无可抽奖项'] : labels;
+
 /// 老虎机：一列奖项在窗口里滚过，`AppMotion.settle` 弹停在中奖结果上。
 ///
 /// 动画由页面持有，结果卡片只在 [LotteryController.reveal] 之后出现。
@@ -333,9 +337,7 @@ class _LotteryReel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final pool = labels.isEmpty
-        ? [spinning ? '抽奖中' : '暂无可抽奖项']
-        : labels;
+    final pool = lotteryReelPool(labels, spinning: spinning);
     final finalLabel = resultLabel.trim().isEmpty ? '谢谢参与' : resultLabel;
     final items = <String>[for (var i = 0; i < loops; i++) ...pool, finalLabel];
     final distance = (items.length - 1) * itemHeight;
