@@ -452,48 +452,54 @@ class _CategoryTile extends StatelessWidget {
     final tint = categoryColor(category.color, scheme.primary);
     return SizedBox(
       width: 76,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Semantics(
+        button: true,
+        label: category.name,
         onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: tint.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(AppRadii.md),
-              ),
-              child: FadeInImageBox(
-                url: category.icon,
-                radius: AppRadii.small,
-                fallback: Center(
-                  child: Text(
-                    category.name.isEmpty
-                        ? '?'
-                        : String.fromCharCode(category.name.runes.first),
-                    style: prism.AppTextStyle.headline
-                        .of(context, emphasized: true)
-                        .copyWith(color: tint),
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                child: FadeInImageBox(
+                  url: category.icon,
+                  radius: AppRadii.small,
+                  fallback: Center(
+                    child: Text(
+                      category.name.isEmpty
+                          ? '?'
+                          : String.fromCharCode(category.name.runes.first),
+                      style: prism.AppTextStyle.headline
+                          .of(context, emphasized: true)
+                          .copyWith(color: tint),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Flexible(
-              child: Text(
-                category.name,
-                maxLines: 2,
-                textAlign: TextAlign.center,
-                overflow: TextOverflow.ellipsis,
-                style: prism.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurface),
+              const SizedBox(height: AppSpacing.xs),
+              Flexible(
+                child: Text(
+                  category.name,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: prism.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurface),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
