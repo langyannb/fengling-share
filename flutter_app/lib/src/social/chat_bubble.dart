@@ -11,6 +11,8 @@ import '../models/social.dart';
 import '../theme/tokens.dart';
 import 'chat_store.dart';
 
+export 'chat_timeline.dart' show chatNeedsTime;
+
 /// 群聊 / 私聊共用的气泡行：时间锚点、头像、左右布局、图片/视频/文字、
 /// 发送中/失败状态；私聊复用同一套，不另写渲染。
 class ChatMessageRow extends StatelessWidget {
@@ -23,6 +25,11 @@ class ChatMessageRow extends StatelessWidget {
     required this.onRecall,
     required this.onImage,
     required this.onVideo,
+    this.dayLabel,
+    this.showUnreadDivider = false,
+    this.highlighted = false,
+    this.menuBuilder,
+    this.onQuoteTap,
   });
 
   final ChatEntry entry;
@@ -35,6 +42,21 @@ class ChatMessageRow extends StatelessWidget {
   final void Function(String url) onImage;
   final void Function(String url) onVideo;
 
+  /// 跨天时这一行上方的日期分隔（今天 / 昨天 / 星期X / yyyy年M月d日）。
+  final String? dayLabel;
+
+  /// 这一行上方是「以下是新消息」分界线。
+  final bool showUnreadDivider;
+
+  /// 从引用块跳转过来时短暂高亮。
+  final bool highlighted;
+
+  /// 长按菜单；私聊不传，沿用原来的「长按自己消息撤回」。
+  final List<prism.PopupMenuItem> Function(BuildContext context)? menuBuilder;
+
+  /// 点引用块：跳到被引用的原消息。
+  final void Function(int messageId)? onQuoteTap;
+
   @override
   Widget build(BuildContext context) {
     final message = entry.message;
@@ -42,19 +64,25 @@ class ChatMessageRow extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
 
     if (message != null && message.isSystem) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Center(
-          child: Text(
-            message.content.isEmpty
-                ? '${message.nickname} 加入/退出了群聊'
-                : message.content,
-            textAlign: TextAlign.center,
-            style: prism.AppTextStyle.caption2
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._dividers(context),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+            child: Center(
+              child: Text(
+                message.content.isEmpty
+                    ? '${message.nickname} 加入/退出了群聊'
+                    : message.content,
+                textAlign: TextAlign.center,
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ),
           ),
-        ),
+        ],
       );
     }
 
@@ -68,9 +96,76 @@ class ChatMessageRow extends StatelessWidget {
             ? pending.createdAt.substring(11, 16)
             : '');
 
-    return Column(
+    Widget body = Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      padding: atMe
+          ? const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xs,
+              vertical: AppSpacing.xxs,
+            )
+          : EdgeInsets.zero,
+      decoration: atMe
+          ? BoxDecoration(
+              color: scheme.primary.withValues(alpha: 0.08),
+              borderRadius: AppRadii.circular(AppRadii.sm),
+            )
+          : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: mine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
+        children: [
+          if (!mine) ...[
+            _Avatar(url: _avatarUrl(message), name: nickname),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+          Flexible(
+            child: Column(
+              crossAxisAlignment: mine
+                  ? CrossAxisAlignment.end
+                  : CrossAxisAlignment.start,
+              children: [
+                if (!mine)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2, left: 2),
+                    child: Text(
+                      nickname,
+                      style: prism.AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                if (atMe)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '@你',
+                      style: prism.AppTextStyle.caption2
+                          .of(context, emphasized: true)
+                          .copyWith(color: scheme.primary),
+                    ),
+                  ),
+                _bubble(context, mine: mine),
+                _statusLine(context),
+              ],
+            ),
+          ),
+          if (mine) const SizedBox(width: AppSpacing.xs),
+          if (mine) _Avatar(url: _avatarUrl(message), name: nickname),
+        ],
+      ),
+    );
+
+    // 群聊走统一长按菜单；私聊不传 menuBuilder，保留气泡自带的撤回长按。
+    if (menuBuilder != null) {
+      body = prism.ContextMenuRegion(menuBuilder: menuBuilder!, child: body);
+    }
+
+    final column = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ..._dividers(context),
         if (showTime && time.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpacing.xs),
@@ -83,69 +178,25 @@ class ChatMessageRow extends StatelessWidget {
               ),
             ),
           ),
-        Container(
-          margin: const EdgeInsets.only(bottom: AppSpacing.xs),
-          padding: atMe
-              ? const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                  vertical: AppSpacing.xxs,
-                )
-              : EdgeInsets.zero,
-          decoration: atMe
-              ? BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.08),
-                  borderRadius: AppRadii.circular(AppRadii.sm),
-                )
-              : null,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: mine
-                ? MainAxisAlignment.end
-                : MainAxisAlignment.start,
-            children: [
-              if (!mine) ...[
-                _Avatar(url: _avatarUrl(message), name: nickname),
-                const SizedBox(width: AppSpacing.xs),
-              ],
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: mine
-                      ? CrossAxisAlignment.end
-                      : CrossAxisAlignment.start,
-                  children: [
-                    if (!mine)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2, left: 2),
-                        child: Text(
-                          nickname,
-                          style: prism.AppTextStyle.caption2
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                      ),
-                    if (atMe)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
-                        child: Text(
-                          '@你',
-                          style: prism.AppTextStyle.caption2
-                              .of(context, emphasized: true)
-                              .copyWith(color: scheme.primary),
-                        ),
-                      ),
-                    _bubble(context, mine: mine),
-                    _statusLine(context),
-                  ],
-                ),
-              ),
-              if (mine) const SizedBox(width: AppSpacing.xs),
-              if (mine) _Avatar(url: _avatarUrl(message), name: nickname),
-            ],
-          ),
-        ),
+        body,
       ],
     );
+
+    if (!highlighted) return column;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.10),
+        borderRadius: AppRadii.circular(AppRadii.sm),
+      ),
+      child: column,
+    );
   }
+
+  List<Widget> _dividers(BuildContext context) => [
+    if (dayLabel != null) _DayLabel(label: dayLabel!),
+    if (showUnreadDivider) const _UnreadDivider(),
+  ];
 
   Widget _bubble(BuildContext context, {required bool mine}) {
     final message = entry.message;
@@ -216,14 +267,16 @@ class ChatMessageRow extends StatelessWidget {
       );
     }
 
-    final hasQuote =
-        message != null &&
-        message.quoteId > 0 &&
-        message.quoteNickname.isNotEmpty &&
-        !recalled;
+    final quoteId = message?.quoteId ?? pending?.quoteId ?? 0;
+    final quoteNickname =
+        message?.quoteNickname ?? pending?.quoteNickname ?? '';
+    final quoteContent = message?.quoteContent ?? pending?.quoteContent ?? '';
+    final hasQuote = quoteId > 0 && quoteNickname.isNotEmpty && !recalled;
     final bubble = GestureDetector(
       onTap: failed ? onRetry : null,
-      onLongPress: mine && message != null && !recalled && !failed
+      // 群聊的长按交给 ContextMenuRegion；这里只给私聊留原位撤回。
+      onLongPress:
+          menuBuilder == null && mine && message != null && !recalled && !failed
           ? onRecall
           : null,
       child: Container(
@@ -255,24 +308,66 @@ class ChatMessageRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (hasQuote) ...[
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.xxs + 2),
-                margin: const EdgeInsets.only(bottom: AppSpacing.xxs),
-                decoration: BoxDecoration(
-                  color: foreground.withValues(alpha: 0.08),
-                  borderRadius: AppRadii.circular(AppRadii.xs),
-                ),
-                child: Text(
-                  '${message.quoteNickname}：${message.quoteContent}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: foreground.withValues(alpha: 0.8)),
+            if (hasQuote)
+              GestureDetector(
+                onTap: onQuoteTap == null ? null : () => onQuoteTap!(quoteId),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xs,
+                    AppSpacing.xxs,
+                    AppSpacing.xs,
+                    AppSpacing.xxs,
+                  ),
+                  margin: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                  decoration: BoxDecoration(
+                    color: foreground.withValues(alpha: 0.10),
+                    borderRadius: AppRadii.circular(AppRadii.xs),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 2,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: foreground.withValues(alpha: 0.5),
+                          borderRadius: AppRadii.circular(AppRadii.pill),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              quoteNickname,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: prism.AppTextStyle.caption2
+                                  .of(context, emphasized: true)
+                                  .copyWith(
+                                    color: foreground.withValues(alpha: 0.9),
+                                  ),
+                            ),
+                            Text(
+                              quoteContent,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: prism.AppTextStyle.caption2
+                                  .of(context)
+                                  .copyWith(
+                                    color: foreground.withValues(alpha: 0.7),
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ],
             content,
           ],
         ),
@@ -414,18 +509,74 @@ class ChatOfflineBanner extends StatelessWidget {
 String _avatarUrl(SocialMessage? message) =>
     message == null ? '' : message.avatar;
 
-DateTime? _entryTime(ChatEntry entry) {
-  final raw = entry.message?.createdAt ?? entry.pending?.createdAt ?? '';
-  return DateTime.tryParse(raw.replaceFirst(' ', 'T'));
+/// 日期分隔（今天 / 昨天 / 星期X / yyyy年M月d日），参照 Telegram 的居中胶囊。
+class _DayLabel extends StatelessWidget {
+  const _DayLabel({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(
+        bottom: AppSpacing.sm,
+        top: AppSpacing.xxs,
+      ),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: 2,
+          ),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHigh,
+            borderRadius: AppRadii.circular(AppRadii.pill),
+          ),
+          child: Text(
+            label,
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// 与更早一条相隔 5 分钟以上才另起一个时间标签。
-bool chatNeedsTime(ChatEntry entry, ChatEntry? previous) {
-  if (previous == null) return true;
-  final current = _entryTime(entry);
-  final before = _entryTime(previous);
-  if (current == null || before == null) return current != before;
-  return current.difference(before).inMinutes >= 5;
+/// 「以下是新消息」细线，参照微信 / Telegram 的未读分界。
+class _UnreadDivider extends StatelessWidget {
+  const _UnreadDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final line = Expanded(
+      child: Container(
+        height: 1,
+        color: scheme.primary.withValues(alpha: 0.35),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+      child: Row(
+        children: [
+          line,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: Text(
+              '以下是新消息',
+              style: prism.AppTextStyle.caption2
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.primary),
+            ),
+          ),
+          line,
+        ],
+      ),
+    );
+  }
 }
 
 Size _imageSize(int width, int height) {

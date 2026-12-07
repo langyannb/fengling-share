@@ -124,7 +124,14 @@ class ChatController extends ChangeNotifier {
   }
 
   /// 发文字：气泡立即出现，等回执再换成服务端消息。
-  Future<void> sendText(String text) async {
+  ///
+  /// [quote] 是待引用的原消息（服务端只存 id，昵称/内容用于本地气泡）；
+  /// [at] 是 @ 到的成员 id（0 表示所有人）。两者都随 WS 帧一起发。
+  Future<void> sendText(
+    String text, {
+    SocialMessage? quote,
+    List<int> at = const [],
+  }) async {
     final content = text.trim();
     if (content.isEmpty || !group.joined) return;
     final pending = store.addPending(
@@ -134,6 +141,13 @@ class ChatController extends ChangeNotifier {
       avatar: myAvatar,
       content: content,
       createdAt: _nowText(),
+      at: [
+        for (final id in at)
+          if (id > 0 && id != myId) id,
+      ],
+      quoteId: quote?.id ?? 0,
+      quoteNickname: quote?.nickname ?? '',
+      quoteContent: quote?.preview ?? '',
     );
     _notify();
     await _deliver(pending);
@@ -146,7 +160,7 @@ class ChatController extends ChangeNotifier {
   }
 
   /// 发图片：先展示本地文件（pending），上传成功后再发，失败可点气泡重试。
-  Future<void> sendImage(File file) async {
+  Future<void> sendImage(File file, {SocialMessage? quote}) async {
     if (!group.joined) return;
     if (file.lengthSync() > 10 * 1024 * 1024) {
       final pending = store.addPending(
@@ -156,6 +170,9 @@ class ChatController extends ChangeNotifier {
         avatar: myAvatar,
         localImagePath: file.path,
         createdAt: _nowText(),
+        quoteId: quote?.id ?? 0,
+        quoteNickname: quote?.nickname ?? '',
+        quoteContent: quote?.preview ?? '',
       );
       store.markFailed(pending.clientMsgId, '图片不能超过 10MB');
       _notify();
@@ -168,6 +185,9 @@ class ChatController extends ChangeNotifier {
       avatar: myAvatar,
       localImagePath: file.path,
       createdAt: _nowText(),
+      quoteId: quote?.id ?? 0,
+      quoteNickname: quote?.nickname ?? '',
+      quoteContent: quote?.preview ?? '',
     );
     _notify();
     await _uploadThenDeliver(pending, file);
@@ -175,7 +195,11 @@ class ChatController extends ChangeNotifier {
 
   /// 发视频：先按 video_config 校验开关与大小（超限直接标红，不静默失败），
   /// 再上传拿地址，最后走 WS 发送。
-  Future<void> sendVideo(File file, {int durationSeconds = 0}) async {
+  Future<void> sendVideo(
+    File file, {
+    int durationSeconds = 0,
+    SocialMessage? quote,
+  }) async {
     if (!group.joined) return;
     final pending = store.addPending(
       clientMsgId: newClientMsgId(),
@@ -184,6 +208,9 @@ class ChatController extends ChangeNotifier {
       avatar: myAvatar,
       localVideoPath: file.path,
       createdAt: _nowText(),
+      quoteId: quote?.id ?? 0,
+      quoteNickname: quote?.nickname ?? '',
+      quoteContent: quote?.preview ?? '',
     );
     _notify();
 
@@ -299,6 +326,8 @@ class ChatController extends ChangeNotifier {
           videoDuration: pending.videoDuration,
           videoSize: pending.videoSize,
           msgType: pending.isVideo ? 'video' : '',
+          at: pending.at,
+          quoteId: pending.quoteId,
         ),
       );
       if (ack.id <= 0) {
