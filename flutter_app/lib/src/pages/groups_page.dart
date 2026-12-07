@@ -89,7 +89,9 @@ class _GroupsBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     return CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       slivers: [
         CupertinoSliverRefreshControl(onRefresh: onRefresh),
         SliverToBoxAdapter(
