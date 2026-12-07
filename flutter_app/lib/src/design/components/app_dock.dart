@@ -297,52 +297,55 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
         widget.destinations.map((d) => d.label).join('\u0000')) {
       _measureLabels(labelStyle);
     }
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final layout = _dockLayout(constraints.maxWidth, _labelWidths);
-        final height = constraints.maxHeight;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (widget.destinations.isNotEmpty)
-              AnimatedBuilder(
-                animation: _lens,
-                builder: (context, _) {
-                  final width = layout.lensAt(_lens.value);
-                  final left = layout.centerAt(_lens.value) - width / 2;
-                  return Positioned(
-                    left: left,
-                    top: 0,
-                    width: width,
-                    height: height,
-                    child: const _Lens(),
-                  );
-                },
-              ),
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: layout.inset),
-              child: Row(
-                children: [
-                  for (final (index, destination)
-                      in widget.destinations.indexed)
-                    SizedBox(
-                      width: layout.cells[index],
-                      child: _DockItem(
-                        destination: destination,
-                        labelStyle: labelStyle,
-                        lens: _lens,
-                        layout: layout,
-                        index: index,
-                        selected: index == widget.selectedIndex,
-                        onTap: () => widget.onSelected(index),
+    return Padding(
+      padding: const EdgeInsets.all(_barPadding),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final layout = _dockLayout(constraints.maxWidth, _labelWidths);
+          final height = constraints.maxHeight;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (widget.destinations.isNotEmpty)
+                AnimatedBuilder(
+                  animation: _lens,
+                  builder: (context, _) {
+                    final width = layout.lensAt(_lens.value);
+                    final left = layout.centerAt(_lens.value) - width / 2;
+                    return Positioned(
+                      left: left,
+                      top: 0,
+                      width: width,
+                      height: height,
+                      child: const _Lens(),
+                    );
+                  },
+                ),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: layout.inset),
+                child: Row(
+                  children: [
+                    for (final (index, destination)
+                        in widget.destinations.indexed)
+                      SizedBox(
+                        width: layout.cells[index],
+                        child: _DockItem(
+                          destination: destination,
+                          labelStyle: labelStyle,
+                          lens: _lens,
+                          layout: layout,
+                          index: index,
+                          selected: index == widget.selectedIndex,
+                          onTap: () => widget.onSelected(index),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }
