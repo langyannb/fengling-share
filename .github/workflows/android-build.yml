@@ -1,10 +1,35 @@
-name: Android 编译
+name: Android 编译 (旧 Compose 根工程, 不含 flutter_app)
 
 # 编译一律在 GitHub Actions 上做, 本地不出包
+#
+# 范围: 只编根工程 (:app, 旧 Compose 客户端)。
+# flutter_app/android 的原生 Kotlin (DownloadBridge / FileProvider / 后续 M4 服务)
+# **不在这里编译** —— 它们由 `Flutter 构建` 工作流的 `flutter build apk` 编译:
+# Flutter 的 Gradle 插件会跑 assembleDebug/Release, 顺带编译并合并原生代码与 manifest。
+# 这里再编一遍要装 Flutter SDK + 跑 build_runner, 等于把整个 Flutter 工作流复制一次。
+# paths 过滤让「只改 flutter_app / 文档」的 push 不再跑这条 45 分钟的旧工程构建。
 on:
   push:
     branches: ['**']
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/android-build.yml'
   pull_request:
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
     inputs:
       variant:
