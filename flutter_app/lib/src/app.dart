@@ -3,6 +3,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'localization.dart';
 import 'auth/auth_gate.dart';
+import 'legal/privacy_consent.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
 
@@ -50,7 +51,7 @@ class FenglingApp extends StatelessWidget {
               ),
             );
           },
-          home: AuthGate(controller: controller),
+          home: PrivacyConsentGate(child: AuthGate(controller: controller)),
         );
       },
     );

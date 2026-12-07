@@ -6,6 +6,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../auth/auth_providers.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
+import '../legal/privacy_policy.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
 import '../theme_demo_page.dart';
@@ -105,6 +106,13 @@ class SettingsPage extends ConsumerWidget {
               subtitle: '版本、公告与联系方式',
               onPressed: () =>
                   prism.BaseNavigator.push(context, const AboutPage()),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _SettingsRow(
+              title: '隐私政策',
+              subtitle: '收集哪些数据、第三方服务与你的权利',
+              onPressed: () =>
+                  prism.BaseNavigator.push(context, const PrivacyPolicyPage()),
             ),
             const SizedBox(height: AppSpacing.xs),
             _SettingsRow(
