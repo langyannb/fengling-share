@@ -80,6 +80,10 @@ lock，并与 `pubspec.yaml` 同 commit 提交。当前 `prism_ui` 的 `ref` 与
       APK 里的 `lib/`）。versionCode 直接用 pubspec 的值，没有 ABI 偏移。
 - [ ] 真机覆盖升级验证：先装上一发布版，再装本次 `fengling-<version>-arm64-v8a.apk`
       （arm64 设备），确认能覆盖、登录态在、主要页面能打开。
+- [ ] 站内更新配置：后台 `version_update` 用同一个 APK 文件——只填 `url` 即可；
+      填 `apks` 时只放 arm64-v8a 一项、`url` 与它指向同一地址（服务端不填 `url`
+      时自动补 arm64 那一项）。客户端遇到非空 `apks` 但无匹配架构会报
+      「当前设备架构暂无安装包」，不会退回 `url`。
 
 ### 合规（见第 5 节）
 
