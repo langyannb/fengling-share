@@ -6,7 +6,6 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../design/components/app_card.dart';
 import '../design/components/content_list_row.dart';
-import '../design/motion/press_scale.dart';
 import '../design/tokens.dart';
 import '../realtime/native_bridge.dart';
 import '../realtime/notification_permission.dart';
@@ -87,70 +86,73 @@ class _NotificationSectionState extends ConsumerState<NotificationSection>
     final battery = permissions?.battery ?? false;
     final canRequest = permissions?.canRequest ?? false;
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '消息通知',
-            style: prism.AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: scheme.onSurface),
+    return Column(
+      children: [
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '消息通知',
+                style: prism.AppTextStyle.subheadline
+                    .of(context)
+                    .copyWith(color: scheme.onSurface),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                notifications && battery
+                    ? '权限齐全，退到后台也能收到提醒。'
+                    : '后台提醒依赖通知权限与电池优化，建议都打开。',
+                style: prism.AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              _Row(
+                title: '通知权限',
+                subtitle: notifications ? '已开启' : '未开启：后台收不到提醒，但消息仍会同步',
+                actionLabel: notifications
+                    ? '系统设置'
+                    : canRequest
+                        ? '开启'
+                        : '系统设置',
+                enabled: !_busy,
+                onPressed: notifications
+                    ? () => _open('notifications')
+                    : canRequest
+                        ? _request
+                        : () => _open('notifications'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _Row(
+                title: '电池优化',
+                subtitle: battery ? '已允许后台运行' : '未设置：系统可能冻结后台连接',
+                actionLabel: '去设置',
+                enabled: true,
+                onPressed: () => _open('battery'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              _Row(
+                title: '自启动',
+                subtitle: 'ColorOS / MIUI 等需要手动允许，划掉后才容易恢复连接',
+                actionLabel: '去设置',
+                enabled: true,
+                onPressed: () => _open('autoStart'),
+              ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            notifications && battery
-                ? '权限齐全，退到后台也能收到提醒。'
-                : '后台提醒依赖通知权限与电池优化，建议都打开。',
-            style: prism.AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        prism.Card(
+          padding: EdgeInsets.zero,
+          onPressed: () =>
+              prism.BaseNavigator.push(context, const KeepAliveGuidePage()),
+          child: const ContentListRow(
+            title: '后台保活引导',
+            subtitle: '电池优化、自启动与最近任务锁定',
           ),
-          const SizedBox(height: AppSpacing.sm),
-          _Row(
-            title: '通知权限',
-            subtitle: notifications ? '已开启' : '未开启：后台收不到提醒，但消息仍会同步',
-            actionLabel: notifications
-                ? '系统设置'
-                : canRequest
-                    ? '开启'
-                    : '系统设置',
-            enabled: !_busy,
-            onPressed: notifications
-                ? () => _open('notifications')
-                : canRequest
-                    ? _request
-                    : () => _open('notifications'),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _Row(
-            title: '电池优化',
-            subtitle: battery ? '已允许后台运行' : '未设置：系统可能冻结后台连接',
-            actionLabel: '去设置',
-            enabled: true,
-            onPressed: () => _open('battery'),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _Row(
-            title: '自启动',
-            subtitle: 'ColorOS / MIUI 等需要手动允许，划掉后才容易恢复连接',
-            actionLabel: '去设置',
-            enabled: true,
-            onPressed: () => _open('autoStart'),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          PressScale(
-            onTap: () => prism.BaseNavigator.push(
-              context,
-              const KeepAliveGuidePage(),
-            ),
-            child: const ContentListRow(
-              title: '后台保活引导',
-              subtitle: '电池优化、自启动与最近任务锁定',
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
