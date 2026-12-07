@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../auth/auth_providers.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';

@@ -378,7 +378,6 @@ class _StorageSectionState extends ConsumerState<StorageSection> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
     final usage = _usage;
     final subtitle =
         _error ??

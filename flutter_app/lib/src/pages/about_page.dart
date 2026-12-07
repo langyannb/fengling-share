@@ -59,8 +59,15 @@ class _AboutBody extends StatelessWidget {
   final SiteInfo data;
   final String? migrationSummary;
 
+  static String _webUrl(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return text;
+    if (text.contains('://')) return text;
+    return text.contains('.') ? 'https://$text' : text;
+  }
+
   static void _open(BuildContext context, String url, String title) {
-    final uri = Uri.tryParse(url.trim());
+    final uri = Uri.tryParse(_webUrl(url));
     if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
       unawaited(
         showMessage(
@@ -71,7 +78,10 @@ class _AboutBody extends StatelessWidget {
       );
       return;
     }
-    prism.BaseNavigator.push(context, WebPage(url: url, title: title));
+    prism.BaseNavigator.push(
+      context,
+      WebPage(url: _webUrl(url), title: title),
+    );
   }
 
   @override
@@ -89,7 +99,7 @@ class _AboutBody extends StatelessWidget {
       if (about.qqGroup.trim().isNotEmpty)
         (CupertinoIcons.person_2, 'QQ 群', about.qqGroup.trim()),
       if (about.qqChannel.trim().isNotEmpty)
-        (CupertinoIcons.megaphone, 'QQ 频道', about.qqChannel.trim()),
+        (CupertinoIcons.chat_bubble_2, 'QQ 频道', about.qqChannel.trim()),
       if (about.donate.trim().isNotEmpty)
         (CupertinoIcons.gift, '捐赠', about.donate.trim()),
     ];
