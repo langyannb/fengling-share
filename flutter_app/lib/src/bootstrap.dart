@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'config/legacy_migration.dart';
 import 'config/migration_bridge.dart';
 import 'config/server_config.dart';
 import 'realtime/native_bridge.dart';
@@ -52,7 +53,14 @@ Future<BootstrapResult> bootstrap() async {
   );
 
   final themeStore = ThemeSettingsStore(prefs);
-  await themeStore.importLegacy();
+  // M4-3：主题（M2 原本每次启动都读旧文件）与旧下载记录一起，按版本只迁一次。
+  // 失败只写摘要、不写版本标记，下次启动重试；绝不阻塞首帧。
+  await LegacyMigration.run(
+    prefs: prefs,
+    themeStore: themeStore,
+    themeSource: MethodChannelThemeSource(),
+    downloadsSource: MethodChannelLegacyDownloadsSource(),
+  );
 
   // 两者都失败即降级，不会阻塞首帧超过超时。
   final systemColors = await MethodChannelSystemColorSource().read();

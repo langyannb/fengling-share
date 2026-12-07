@@ -4,17 +4,23 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
+import '../config/legacy_migration.dart';
+import '../realtime/realtime_providers.dart';
 import '../site/site_providers.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
 
-/// 关于：读 `version` / `notice_get` / `about_config_get` 三个只读配置。
+/// 关于：读 `version` / `notice_get` / `about_config_get` 三个只读配置，
+/// 外加 M4-3 本地迁移状态（只读，便于用户支持时排查）。
 class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final info = ref.watch(siteInfoProvider);
+    final migration = ref
+        .watch(sharedPreferencesProvider)
+        .getString(LegacyMigration.keySummary);
     return prism.PrismScaffold(
       bar: PageBar(title: '关于', leading: PageBar.back(context)),
       body: PageBody(
@@ -24,7 +30,7 @@ class AboutPage extends ConsumerWidget {
             message: messageOf(error),
             onRetry: () => ref.invalidate(siteInfoProvider),
           ),
-          data: (data) => _AboutBody(data: data),
+          data: (data) => _AboutBody(data: data, migrationSummary: migration),
         ),
       ),
     );
@@ -32,9 +38,10 @@ class AboutPage extends ConsumerWidget {
 }
 
 class _AboutBody extends StatelessWidget {
-  const _AboutBody({required this.data});
+  const _AboutBody({required this.data, this.migrationSummary});
 
   final SiteInfo data;
+  final String? migrationSummary;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +113,9 @@ class _AboutBody extends StatelessWidget {
                 .copyWith(color: scheme.onSurface),
           ),
         ],
+        const SizedBox(height: AppSpacing.lg),
+        const SectionTitle('旧版数据迁移'),
+        _InfoRow(label: '状态', value: migrationSummary ?? '未运行'),
         const SizedBox(height: AppSpacing.lg),
         const SectionTitle('联系我们'),
         if (about.qqGroup.trim().isNotEmpty)

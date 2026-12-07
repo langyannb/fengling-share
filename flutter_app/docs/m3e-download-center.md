@@ -70,10 +70,13 @@ Dart DownloadController (ChangeNotifier, 1s 轮询)
 ## 旧版下载记录
 
 旧版 Kotlin 客户端把任务写在 `SharedPreferences("fengling_downloads").tasks`（JSON 数组，
-字段同旧 `DownloadTask`）。原生侧只读解析，`legacy=true` 传给 Dart；列表里标「旧版记录」，
+字段同旧 `DownloadTask`）。M4-3 起由 `LegacyMigration` 一次性规范化到
+`flutter.legacy_download_tasks`（`status`/`legacy` 等新字段）；原生侧优先读这份新结构
+（`legacy_migration_version >= 1` 时），迁移未完成才回退旧文件。列表里标「旧版记录」，
 只允许「安装」（文件还在时），不提供暂停/取消/删除，也不写回旧 key。
+映射与判定见 `docs/m4-3-migration.md`。
 
-旧记录里 `DONE` 但文件已不存在的，显示为失败并注明「文件已被清理」。
+旧记录里 `DONE` 但文件已不存在的，显示为失败并注明「文件已丢失」。
 
 ## 触发点
 
