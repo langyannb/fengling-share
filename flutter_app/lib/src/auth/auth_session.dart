@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../config/server_config.dart';
 import '../models/auth.dart';
 import '../models/user.dart';
 import '../network/api_exception.dart';
@@ -44,7 +45,8 @@ class AuthSession extends ChangeNotifier {
     if (!store.hasToken) {
       _user = null;
       _status = AuthStatus.signedOut;
-      _message = null;
+      // 后台换过 api_base 时 refresh 已清 token，这里补上提示。
+      _message = ServerConfig.takeNotice();
       notifyListeners();
       return;
     }
@@ -106,6 +108,15 @@ class AuthSession extends ChangeNotifier {
     _user = null;
     _status = AuthStatus.signedOut;
     _message = '登录已过期，请重新登录';
+    notifyListeners();
+  }
+
+  /// 远端把 api_base 换了：旧 token 属于旧服务器，必须清掉重登。
+  void handleServerChanged() {
+    unawaited(store.clear());
+    _user = null;
+    _status = AuthStatus.signedOut;
+    _message = '服务器地址已更新，请重新登录';
     notifyListeners();
   }
 

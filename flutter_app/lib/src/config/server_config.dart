@@ -1,49 +1,91 @@
+import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../network/json_convert.dart';
+import '../storage/auth_store.dart';
 
-/// 三个基址。旧版是 XOR + 反转的 IntArray，新实现改成“远程配置 + 本地缓存”，
-/// 默认值只放在 `assets/config.json`，代码里不再散落地址。
+/// 服务端公开配置（`GET /config.json`）。
+///
+/// 只放客户端启动必须知道的字段，不做万能开关中心。服务端私密的
+/// `config.php` 与本文件无关，别混用。
+class AppConfig {
+  const AppConfig({
+    required this.apiBase,
+    this.minAppVersion,
+    this.message = '',
+    this.updatedAt,
+    this.fetchedAt,
+  });
+
+  /// 形如 `http://host:port`（也可带路径前缀），不带 `/api.php`。
+  final String apiBase;
+  final String? minAppVersion;
+  final String message;
+  final DateTime? updatedAt;
+
+  /// 本地拉取成功的时间；只有缓存里有，远程 JSON 不提供。
+  final DateTime? fetchedAt;
+
+  factory AppConfig.defaults() =>
+      const AppConfig(apiBase: ServerConfig.defaultApiBase);
+
+  factory AppConfig.fromJson(Map<String, Object?> json, {DateTime? fetchedAt}) {
+    final apiBase = ServerConfig.normalizeApiBase(
+      JsonConvert.asString(json['api_base']),
+    );
+    if (apiBase == null) throw const FormatException('api_base 非法');
+
+    final minVersion = JsonConvert.asString(json['min_app_version']).trim();
+    if (minVersion.isNotEmpty &&
+        !ServerConfig.versionPattern.hasMatch(minVersion)) {
+      throw const FormatException('min_app_version 非法');
+    }
+
+    final message = JsonConvert.asString(json['message']).trim();
+    if (message.length > 200) throw const FormatException('message 过长');
+
+    final updatedRaw = JsonConvert.asString(json['updated_at']).trim();
+    return AppConfig(
+      apiBase: apiBase,
+      minAppVersion: minVersion.isEmpty ? null : minVersion,
+      message: message,
+      updatedAt: updatedRaw.isEmpty ? null : DateTime.tryParse(updatedRaw),
+      fetchedAt: fetchedAt,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'api_base': apiBase,
+    if (minAppVersion != null) 'min_app_version': minAppVersion,
+    'message': message,
+    if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
+    if (fetchedAt != null) 'fetched_at': fetchedAt!.toIso8601String(),
+  };
+}
+
+/// 运行期地址：全部由 [AppConfig.apiBase] 推导，代码里不再有第二个地址。
 class ServerEndpoints {
   const ServerEndpoints({
     required this.api,
     required this.ws,
     required this.captcha,
-    this.configUrl,
   });
 
   final String api;
   final String ws;
   final String captcha;
 
-  /// 完整配置的拉取地址；远程配置本身通常不带它。
-  final String? configUrl;
-
-  factory ServerEndpoints.fromJson(Map<String, Object?> json) {
-    final api = JsonConvert.asString(json['api']).trim();
-    if (api.isEmpty) {
-      throw const FormatException('服务器配置缺少 api');
-    }
-    final ws = JsonConvert.asString(json['ws']).trim();
-    final captcha = JsonConvert.asString(json['captcha']).trim();
+  factory ServerEndpoints.fromApiBase(String apiBase) {
+    final api = '$apiBase/api.php';
     return ServerEndpoints(
       api: api,
-      ws: ws.isNotEmpty ? ws : deriveWs(api),
-      captcha: captcha.isNotEmpty ? captcha : _sibling(api, 'captcha.php'),
-      configUrl: _nullIfEmpty(JsonConvert.asString(json['configUrl'])),
+      ws: deriveWs(api),
+      captcha: _sibling(api, 'captcha.php'),
     );
   }
-
-  Map<String, Object?> toJson() => {
-        'api': api,
-        'ws': ws,
-        'captcha': captcha,
-        if (configUrl != null) 'configUrl': configUrl,
-      };
 
   /// 旧版 WS_URL 的等价推导：`.../api.php` -> `.../ws`。
   static String deriveWs(String api) {
@@ -51,8 +93,8 @@ class ServerEndpoints {
     final wsBase = base.startsWith('https://')
         ? 'wss://${base.substring('https://'.length)}'
         : base.startsWith('http://')
-            ? 'ws://${base.substring('http://'.length)}'
-            : base;
+        ? 'ws://${base.substring('http://'.length)}'
+        : base;
     return '${wsBase}ws';
   }
 }
@@ -62,96 +104,145 @@ String _sibling(String api, String file) {
   return slash < 0 ? file : '${api.substring(0, slash + 1)}$file';
 }
 
-String? _nullIfEmpty(String value) {
-  final text = value.trim();
-  return text.isEmpty ? null : text;
-}
-
 /// 远程配置 + 本地缓存。
 ///
-/// 启动顺序：缓存 ->（没有缓存）`assets/config.json` -> 后台 [refresh]。
-/// refresh 失败（离线 / 服务端还没部署 `/config.json`）时保持当前值，不阻塞启动。
+/// 启动顺序：缓存（24h 内直接用）-> 无缓存/过期先用内置默认 -> 后台 [refresh]。
+/// refresh 失败（离线 / 服务端没部署 `/config.json`）时保持当前值，不阻塞启动。
+///
+/// 换 `api_base` 会清登录态：旧 token 绑定旧服务器，拿它打新服务器只会 401。
 class ServerConfig {
   ServerConfig._();
 
-  static const assetPath = 'assets/config.json';
   static const prefsKey = 'server_config';
 
+  /// 仅首次安装、且服务端 `/config.json` 拉不到时的兜底；不是唯一来源。
+  static const defaultApiBase = 'http://43.248.184.131:9845';
+
+  static const cacheTtl = Duration(hours: 24);
+  static const fetchTimeout = Duration(seconds: 8);
+  static const _maxApiBaseLength = 200;
+
+  /// `1.2.3`，允许 `1.2.3-beta.1` / `1.2.3+167`。
+  static final RegExp versionPattern = RegExp(
+    r'^\d+(\.\d+){1,3}([-+][0-9A-Za-z.-]+)?$',
+  );
+
   static SharedPreferences? _prefs;
-  static ServerEndpoints? _endpoints;
+  static AppConfig _config = AppConfig.defaults();
+  static String? _notice;
+  static final StreamController<void> _changes =
+      StreamController<void>.broadcast();
 
-  static ServerEndpoints get endpoints {
-    final current = _endpoints;
-    if (current == null) {
-      throw StateError('ServerConfig.init() 尚未完成');
+  static AppConfig get config => _config;
+
+  static ServerEndpoints get endpoints =>
+      ServerEndpoints.fromApiBase(_config.apiBase);
+
+  /// 缓存是否还新鲜（24h 内）；新鲜就不在启动时拉远端。
+  static bool get isFresh {
+    final fetchedAt = _config.fetchedAt;
+    return fetchedAt != null && DateTime.now().difference(fetchedAt) < cacheTtl;
+  }
+
+  /// 基址变化时发出事件，让登录态/实时连接立即停掉。
+  static Stream<void> get changes => _changes.stream;
+
+  static String configUrlFor(String apiBase) => '$apiBase/config.json';
+
+  /// 去掉尾部 `/`，并容忍运维把 `/api.php` 一起写进 `api_base`。
+  static String? normalizeApiBase(String raw) {
+    var text = raw.trim();
+    if (text.isEmpty ||
+        text.length > _maxApiBaseLength ||
+        RegExp(r'\s').hasMatch(text)) {
+      return null;
     }
-    return current;
+    while (text.endsWith('/')) {
+      text = text.substring(0, text.length - 1);
+    }
+    const apiSuffix = '/api.php';
+    if (text.endsWith(apiSuffix)) {
+      text = text.substring(0, text.length - apiSuffix.length);
+    }
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment) {
+      return null;
+    }
+    return text;
   }
 
-  static Future<void> init({
-    AssetBundle? bundle,
-    SharedPreferences? prefs,
-  }) async {
+  /// 读取缓存；无缓存或缓存损坏时用内置默认，绝不抛异常。
+  static Future<void> init({SharedPreferences? prefs}) async {
     _prefs = prefs ?? await SharedPreferences.getInstance();
-    _endpoints = _readCache() ?? await _loadBootstrap(bundle ?? rootBundle);
+    _config = _readCache() ?? AppConfig.defaults();
   }
 
-  /// 拉远程完整配置；成功才写缓存，失败静默保留缓存/默认值。
-  static Future<void> refresh({http.Client? client}) async {
-    final current = _endpoints;
-    final configUrl = current?.configUrl;
-    if (current == null || configUrl == null) return;
-
+  /// 拉远端配置；成功写缓存。`api_base` 变化时清 token 并通知 UI。
+  static Future<void> refresh({http.Client? client, AuthStore? store}) async {
+    final current = _config;
     final ownsClient = client == null;
     final httpClient = client ?? http.Client();
     try {
-      final response =
-          await httpClient.get(Uri.parse(configUrl)).timeout(
-                const Duration(seconds: 15),
-              );
+      final response = await httpClient
+          .get(Uri.parse(configUrlFor(current.apiBase)))
+          .timeout(fetchTimeout);
       if (response.statusCode != 200) return;
 
-      var map = JsonConvert.asMap(jsonDecode(utf8.decode(response.bodyBytes)));
-      if (map == null) return;
-      // 允许配置服务直接返回 {api,ws,captcha}，也容忍包一层 {code,msg,data}。
-      if (JsonConvert.asInt(map['code']) == 0 && map['data'] is Map) {
-        map = JsonConvert.asMap(map['data']);
-        if (map == null) return;
-      }
-
-      final remote = ServerEndpoints.fromJson(map);
-      final merged = ServerEndpoints(
-        api: remote.api,
-        ws: remote.ws,
-        captcha: remote.captcha,
-        configUrl: remote.configUrl ?? current.configUrl,
+      final map = JsonConvert.asMap(
+        jsonDecode(utf8.decode(response.bodyBytes)),
       );
-      _endpoints = merged;
-      await _prefs?.setString(prefsKey, jsonEncode(merged.toJson()));
+      if (map == null) return;
+
+      final remote = AppConfig.fromJson(map, fetchedAt: DateTime.now());
+      final changed = remote.apiBase != current.apiBase;
+
+      _config = remote;
+      await _prefs?.setString(prefsKey, jsonEncode(remote.toJson()));
+
+      if (changed) {
+        await store?.clear();
+        _notice = '服务器地址已更新，请重新登录';
+        _changes.add(null);
+      }
     } catch (_) {
-      // 离线或配置服务未部署：继续用缓存/内置默认。
+      // 离线 / 服务端未部署 / 配置非法：保留缓存或内置默认。
     } finally {
       if (ownsClient) httpClient.close();
     }
   }
 
-  static ServerEndpoints? _readCache() {
+  /// 登录页读一次就清掉，避免每次启动都提示。
+  static String? takeNotice() {
+    final notice = _notice;
+    _notice = null;
+    return notice;
+  }
+
+  /// 仅测试用：重置静态状态，避免用例之间互相污染。
+  static void resetForTest() {
+    _prefs = null;
+    _config = AppConfig.defaults();
+    _notice = null;
+  }
+
+  static AppConfig? _readCache() {
     final raw = _prefs?.getString(prefsKey);
     if (raw == null || raw.isEmpty) return null;
     try {
       final map = JsonConvert.asMap(jsonDecode(raw));
-      return map == null ? null : ServerEndpoints.fromJson(map);
+      if (map == null) return null;
+      final fetchedRaw = JsonConvert.asString(map['fetched_at']).trim();
+      return AppConfig.fromJson(
+        map,
+        fetchedAt: fetchedRaw.isEmpty ? null : DateTime.tryParse(fetchedRaw),
+      );
     } catch (_) {
       return null;
     }
-  }
-
-  static Future<ServerEndpoints> _loadBootstrap(AssetBundle bundle) async {
-    final raw = await bundle.loadString(assetPath);
-    final map = JsonConvert.asMap(jsonDecode(raw));
-    if (map == null) {
-      throw const FormatException('assets/config.json 必须是 JSON 对象');
-    }
-    return ServerEndpoints.fromJson(map);
   }
 }

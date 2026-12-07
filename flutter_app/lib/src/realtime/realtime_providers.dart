@@ -45,9 +45,13 @@ final authStoreProvider = Provider<AuthStore>(
 );
 
 /// 登录态的唯一可变来源。启动校验见 `auth/auth_gate.dart`。
-final authSessionProvider = ChangeNotifierProvider<AuthSession>(
-  (ref) => AuthSession(ref.watch(authStoreProvider)),
-);
+final authSessionProvider = ChangeNotifierProvider<AuthSession>((ref) {
+  final session = AuthSession(ref.watch(authStoreProvider));
+  // api_base 变化时 refresh 清 token；这里同步内存登录态并回登录页。
+  final sub = ServerConfig.changes.listen((_) => session.handleServerChanged());
+  ref.onDispose(sub.cancel);
+  return session;
+});
 
 final realtimeCursorStoreProvider = Provider<RealtimeCursorStore>(
   (ref) => RealtimeCursorStore(ref.watch(sharedPreferencesProvider)),
