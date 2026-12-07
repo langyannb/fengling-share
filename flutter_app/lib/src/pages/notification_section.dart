@@ -5,10 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../design/components/app_card.dart';
+import '../design/components/content_list_row.dart';
+import '../design/motion/press_scale.dart';
 import '../design/tokens.dart';
 import '../realtime/native_bridge.dart';
 import '../realtime/notification_permission.dart';
 import '../realtime/realtime_providers.dart';
+import 'keepalive_guide.dart';
 
 /// 设置页「消息通知」区块（M4-2）：权限状态 + 系统设置入口。
 ///
@@ -134,6 +137,17 @@ class _NotificationSectionState extends ConsumerState<NotificationSection>
             actionLabel: '去设置',
             enabled: true,
             onPressed: () => _open('autoStart'),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          PressScale(
+            onTap: () => prism.BaseNavigator.push(
+              context,
+              const KeepAliveGuidePage(),
+            ),
+            child: const ContentListRow(
+              title: '后台保活引导',
+              subtitle: '电池优化、自启动与最近任务锁定',
+            ),
           ),
         ],
       ),

@@ -19,6 +19,7 @@ import '../social/social_providers.dart';
 import '../theme/tokens.dart';
 import 'group_chat_page.dart';
 import 'lottery_page.dart';
+import 'keepalive_guide.dart';
 import 'page_bar.dart';
 import 'pm_chat_page.dart';
 import 'web_page.dart';
@@ -101,6 +102,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
             parent: BouncingScrollPhysics(),
           ),
           slivers: [
+            const SliverToBoxAdapter(child: KeepAliveBanner()),
             CupertinoSliverRefreshControl(onRefresh: controller.refresh),
             if (items.isEmpty)
               const SliverFillRemaining(
