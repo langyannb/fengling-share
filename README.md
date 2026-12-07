@@ -27,6 +27,9 @@
 
 `versionCode` 从 164 起（旧版 1.1.26 的 versionCode 是 164），保证能覆盖升级。
 
+发版流程（人工打 tag → CI 校验构建 → 草稿 Release）见
+[`docs/release-runbook.md`](docs/release-runbook.md)，变更记录见 [`CHANGELOG.md`](CHANGELOG.md)。
+
 ## 构建
 
 CI 上出 debug 包（本地没有 Flutter SDK，也没有 Android SDK）：

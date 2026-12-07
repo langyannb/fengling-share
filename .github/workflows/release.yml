@@ -1,0 +1,399 @@
+name: 发布 Release
+
+# 发版流水线：人工打 tag → 校验版本 → analyze/test → 构建签名 release APK
+# → 检查产物与签名指纹 → 创建「草稿」GitHub Release 并附 APK。
+#
+# 默认草稿、不自动公开：公开动作永远是人在 GitHub 上点 Publish。
+# 发版手册见 docs/release-runbook.md。
+#
+# 触发：
+#   push tag v1.2.0 / v1.2.0-rc1
+#   workflow_dispatch（重跑）：gh workflow run "发布 Release" --ref v1.1.30
+#     或在输入框填 tag；两者都要保证编译的是 tag 指向的提交，而不是分支头。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要发布/重跑的版本 tag（如 v1.1.30）；从 tag ref 触发时可留空'
+        required: false
+        type: string
+
+permissions:
+  contents: write # 创建 Release、上传附件
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false # 发布中途取消会留下半成品，宁可排队
+
+env:
+  # 发布证书（alias fengling, CN=FengLing Share）的 SHA-256 指纹。
+  # 与旧 Kotlin 版、本机 keystore/fengling.jks 实测一致；证书是公钥信息，不是秘密。
+  # 换签名证书时必须同时改这里和 docs/release-runbook.md，否则流水线会拦下发布。
+  EXPECTED_CERT_SHA256: '18:EF:1B:62:4E:F5:86:DA:7B:FA:CC:B8:F7:F4:30:70:C6:E0:39:A6:B5:6F:5F:29:A8:A2:C6:40:04:EA:E7:8E'
+  APP_ID: 'com.fengling.share'
+  # 旧 Kotlin 版 1.1.26 的 versionCode；低于它的包装不上去。
+  MIN_VERSION_CODE: '164'
+
+jobs:
+  release:
+    name: 校验并构建 release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: 拉取代码（全部 tag 与历史）
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 全部 tag 与历史：取上一版本、生成 release notes
+
+      # 版本一致性和“必须严格递增”在花钱构建之前就拦掉。
+      - name: 解析并校验版本
+        id: ver
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force origin
+
+          TAG="${INPUT_TAG:-${GITHUB_REF_NAME}}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ -z "$INPUT_TAG" ]; then
+            echo "::error::workflow_dispatch 没给 tag，也不是从 tag 触发：用 gh workflow run \"发布 Release\" --ref <tag>，或在输入框填 tag。"
+            exit 1
+          fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-(rc|beta)[0-9.]*)?$'; then
+            echo "::error::tag 必须是 v<major>.<minor>.<patch>，可选 -rc1/-beta1 后缀；实际是: $TAG"
+            exit 1
+          fi
+
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" >/dev/null; then
+            echo "::error::找不到 tag $TAG（fetch 之后仍不存在）。先打 tag 再发布。"
+            exit 1
+          fi
+
+          # 发布源必须是 tag 指向的提交；分支头拿来发布等于把未审的代码装给用户。
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse "${TAG}^{commit}")" ]; then
+            echo "::error::当前 checkout 不是 $TAG 的提交。workflow_dispatch 请用 --ref $TAG 触发。"
+            exit 1
+          fi
+
+          VER="${TAG#v}"          # 1.2.0-rc1
+          BASE="${VER%%-*}"       # 1.2.0
+          case "$VER" in
+            *-rc*|*-beta*) PRERELEASE=true ;;
+            *) PRERELEASE=false ;;
+          esac
+
+          PUB_VER="$(sed -n 's/^version:[[:space:]]*//p' flutter_app/pubspec.yaml | head -1)"
+          if [ -z "$PUB_VER" ]; then
+            echo "::error::flutter_app/pubspec.yaml 里找不到 version:"
+            exit 1
+          fi
+          NAME="${PUB_VER%%+*}"
+          CODE="${PUB_VER##*+}"
+          case "$CODE" in ''|*[!0-9]*)
+            echo "::error::pubspec version 必须是 1.2.0+123（versionName+build）形式，实际: $PUB_VER"
+            exit 1
+          ;; esac
+
+          if [ "$NAME" != "$BASE" ]; then
+            echo "::error::tag 版本 $BASE 与 pubspec 的 versionName $NAME 不一致。先改 pubspec 再打 tag（预发布 tag 也要对应 1.2.0+NN）。"
+            exit 1
+          fi
+          if [ "$CODE" -lt "$MIN_VERSION_CODE" ]; then
+            echo "::error::versionCode $CODE < $MIN_VERSION_CODE，装上去也覆盖不了旧版。"
+            exit 1
+          fi
+
+          # 取版本号（versionCode）最大的其他 tag 作为“上一个已发布版本”。
+          # 按 versionCode 而不是 tag 名排序：-rc1 与正式版之间也必须严格递增。
+          version_code_at_tag() {
+            local t="$1" v=""
+            if git cat-file -e "$t:flutter_app/pubspec.yaml" 2>/dev/null; then
+              v="$(git show "$t:flutter_app/pubspec.yaml" | sed -n 's/^version:[[:space:]]*//p' | head -1)"
+              v="${v##*+}"
+            elif git cat-file -e "$t:app/build.gradle.kts" 2>/dev/null; then
+              v="$(git show "$t:app/build.gradle.kts" \
+                | grep -oE 'versionCode[[:space:]]*=[[:space:]]*[0-9]+' \
+                | head -1 | grep -oE '[0-9]+$')"
+            fi
+            printf '%s' "$v"
+          }
+
+          PREV_TAG=""
+          PREV_CODE=""
+          while IFS= read -r t; do
+            [ -z "$t" ] && continue
+            [ "$t" = "$TAG" ] && continue
+            c="$(version_code_at_tag "$t")"
+            case "$c" in ''|*[!0-9]*) continue ;; esac
+            if [ -z "$PREV_CODE" ] || [ "$c" -gt "$PREV_CODE" ]; then
+              PREV_TAG="$t"
+              PREV_CODE="$c"
+            fi
+          done <<< "$(git tag -l 'v*')"
+
+          if [ -z "$PREV_CODE" ]; then
+            PREV_CODE="$MIN_VERSION_CODE"
+            PREV_TAG="（无更早 tag，按旧版基线 $MIN_VERSION_CODE 比较）"
+          fi
+          if [ "$CODE" -le "$PREV_CODE" ]; then
+            echo "::error::versionCode $CODE 不大于上一个发布版本 $PREV_TAG 的 $PREV_CODE。同一 versionCode 不能重复发布。"
+            exit 1
+          fi
+
+          {
+            echo "tag=$TAG"
+            echo "base=$BASE"
+            echo "name=$NAME"
+            echo "code=$CODE"
+            echo "prev_tag=$PREV_TAG"
+            echo "prev_code=$PREV_CODE"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### 发布版本校验"
+            echo ""
+            echo "| 项 | 值 |"
+            echo "|---|---|"
+            echo "| tag | \`$TAG\` |"
+            echo "| versionName | \`$NAME\` |"
+            echo "| versionCode | \`$CODE\`（> 上一发布 \`$PREV_CODE\` @ \`$PREV_TAG\`） |"
+            echo "| prerelease | \`$PRERELEASE\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 安装 Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Android SDK 平台 37
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" \
+            || echo "::warning::android-37 预装失败, 交给 AGP 自动下载"
+
+      # 发布包不允许退回 debug 签名：没密钥直接失败，别出一个装不上的包。
+      - name: 还原签名密钥并校验证书指纹
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+            echo "::error::缺少 KEYSTORE_BASE64 / KEYSTORE_PASSWORD secret，release 包必须正式签名。"
+            exit 1
+          fi
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/fengling.jks
+
+          norm() { printf '%s' "$1" | tr -d ':' | tr '[:upper:]' '[:lower:]'; }
+          RAW="$(keytool -list -v -keystore keystore/fengling.jks \
+            -storepass "$KEYSTORE_PASSWORD" -alias fengling 2>/dev/null \
+            | sed -n 's/.*SHA256:[[:space:]]*//p' | head -1)"
+          if [ -z "$RAW" ]; then
+            echo "::error::无法从 keystore 读取证书指纹（口令或 alias 不对）。"
+            exit 1
+          fi
+          if [ "$(norm "$RAW")" != "$(norm "$EXPECTED_CERT_SHA256")" ]; then
+            echo "::error::keystore 的证书指纹与预期不符：$RAW"
+            echo "::error::预期: $EXPECTED_CERT_SHA256"
+            exit 1
+          fi
+          echo "签名证书 SHA-256: $RAW"
+
+      - name: 取依赖
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: 生成代码（freezed）
+        working-directory: flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      # 只让 analyzer 的 error 挡住发布；warning 不拦（构建工作流同样不因 lint 失败）。
+      - name: 静态检查
+        working-directory: flutter_app
+        run: flutter analyze --no-fatal-warnings
+
+      - name: 单元测试
+        working-directory: flutter_app
+        run: flutter test --reporter expanded
+
+      - name: 编译 release APK
+        working-directory: flutter_app
+        env:
+          FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: flutter build apk --release
+
+      - name: 校验 APK（存在、包名、版本、签名）
+        id: verify
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          norm() { printf '%s' "$1" | tr -d ':' | tr '[:upper:]' '[:lower:]'; }
+
+          APK="flutter_app/build/app/outputs/flutter-apk/app-release.apk"
+          if [ ! -s "$APK" ]; then
+            echo "::error::release APK 不存在或为空: $APK"
+            find flutter_app -name '*.apk' -print || true
+            exit 1
+          fi
+          mkdir -p artifact
+          cp "$APK" artifact/app-release.apk
+
+          BADGING="$("$BT/aapt2" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -E '^package:' || true
+          printf '%s' "$BADGING" | grep -Fq "name='$APP_ID'" \
+            || { echo "::error::包名不是 $APP_ID（装上去不能覆盖升级）"; exit 1; }
+          printf '%s' "$BADGING" | grep -Fq "versionCode='${{ steps.ver.outputs.code }}'" \
+            || { echo "::error::APK 的 versionCode 与 pubspec 不一致"; exit 1; }
+          printf '%s' "$BADGING" | grep -Fq "versionName='${{ steps.ver.outputs.base }}'" \
+            || { echo "::error::APK 的 versionName 与 tag 不一致"; exit 1; }
+
+          CERT="$("$BT/apksigner" verify --print-certs "$APK" \
+            | sed -n 's/.*SHA-256 digest:[[:space:]]*//p' | head -1)"
+          if [ -z "$CERT" ] || [ "$(norm "$CERT")" != "$(norm "$EXPECTED_CERT_SHA256")" ]; then
+            echo "::error::APK 签名指纹不符: ${CERT:-<无签名>}"
+            echo "::error::预期: $EXPECTED_CERT_SHA256"
+            exit 1
+          fi
+          echo "APK 签名证书 SHA-256: $CERT"
+
+          SHA="$(sha256sum artifact/app-release.apk | cut -d' ' -f1)"
+          SIZE="$(stat -c%s artifact/app-release.apk)"
+          echo "APK sha256: $SHA  大小: $SIZE bytes"
+          echo "apk_sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$SIZE" >> "$GITHUB_OUTPUT"
+
+      # Release 正文优先取 CHANGELOG 对应小节；没有就按 feat/fix/perf 归类，
+      # docs/test/chore/style/ci 等噪音不列。
+      - name: 生成 Release 说明
+        env:
+          TAG: ${{ steps.ver.outputs.tag }}
+          BASE: ${{ steps.ver.outputs.base }}
+          CODE: ${{ steps.ver.outputs.code }}
+          PREV_TAG: ${{ steps.ver.outputs.prev_tag }}
+          APK_SHA: ${{ steps.verify.outputs.apk_sha }}
+          APK_SIZE: ${{ steps.verify.outputs.apk_size }}
+        run: |
+          set -euo pipefail
+          CHANGELOG_BODY=""
+          if [ -f CHANGELOG.md ]; then
+            CHANGELOG_BODY="$(awk -v v="$BASE" '
+              /^## / {
+                if (f) exit
+                h=$0; sub(/^##[[:space:]]+/,"",h); gsub(/[\[\]]/,"",h)
+                sub(/[[:space:]]+-.*$/,"",h)
+                if (h==v) f=1
+                next
+              }
+              f {print}
+            ' CHANGELOG.md)"
+          fi
+
+          {
+            echo "## 风铃分享库 $BASE"
+            echo
+            if printf '%s' "$CHANGELOG_BODY" | grep -q '[^[:space:]]'; then
+              printf '%s\n' "$CHANGELOG_BODY"
+            else
+              echo "> CHANGELOG.md 里没有 $BASE 小节，以下按提交自动归纳。"
+              echo
+              RANGE="$TAG"
+              if [ -n "$PREV_TAG" ]; then
+                RANGE="$PREV_TAG..$TAG"
+              fi
+              SUBJECTS="$(git log --no-merges --format='%s' "$RANGE")"
+              TOTAL="$(printf '%s\n' "$SUBJECTS" | grep -c . || true)"
+              emit_group() {
+                local lines
+                lines="$(printf '%s\n' "$SUBJECTS" | grep -E "^$1(\(|:)" \
+                  | sed -E 's/^[a-z]+(\([^)]*\))?:[[:space:]]*//' || true)"
+                [ -n "$lines" ] || return 0
+                echo "### $2"
+                echo
+                printf '%s\n' "$lines" | sed 's/^/- /'
+                echo
+              }
+              emit_group feat "新功能"
+              emit_group fix "修复"
+              emit_group perf "性能"
+              KEPT="$(printf '%s\n' "$SUBJECTS" | grep -cE '^(feat|fix|perf)(\(|:)' || true)"
+              if [ "$TOTAL" -gt "$KEPT" ]; then
+                echo "_另有 $((TOTAL - KEPT)) 条 docs/test/chore/style/ci 等内部提交未列出。_"
+                echo
+              fi
+            fi
+            echo
+            echo "## 构建信息"
+            echo
+            echo "- versionName: \`$BASE\`"
+            echo "- versionCode: \`$CODE\`"
+            echo "- applicationId: \`$APP_ID\`"
+            echo "- APK: \`app-release.apk\`（$APK_SIZE 字节）"
+            echo "- APK SHA-256: \`$APK_SHA\`"
+            echo "- 签名证书 SHA-256: \`$EXPECTED_CERT_SHA256\`"
+            if [ -n "$PREV_TAG" ]; then
+              echo "- 完整对比: https://github.com/$GITHUB_REPOSITORY/compare/$PREV_TAG...$TAG"
+            fi
+            echo
+            echo "> 这是草稿 Release，公开前请人工核对本说明与附件 APK。"
+          } > release-notes.md
+
+          cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 创建/更新草稿 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          PRERELEASE: ${{ steps.ver.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            IS_DRAFT="$(gh release view "$TAG" --json isDraft --jq .isDraft)"
+            if [ "$IS_DRAFT" != "true" ]; then
+              echo "::error::$TAG 已有已公开的 Release。为避免误改线上发布，流水线不覆盖它；如需重发，先人工把它改回草稿或删除。"
+              exit 1
+            fi
+            echo "$TAG 已有草稿：更新说明并覆盖附件（重跑友好）。"
+            gh release edit "$TAG" --title "$TAG" --notes-file release-notes.md \
+              $( [ "$PRERELEASE" = "true" ] && echo --prerelease )
+            gh release upload "$TAG" artifact/app-release.apk --clobber
+          else
+            gh release create "$TAG" artifact/app-release.apk \
+              --title "$TAG" --notes-file release-notes.md --draft --verify-tag \
+              $( [ "$PRERELEASE" = "true" ] && echo --prerelease )
+          fi
+
+          {
+            echo ""
+            echo "### 草稿 Release"
+            echo ""
+            echo "已创建/更新草稿 \`$TAG\`（**未公开**）。人工核对后执行："
+            echo ""
+            echo '```bash'
+            echo "gh release view $TAG --web"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 失败提示
+        if: failure()
+        run: |
+          echo "### 发布流水线失败" >> "$GITHUB_STEP_SUMMARY"
+          echo "查看日志: gh run view ${{ github.run_id }} -R ${{ github.repository }} --log-failed" >> "$GITHUB_STEP_SUMMARY"
+          echo "发布前检查清单与回滚步骤见 docs/release-runbook.md" >> "$GITHUB_STEP_SUMMARY"
