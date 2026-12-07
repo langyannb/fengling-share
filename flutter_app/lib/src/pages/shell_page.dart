@@ -1,7 +1,10 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../design/components/unread_badge.dart';
+import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import 'explore_page.dart';
 import 'groups_page.dart';
@@ -11,16 +14,16 @@ import 'profile_page.dart';
 
 /// 应用外壳：四个 tab；首页/分类/群组/我的都接真实数据，
 /// 页面转场与返回手势由 prism 的 CardPageRoute 负责（BaseNavigator.push）。
-class ShellPage extends StatefulWidget {
+class ShellPage extends ConsumerStatefulWidget {
   const ShellPage({super.key, required this.controller});
 
   final ThemeController controller;
 
   @override
-  State<ShellPage> createState() => _ShellPageState();
+  ConsumerState<ShellPage> createState() => _ShellPageState();
 }
 
-class _ShellPageState extends State<ShellPage> {
+class _ShellPageState extends ConsumerState<ShellPage> {
   static const _titles = ['风铃分享', '分类', '群组', '我的'];
 
   int _index = 0;
@@ -33,6 +36,8 @@ class _ShellPageState extends State<ShellPage> {
 
   @override
   Widget build(BuildContext context) {
+    // 私聊总未读：与「群组 → 私聊」列表共用同一个 controller，进会话后立即扣减。
+    final pmUnread = ref.watch(pmConversationsProvider).totalUnread;
     return prism.PrismScaffold(
       bar: PageBar(title: _titles[_index]),
       body: IndexedStack(
@@ -48,26 +53,53 @@ class _ShellPageState extends State<ShellPage> {
         child: prism.NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (index) => setState(() => _index = index),
-          destinations: const [
-            prism.NavigationDestination(
+          destinations: [
+            const prism.NavigationDestination(
               icon: Icon(CupertinoIcons.house_fill),
               label: '首页',
             ),
-            prism.NavigationDestination(
+            const prism.NavigationDestination(
               icon: Icon(CupertinoIcons.square_grid_2x2),
               label: '分类',
             ),
-            prism.NavigationDestination(
+            const prism.NavigationDestination(
               icon: Icon(CupertinoIcons.bubble_left),
               label: '群组',
             ),
             prism.NavigationDestination(
-              icon: Icon(CupertinoIcons.person_crop_circle),
+              icon: _TabIcon(
+                icon: const Icon(CupertinoIcons.person_crop_circle),
+                unread: pmUnread,
+              ),
               label: '我的',
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// tab 图标 + 右上角未读红点；红点不参与导航栏的按压区域计算。
+class _TabIcon extends StatelessWidget {
+  const _TabIcon({required this.icon, required this.unread});
+
+  final Widget icon;
+  final int unread;
+
+  @override
+  Widget build(BuildContext context) {
+    if (unread <= 0) return icon;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        icon,
+        Positioned(
+          top: -6,
+          right: -12,
+          child: UnreadBadge(count: unread),
+        ),
+      ],
     );
   }
 }

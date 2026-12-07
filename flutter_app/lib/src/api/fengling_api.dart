@@ -8,6 +8,7 @@ import '../models/category.dart';
 import '../models/contributor.dart';
 import '../models/link_target.dart';
 import '../models/parsers.dart';
+import '../models/pm.dart';
 import '../models/social.dart';
 import '../models/user.dart';
 import '../models/version_info.dart';
@@ -425,6 +426,52 @@ class FenglingApi {
     }
     return video;
   }
+
+  // ---------------- 私聊（M3d-1） ----------------
+
+  /// 私聊会话列表：对方信息 + 最新一条 + 每会话未读，以及全部会话未读总数。
+  ///
+  /// 第一页不带分页参数（与旧客户端一致，GET）；服务端支持分页时第 2 页起带
+  /// `page`/`page_size`，不支持时返回重复数据，列表按 conv_id 去重后停止翻页。
+  Future<PmConversationPage> pmConversations({
+    int page = 1,
+    int pageSize = 30,
+  }) => _client.object(
+    'pm_conversations',
+    parsePmConversationPage,
+    params: {
+      if (page > 1) 'page': page,
+      if (page > 1) 'page_size': pageSize,
+    },
+  );
+
+  /// 私聊消息：`conv_id` / `user_id` 二选一；`before_id` 取更早一页。
+  /// 返回按 id 正序；首次私聊（conv_id = 0）会在响应里补回真实 conv_id。
+  Future<PmMessagesPage> pmMessages({
+    int convId = 0,
+    int userId = 0,
+    int beforeId = 0,
+    int limit = 30,
+  }) => _client.object(
+    'pm_messages',
+    parsePmMessagesPage,
+    params: {
+      if (convId > 0) 'conv_id': convId,
+      if (convId <= 0 && userId > 0) 'user_id': userId,
+      if (beforeId > 0) 'before_id': beforeId,
+      'limit': limit,
+    },
+  );
+
+  /// 标记私聊会话已读；`lastId <= 0` 时服务端取最新一条。只前进不回退。
+  Future<void> pmRead({required int convId, int lastId = 0}) => _client.none(
+    'pm_read',
+    params: {'conv_id': convId, if (lastId > 0) 'last_id': lastId},
+  );
+
+  /// 撤回私聊消息（普通用户只能撤自己 5 分钟内的）。
+  Future<void> pmRecall(int id) =>
+      _client.none('pm_recall', params: {'id': id});
 
   Map<String, Object?> _updateParams({
     String? nickname,

@@ -307,8 +307,9 @@ class ChatStore {
 }
 
 /// `client_msg_id`：≤64 字符，时间 + 随机后缀，重试时保持不变。
-String newClientMsgId() {
+/// 前缀区分群聊（g）/ 私聊（p），服务端只要求唯一。
+String newClientMsgId([String prefix = 'g']) {
   final stamp = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
   final salt = math.Random().nextInt(1 << 30).toRadixString(36);
-  return 'g-$stamp-$salt';
+  return '$prefix-$stamp-$salt';
 }
