@@ -223,14 +223,14 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '当前版本',
+                      '检查更新',
                       style: prism.AppTextStyle.subheadline
                           .of(context)
                           .copyWith(color: scheme.onSurface),
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
-                      'v$appVersionName',
+                      '从服务端获取最新版本与更新日志',
                       style: prism.AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),

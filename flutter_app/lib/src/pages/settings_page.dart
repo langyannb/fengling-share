@@ -120,7 +120,7 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.paintbrush,
                   title: '主题与外观',
-                  subtitle: '模式、种子色、配色风格与玻璃',
+                  subtitle: '模式、种子色、配色与玻璃',
                   value: mode,
                   onTap: () => prism.BaseNavigator.push(
                     context,

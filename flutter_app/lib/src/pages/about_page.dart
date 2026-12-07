@@ -248,11 +248,7 @@ class _AboutHero extends StatelessWidget {
           height: 88,
           alignment: Alignment.center,
           decoration: ShapeDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [scheme.primary, scheme.tertiary],
-            ),
+            color: scheme.primary,
             shape: prism.AppShape.xl,
           ),
           child: Icon(
