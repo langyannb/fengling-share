@@ -3,7 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../design/components/unread_badge.dart';
+import '../design/components/app_dock.dart';
+import '../design/tokens.dart';
 import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import 'explore_page.dart';
@@ -43,7 +44,7 @@ class _ShellPageState extends ConsumerState<ShellPage> {
     );
     return prism.PrismScaffold(
       bar: PageBar(title: _titles[_index]),
-      body: IndexedStack(
+      body: _TabStack(
         index: _index,
         children: [
           HomePage(onOpenCategory: _openCategory),
@@ -52,66 +53,66 @@ class _ShellPageState extends ConsumerState<ShellPage> {
           ProfilePage(controller: widget.controller),
         ],
       ),
-      foot: _NavFoot(
-        child: prism.NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (index) => setState(() => _index = index),
-          destinations: [
-            const prism.NavigationDestination(
-              icon: Icon(CupertinoIcons.house_fill),
-              label: '首页',
-            ),
-            const prism.NavigationDestination(
-              icon: Icon(CupertinoIcons.square_grid_2x2),
-              label: '分类',
-            ),
-            const prism.NavigationDestination(
-              icon: Icon(CupertinoIcons.bubble_left),
-              label: '群组',
-            ),
-            prism.NavigationDestination(
-              icon: _TabIcon(
-                icon: const Icon(CupertinoIcons.person_crop_circle),
-                unread: unread,
-              ),
-              label: '我的',
-            ),
-          ],
-        ),
+      foot: AppDock(
+        selectedIndex: _index,
+        onSelected: (index) => setState(() => _index = index),
+        destinations: [
+          const AppDockDestination(
+            icon: Icon(CupertinoIcons.house_fill),
+            label: '首页',
+          ),
+          const AppDockDestination(
+            icon: Icon(CupertinoIcons.square_grid_2x2),
+            label: '分类',
+          ),
+          const AppDockDestination(
+            icon: Icon(CupertinoIcons.bubble_left),
+            label: '群组',
+          ),
+          AppDockDestination(
+            icon: const Icon(CupertinoIcons.person_crop_circle),
+            label: '我的',
+            badge: unread,
+          ),
+        ],
       ),
     );
   }
 }
 
-/// tab 图标 + 右上角未读红点；红点不参与导航栏的按压区域计算。
-class _TabIcon extends StatelessWidget {
-  const _TabIcon({required this.icon, required this.unread});
+/// 四个 tab 都保活，只交叉淡入当前页：切换时不是硬替换，
+/// 离屏页停 ticker、不参与焦点与读屏。
+class _TabStack extends StatelessWidget {
+  const _TabStack({required this.index, required this.children});
 
-  final Widget icon;
-  final int unread;
-
-  @override
-  Widget build(BuildContext context) {
-    if (unread <= 0) return icon;
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        icon,
-        Positioned(top: -6, right: -12, child: UnreadBadge(count: unread)),
-      ],
-    );
-  }
-}
-
-/// PrismScaffold 的 foot 在 body 的 MediaQuery 里（top padding = bar 高度），
-/// NavigationBar 自带的 SafeArea 会把这整段当成状态栏再让一次，于是导航栏被撑高
-/// 一百多 dp 并把列表盖住。这里把顶部 padding 去掉，只留底部的系统手势区。
-class _NavFoot extends StatelessWidget {
-  const _NavFoot({required this.child});
-
-  final Widget child;
+  final int index;
+  final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) =>
-      MediaQuery.removePadding(context: context, removeTop: true, child: child);
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      for (final (i, child) in children.indexed)
+        IgnorePointer(
+          ignoring: i != index,
+          child: ExcludeFocus(
+            excluding: i != index,
+            child: ExcludeSemantics(
+              excluding: i != index,
+              child: TickerMode(
+                enabled: i == index,
+                child: AnimatedOpacity(
+                  opacity: i == index ? 1 : 0,
+                  duration: disableAnimationsOf(context)
+                      ? Duration.zero
+                      : AppMotion.enter,
+                  curve: AppMotion.fade,
+                  child: child,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
 }

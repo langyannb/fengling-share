@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
@@ -6,20 +9,27 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../auth/auth_providers.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
+import '../browse/widgets/remote_image.dart';
+import '../config/app_info.dart';
+import '../config/legacy_migration.dart';
+import '../design/components/settings_group.dart';
 import '../legal/privacy_policy.dart';
+import '../models/user.dart';
+import '../realtime/realtime_providers.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
-import '../theme_demo_page.dart';
 import 'about_page.dart';
+import 'appearance_page.dart';
 import 'change_password_page.dart';
 import 'download_center_page.dart';
 import 'email_verify_page.dart';
 import 'licenses_page.dart';
-import 'notification_section.dart';
+import 'notification_settings_page.dart';
 import 'page_bar.dart';
 import 'settings_sections.dart';
 
-/// 设置：账号安全、主题、下载中心、存储、版本检查、开源许可、退出登录。
+/// 设置：账号摘要 + 账号与安全 / 外观 / 通知保活 / 存储 / 关于，
+/// 危险操作单独一区（退出登录、清空缓存），运作逻辑与旧页一致。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key, required this.controller});
 
@@ -49,6 +59,20 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final user = ref.watch(authSessionProvider).user;
+    final migration = ref
+        .watch(sharedPreferencesProvider)
+        .getString(LegacyMigration.keySummary);
+    final mode = switch (controller.state.mode) {
+      prism.ThemeMode.system => '跟随系统',
+      prism.ThemeMode.light => '浅色',
+      prism.ThemeMode.dark => '深色',
+    };
+    final migrated = migration == null
+        ? '未运行'
+        : migration.contains('完成：')
+        ? '已完成'
+        : '未完成';
     return prism.PrismScaffold(
       bar: PageBar(title: '设置', leading: PageBar.back(context)),
       body: PageBody(
@@ -57,87 +81,158 @@ class SettingsPage extends ConsumerWidget {
             AppSpacing.page,
             AppSpacing.sm,
             AppSpacing.page,
-            AppSpacing.xl,
+            AppSpacing.xxl,
           ),
           children: [
-            const _GroupTitle('账号安全'),
-            _SettingsRow(
-              title: '修改密码',
-              subtitle: '需要原密码，至少 6 位',
-              onPressed: () =>
-                  prism.BaseNavigator.push(context, const ChangePasswordPage()),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            _SettingsRow(
-              title: '验证邮箱',
-              subtitle: '验证后接收通知，并可用于改密码',
-              onPressed: () =>
-                  prism.BaseNavigator.push(context, const EmailVerifyPage()),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            const _GroupTitle('通用'),
-            _SettingsRow(
-              title: '主题与外观',
-              subtitle: '色板、玻璃与动效演示（M2）',
-              onPressed: () => prism.BaseNavigator.push(
-                context,
-                ThemeDemoPage(controller: controller),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            _SettingsRow(
-              title: '下载中心',
-              subtitle: 'APK 与版本更新的下载任务',
-              onPressed: () =>
-                  prism.BaseNavigator.push(context, const DownloadCenterPage()),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            const StorageSection(),
-            const SizedBox(height: AppSpacing.lg),
-            const _GroupTitle('消息通知'),
-            const NotificationSection(),
-            const SizedBox(height: AppSpacing.lg),
-            const _GroupTitle('版本'),
-            const VersionSection(),
-            const SizedBox(height: AppSpacing.lg),
-            const _GroupTitle('关于'),
-            _SettingsRow(
-              title: '关于风铃分享',
-              subtitle: '版本、公告与联系方式',
-              onPressed: () =>
-                  prism.BaseNavigator.push(context, const AboutPage()),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            _SettingsRow(
-              title: '隐私政策',
-              subtitle: '收集哪些数据、第三方服务与你的权利',
-              onPressed: () =>
-                  prism.BaseNavigator.push(context, const PrivacyPolicyPage()),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            _SettingsRow(
-              title: '开源许可',
-              subtitle: 'GPL-3.0 声明与第三方依赖',
-              onPressed: () =>
-                  prism.BaseNavigator.push(context, const LicensesPage()),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            SizedBox(
-              width: double.infinity,
-              child: prism.TextButton(
-                onPressed: () => _logout(context, ref),
-                child: Text(
-                  '退出登录',
-                  style: prism.AppTextStyle.subheadline
-                      .of(context)
-                      .copyWith(color: scheme.error),
+            if (user != null) ...[
+              _AccountCard(user: user),
+              const SizedBox(height: AppSpacing.section),
+            ],
+            SettingsGroup(
+              title: '账号与安全',
+              children: [
+                SettingsRow(
+                  icon: CupertinoIcons.lock,
+                  title: '修改密码',
+                  subtitle: '需要原密码，至少 6 位',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const ChangePasswordPage(),
+                  ),
                 ),
-              ),
+                SettingsRow(
+                  icon: CupertinoIcons.envelope,
+                  title: '验证邮箱',
+                  subtitle: user?.email.trim().isEmpty ?? true
+                      ? '还没有绑定邮箱'
+                      : user!.email.trim(),
+                  value: (user?.emailVerifiedBool ?? false) ? '已验证' : '未验证',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const EmailVerifyPage(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.section),
+            SettingsGroup(
+              title: '外观',
+              children: [
+                SettingsRow(
+                  icon: CupertinoIcons.paintbrush,
+                  title: '主题与外观',
+                  subtitle: '模式、种子色、配色风格与玻璃',
+                  value: mode,
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    AppearancePage(controller: controller),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.section),
+            SettingsGroup(
+              title: '通知与保活',
+              children: [
+                SettingsRow(
+                  icon: CupertinoIcons.bell,
+                  title: '通知权限与后台保活',
+                  subtitle: '通知权限、电池优化与自启动引导',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const NotificationSettingsPage(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.section),
+            SettingsGroup(
+              title: '存储与下载',
+              children: [
+                const StorageSection(),
+                SettingsRow(
+                  icon: CupertinoIcons.arrow_down_circle,
+                  title: '下载中心',
+                  subtitle: 'APK 与版本更新的下载任务',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const DownloadCenterPage(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.section),
+            SettingsGroup(
+              title: '关于',
+              children: [
+                SettingsRow(
+                  icon: CupertinoIcons.info_circle,
+                  title: '关于风铃分享',
+                  subtitle: '版本、许可、贡献者与旧版迁移',
+                  value: 'v$appVersionName',
+                  onTap: () =>
+                      prism.BaseNavigator.push(context, const AboutPage()),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.arrow_2_circlepath,
+                  title: '检查更新',
+                  subtitle: '在关于页查看更新日志并下载',
+                  value: 'v$appVersionName',
+                  onTap: () =>
+                      prism.BaseNavigator.push(context, const AboutPage()),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.doc_text,
+                  title: '开源许可',
+                  subtitle: 'GPL-3.0 声明与第三方依赖',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const LicensesPage(),
+                  ),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.hand_raised,
+                  title: '隐私政策',
+                  subtitle: '收集哪些数据、第三方服务与你的权利',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const PrivacyPolicyPage(),
+                  ),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.arrow_right_arrow_left,
+                  title: '旧版数据迁移',
+                  subtitle: migration ?? '启动时自动运行',
+                  value: migrated,
+                  onTap: () =>
+                      prism.BaseNavigator.push(context, const AboutPage()),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.section),
+            SettingsGroup(
+              title: '危险操作',
+              children: [
+                SettingsRow(
+                  icon: CupertinoIcons.trash,
+                  title: '清空缓存',
+                  subtitle: '只清图片缓存，下载的文件不受影响',
+                  danger: true,
+                  onTap: () => unawaited(clearImageCache(context)),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.square_arrow_right,
+                  title: '退出登录',
+                  subtitle: '清除本机会话，需要重新输入密码',
+                  danger: true,
+                  onTap: () => unawaited(_logout(context, ref)),
+                ),
+              ],
             ),
             const SizedBox(height: AppSpacing.md),
             Center(
               child: Text(
-                '风铃分享 Flutter 版',
+                '风铃分享 Flutter 版 · GPL-3.0',
                 style: prism.AppTextStyle.caption1
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),
@@ -150,64 +245,73 @@ class SettingsPage extends ConsumerWidget {
   }
 }
 
-class _GroupTitle extends StatelessWidget {
-  const _GroupTitle(this.title);
+class _AccountCard extends StatelessWidget {
+  const _AccountCard({required this.user});
 
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(
-        left: AppSpacing.xxs,
-        bottom: AppSpacing.xs,
-      ),
-      child: Text(
-        title,
-        style: prism.AppTextStyle.footnote
-            .of(context)
-            .copyWith(color: scheme.onSurfaceVariant),
-      ),
-    );
-  }
-}
-
-class _SettingsRow extends StatelessWidget {
-  const _SettingsRow({
-    required this.title,
-    required this.subtitle,
-    required this.onPressed,
-  });
-
-  final String title;
-  final String subtitle;
-  final VoidCallback onPressed;
+  final User user;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final email = user.email.trim();
     return prism.Card(
-      padding: EdgeInsets.zero,
-      onPressed: onPressed,
-      child: prism.ListRow(
-        title: Text(
-          title,
-          style: prism.AppTextStyle.subheadline
-              .of(context)
-              .copyWith(color: scheme.onSurface),
-        ),
-        subtitle: Text(
-          subtitle,
-          style: prism.AppTextStyle.caption1
-              .of(context)
-              .copyWith(color: scheme.onSurfaceVariant),
-        ),
-        trailing: GlyphIcon(
-          Glyphs.chevronForward,
-          size: 16,
-          color: scheme.onSurfaceVariant,
-        ),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      onPressed: () => Navigator.of(context).maybePop(),
+      child: Row(
+        children: [
+          ClipOval(
+            child: SizedBox.square(
+              dimension: 56,
+              child: RemoteImage(
+                url: user.avatarUrl,
+                width: 56,
+                height: 56,
+                radius: 28,
+                fallback: Container(
+                  alignment: Alignment.center,
+                  color: scheme.secondaryContainer,
+                  child: Text(
+                    user.initial,
+                    style: prism.AppTextStyle.title3
+                        .of(context, emphasized: true)
+                        .copyWith(color: scheme.onSecondaryContainer),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  user.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: prism.AppTextStyle.title3
+                      .of(context, emphasized: true)
+                      .copyWith(color: scheme.onSurface),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  email.isEmpty ? '未绑定邮箱' : email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: prism.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          GlyphIcon(
+            Glyphs.chevronForward,
+            size: 16,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
       ),
     );
   }

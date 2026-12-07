@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,6 +11,7 @@ import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../config/app_info.dart';
 import '../design/components/app_card.dart';
+import '../design/components/settings_group.dart';
 import '../design/tokens.dart';
 import '../download/download_channel.dart';
 import '../download/download_format.dart';
@@ -337,7 +339,8 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
   }
 }
 
-/// 设置页「存储」区块：图片缓存 + 下载目录占用，清理只清图片缓存。
+/// 设置页「存储」行：只读展示图片缓存与下载文件占用，点一下重新计算；
+/// 清空缓存是危险操作，入口在设置页的「危险操作」分区。
 class StorageSection extends ConsumerStatefulWidget {
   const StorageSection({super.key});
 
@@ -373,32 +376,6 @@ class _StorageSectionState extends ConsumerState<StorageSection> {
     }
   }
 
-  Future<void> _clear() async {
-    final cacheSize = formatBytes(_usage?.cacheBytes ?? 0);
-    final ok = await confirmDialog(
-      context,
-      title: '清理缓存',
-      message:
-          '会清掉图片磁盘缓存（$cacheSize）并释放内存里的图片。'
-          '下载的文件请在下载中心删除。',
-      confirmLabel: '清理',
-    );
-    if (!ok || !mounted) return;
-    try {
-      await DefaultCacheManager().emptyCache();
-      PaintingBinding.instance.imageCache
-        ..clear()
-        ..clearLiveImages();
-      if (!mounted) return;
-      await _load();
-      if (!mounted) return;
-      await showMessage(context, title: '已清理', message: '图片缓存已清空。');
-    } catch (error) {
-      if (!mounted) return;
-      await showMessage(context, title: '清理失败', message: messageOf(error));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
@@ -406,44 +383,38 @@ class _StorageSectionState extends ConsumerState<StorageSection> {
     final subtitle =
         _error ??
         (usage == null
-            ? (_loading ? '正在计算…' : '点右侧按钮刷新')
+            ? (_loading ? '正在计算…' : '点一下重新计算')
             : '图片缓存 ${formatBytes(usage.cacheBytes)} · '
                   '下载文件 ${formatBytes(usage.downloadBytes)}');
-    return AppCard(
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '存储占用',
-                  style: prism.AppTextStyle.subheadline
-                      .of(context)
-                      .copyWith(color: scheme.onSurface),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  subtitle,
-                  style: prism.AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(
-                        color: _error == null
-                            ? scheme.onSurfaceVariant
-                            : scheme.error,
-                      ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          prism.TonalButton(
-            label: _loading ? '计算中…' : '清理',
-            size: prism.TonalButtonSize.compact,
-            onPressed: _loading ? null : _clear,
-          ),
-        ],
-      ),
+    return SettingsRow(
+      icon: CupertinoIcons.folder,
+      title: '存储占用',
+      subtitle: subtitle,
+      value: _loading ? '计算中…' : null,
+      onTap: _loading ? null : _load,
     );
+  }
+}
+
+/// 清空图片磁盘缓存：设置页的危险操作与存储行共用同一段确认文案。
+Future<void> clearImageCache(BuildContext context) async {
+  final ok = await confirmDialog(
+    context,
+    title: '清空缓存',
+    message: '会清掉图片磁盘缓存并释放内存里的图片；下载的文件不受影响，'
+        '请在下载中心单独删除。',
+    confirmLabel: '清空',
+  );
+  if (!ok || !context.mounted) return;
+  try {
+    await DefaultCacheManager().emptyCache();
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+    if (!context.mounted) return;
+    await showMessage(context, title: '已清空', message: '图片缓存已清空。');
+  } catch (error) {
+    if (!context.mounted) return;
+    await showMessage(context, title: '清理失败', message: messageOf(error));
   }
 }
