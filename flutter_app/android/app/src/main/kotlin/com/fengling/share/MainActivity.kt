@@ -14,8 +14,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var downloadBridge: DownloadBridge? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // 下载中心（M3e）：系统 DownloadManager + FileProvider 安装 APK。
+        downloadBridge = DownloadBridge(this).also { it.register(flutterEngine) }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fengling/capability")
             .setMethodCallHandler { call, result ->
                 if (call.method == "gpu") {
@@ -57,6 +63,12 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    override fun onDestroy() {
+        downloadBridge?.dispose()
+        downloadBridge = null
+        super.onDestroy()
     }
 
     /** system_accent1 作为动态取色的种子，其余 accent / neutral 一并回传供调试展示。 */

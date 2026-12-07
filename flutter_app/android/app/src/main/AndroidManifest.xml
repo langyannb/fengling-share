@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- 下载中心（M3e）：系统 DownloadManager 落地 APK，安装时要 FileProvider + 未知来源权限。 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application
         android:label="风铃分享"
         android:name="${applicationName}"
@@ -25,5 +27,15 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- 安装下载的 APK：DownloadManager 落在 external-files/Download/。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>
