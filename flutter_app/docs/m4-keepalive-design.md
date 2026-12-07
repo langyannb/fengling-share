@@ -1,25 +1,30 @@
-# M4：后台保活与系统通知（现状调研 + 桥接设计）
+# M4：后台保活与系统通知（设计稿，已实现）
 
 范围：读旧 Kotlin 保活层的实现、核对它在 Flutter 工程里的存活情况、定桥接方案、
-给分期实施建议。**本批不写实现**（除任务 1 的 CI 修正，见附录 B），不碰 `lib/src/pages/`、
-`lib/src/social/`，不装包（设备电量 1%）。
+给分期实施建议。写作时不写实现；实现已在 M4-1 落地（见附录 A 与
+`flutter_app/android/app/src/main/kotlin/com/fengling/share/`），Dart 侧入口是
+`lib/src/realtime/native_realtime_gateway.dart`。
 
-> **状态：纯调研 + 设计。没有一行保活代码、没有真机数据。**
-> 文中引用旧版源码的全部结论都可按附录 A 的路径复核；关于 ROM 行为的说法来自
-> 旧代码注释里已记录的真机结论（1.1.1 / 1.1.2 两轮），不是本轮新测。
+> **状态：设计已实现，2026-12-08 更新。**
+> §1–§2 的“现状”是写作时（2026-11）的核对结果，用来说明为什么需要搬迁，**不是当前代码状态**。
+> M4-1 之后 Flutter 工程已包含 `service/`、`receiver/`、`transport/RealtimeHub.kt` 与
+> `native_realtime_gateway.dart`，manifest 也已声明前台服务、通知权限与开机恢复。
+> 关于 ROM 行为的说法来自旧代码注释里已记录的真机结论（1.1.1 / 1.1.2 两轮），不是新测。
 
 ---
 
 ## 0. 结论摘要
 
-1. **旧原生保活层没有随 Flutter 工程带过来。** `flutter_app/android/app/src/main/kotlin/`
-   只有 `MainActivity.kt`（保活无关）和 `DownloadBridge.kt`（M3e 下载）；
-   `flutter_app/android/app/src/main/AndroidManifest.xml` 里没有任何 service / receiver /
-   `POST_NOTIFICATIONS` / 通知渠道声明。今天覆盖安装 Flutter 包之后，旧版的
-   `MessageService` 及三个 receiver 就随旧 APK 一起消失了。
-2. **所以现状不是「Flutter 不知道原生保活的状态」，而是「原生保活根本不在」。**
-   现在后台的行为是：`WsConnection.setAppActive(false)` 直接断开，后台零连接、零通知；
-   回到前台重连。M4 的工作量主体是**把旧层搬进 flutter_app/android**，桥只是最后一段。
+1. **写作时：旧原生保活层没有随 Flutter 工程带过来。** `flutter_app/android/app/src/main/kotlin/`
+   当时只有 `MainActivity.kt`（保活无关）和 `DownloadBridge.kt`（M3e 下载）；
+   `AndroidManifest.xml` 里没有任何 service / receiver / `POST_NOTIFICATIONS` / 通知渠道声明。
+   覆盖安装 Flutter 包之后，旧版的 `MessageService` 及三个 receiver 就随旧 APK 一起消失了。
+   M4-1 之后这些组件已搬入 Flutter 工程，见附录 A。
+2. **所以（写作时）现状不是「Flutter 不知道原生保活的状态」，而是「原生保活根本不在」。**
+   写作时后台的行为是：`WsConnection.setAppActive(false)` 直接断开，后台零连接、零通知；
+   回到前台重连。当时的工作量主体是**把旧层搬进 flutter_app/android**，桥只是最后一段。
+   M4-1 之后 Android 上由原生 `MessageService` 持有唯一连接，Dart 通过
+   `NativeRealtimeGateway` 收发；桌面 / 单测仍退回 Dart 直连。
 3. **桥接定案：单一连接，长在原生侧。** Dart 的 `WsConnection` 在 Android 上不再 dial，
    收发都走通道（EventChannel 下行、MethodChannel 上行）。两条并行连接会重复 fanout、
    抢游标、抢 outbox，收益为零。
@@ -84,9 +89,9 @@ brief 说「5 个 BroadcastReceiver」。实际是 **3 个声明式 receiver**
 
 ---
 
-## 2. 现状核对（关键结论）
+## 2. 现状核对（写作时，M4-1 前）
 
-### 2.1 Flutter 工程里有什么
+### 2.1 Flutter 工程里有什么（写作时）
 
 | 检查项 | 结果 |
 |---|---|
@@ -101,8 +106,9 @@ brief 说「5 个 BroadcastReceiver」。实际是 **3 个声明式 receiver**
 
 ### 2.2 结论
 
-- **旧保活层在 Flutter 版里是 0。** 覆盖安装那一刻旧版进程被杀、旧 service/receiver
+- **写作时：旧保活层在 Flutter 版里是 0。** 覆盖安装那一刻旧版进程被杀、旧 service/receiver
   声明消失，之后既不会有前台服务、也不会有通知——连「状态」都不存在，谈不上让 Dart 读。
+  这是当时需要搬迁的原因；M4-1 之后已补齐 `service/`、`receiver/`、`transport/`，见附录 A。
 - 升级遗留物：旧版排下的 AlarmManager / JobScheduler（jobId 1002）里指向的组件已被删除，
   系统分发时找不到类，**不会崩溃也不会拉起任何东西**；但 JobScheduler 记录可能仍在系统里。
   M4 有原生代码时顺手 `JobScheduler.cancel(1002)` + 取消两个 PendingIntent 即可清干净
@@ -111,10 +117,10 @@ brief 说「5 个 BroadcastReceiver」。实际是 **3 个声明式 receiver**
   `fengling_settings` / `fls_stream_cursor` 还在。好处是开关默认值和游标可继承；
   坏处是**退出登录后旧文件里 token 仍在**——原生层绝不能从旧文件读 token
   （见 §3.5）。
-- 一份陈旧的文档：`flutter_app/docs/m1-network.md` 与 `m1b-realtime.md` 都写
+- 当时发现的一处陈旧说法：`flutter_app/docs/m1-network.md` 与 `m1b-realtime.md` 都写
   「`native.legacyPrefs` 原生实现留到 M4」，但 `MainActivity` 里**已经实现**
-  （读 `prefs`/`keys`，见 `configureFlutterEngine`）。M1b 的「读旧游标拿到 null」也已不成立。
-  这两处可以顺手改，但不属于本批（不在边界内改动范围内，仅记录）。
+  （读 `prefs`/`keys`，见 `configureFlutterEngine`）。这两处已在 2026-12-08 的文档清理中修正；
+  本节保留记录，说明当时的核对依据。
 
 ---
 
@@ -372,6 +378,8 @@ auth_gate.dart
 ---
 
 ## 附录 A：文件级搬迁清单
+
+> 已按本清单在 M4-1 落地；路径以 `flutter_app/android/app/src/main/kotlin/` 下的当前代码为准。
 
 | 旧文件（`app/src/main/kotlin/…`） | 目标（`flutter_app/android/app/src/main/kotlin/…`） | 改动 |
 |---|---|---|
