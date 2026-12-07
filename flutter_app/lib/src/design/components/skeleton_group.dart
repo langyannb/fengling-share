@@ -14,6 +14,7 @@ class SkeletonGroup extends StatelessWidget {
     this.header = false,
     this.blockHeight = 0,
     this.rows = 4,
+    this.chips = false,
     this.padding = const EdgeInsets.fromLTRB(
       AppSpacing.page,
       AppSpacing.sm,
@@ -26,6 +27,9 @@ class SkeletonGroup extends StatelessWidget {
   final bool header;
   final double blockHeight;
   final int rows;
+
+  /// 首页轮播下方的分类胶囊行；骨架与真实首屏对齐靠它。
+  final bool chips;
   final EdgeInsets padding;
 
   @override
@@ -38,6 +42,29 @@ class SkeletonGroup extends StatelessWidget {
       children: [
         if (bannerHeight > 0) ...[
           prism.SkeletonPill(width: double.infinity, height: bannerHeight),
+          const SizedBox(height: AppSpacing.xs),
+          const Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: AppSpacing.xxs,
+            children: [
+              prism.SkeletonPill(width: 16, height: 6),
+              prism.SkeletonPill(width: 6, height: 6),
+              prism.SkeletonPill(width: 6, height: 6),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        if (chips) ...[
+          prism.SkeletonText(width: 80, style: titleStyle),
+          const SizedBox(height: AppSpacing.sm),
+          const Row(
+            spacing: AppSpacing.xs,
+            children: [
+              prism.SkeletonPill(width: 72, height: 36),
+              prism.SkeletonPill(width: 56, height: 36),
+              prism.SkeletonPill(width: 64, height: 36),
+            ],
+          ),
           const SizedBox(height: AppSpacing.lg),
         ],
         if (header) ...[

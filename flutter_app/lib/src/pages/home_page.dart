@@ -73,7 +73,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     return PageBody(
       child: CrossFadeAsync<HomeFeed>(
         value: feed,
-        loading: const SkeletonGroup(bannerHeight: 168, rows: 4),
+        loading: const SkeletonGroup(
+          bannerHeight: 176,
+          rows: 4,
+          chips: true,
+        ),
         onRetry: () => ref.invalidate(homeFeedProvider),
         error: (error, retry) =>
             ErrorState(message: messageOf(error), onRetry: retry),
