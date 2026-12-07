@@ -26,6 +26,10 @@ class PendingMessage {
     this.videoDuration = 0,
     this.videoSize = 0,
     this.createdAt = '',
+    this.at = const [],
+    this.quoteId = 0,
+    this.quoteNickname = '',
+    this.quoteContent = '',
     this.status = SendStatus.pending,
     this.error = '',
   });
@@ -49,6 +53,12 @@ class PendingMessage {
   final int videoDuration;
   final int videoSize;
   final String createdAt;
+
+  /// 待发送的 @ 用户 id（0 表示所有人）；回复引用与本地气泡渲染同源。
+  final List<int> at;
+  final int quoteId;
+  final String quoteNickname;
+  final String quoteContent;
   final SendStatus status;
   final String error;
 
@@ -85,6 +95,10 @@ class PendingMessage {
     videoDuration: videoDuration ?? this.videoDuration,
     videoSize: videoSize ?? this.videoSize,
     createdAt: createdAt,
+    at: at,
+    quoteId: quoteId,
+    quoteNickname: quoteNickname,
+    quoteContent: quoteContent,
     status: status ?? this.status,
     error: error ?? this.error,
   );
@@ -173,6 +187,10 @@ class ChatStore {
     int videoDuration = 0,
     int videoSize = 0,
     String createdAt = '',
+    List<int> at = const [],
+    int quoteId = 0,
+    String quoteNickname = '',
+    String quoteContent = '',
   }) {
     _seq++;
     final pending = PendingMessage(
@@ -193,6 +211,10 @@ class ChatStore {
       videoDuration: videoDuration,
       videoSize: videoSize,
       createdAt: createdAt,
+      at: at,
+      quoteId: quoteId,
+      quoteNickname: quoteNickname,
+      quoteContent: quoteContent,
     );
     _pending.add(pending);
     return pending;
@@ -262,10 +284,10 @@ class ChatStore {
         videoW: pending.videoW,
         videoH: pending.videoH,
         videoDuration: pending.videoDuration,
-        at: const [],
-        quoteId: 0,
-        quoteNickname: '',
-        quoteContent: '',
+        at: pending.at,
+        quoteId: pending.quoteId,
+        quoteNickname: pending.quoteNickname,
+        quoteContent: pending.quoteContent,
         isRecalled: false,
         createdAt:
             createdAt.isNotEmpty ? createdAt : pending.createdAt,

@@ -141,6 +141,15 @@ class SocialMessage {
       ? timeText
       : (createdAt.length >= 16 ? createdAt.substring(11, 16) : '');
 
+  /// 单行预览（列表摘要 / 引用块）：文字优先，其次图片、视频。
+  String get preview => content.trim().isNotEmpty
+      ? content
+      : hasImage
+      ? '[图片]'
+      : isVideo
+      ? '[视频]'
+      : '';
+
   /// 实时撤回只改撤回位，保留原消息（不删行，避免列表跳动）。
   SocialMessage copyWith({bool? isRecalled}) => SocialMessage(
         id: id,

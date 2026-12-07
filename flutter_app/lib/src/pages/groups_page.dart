@@ -1,6 +1,8 @@
-import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
+import 'package:flutter/cupertino.dart'
+    show CupertinoIcons, CupertinoSliverRefreshControl;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/icons/icons.dart' show GlyphIcon, Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
@@ -13,6 +15,8 @@ import '../design/components/unread_badge.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../design/motion/stagger_list.dart';
 import '../models/social.dart';
+import '../realtime/realtime_providers.dart';
+import '../social/group_list_rules.dart';
 import '../social/social_providers.dart';
 import '../theme/tokens.dart';
 import 'group_chat_page.dart';
@@ -32,6 +36,49 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
 
   /// 0 = 群聊，1 = 私聊（与旧版 LiquidSegmentedBar 的默认落点一致）。
   int _tab = 0;
+
+  /// 置顶只在本机生效：服务端 `social_group_public` 没有置顶字段（免打扰有）。
+  Set<int> _pinned = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPins();
+  }
+
+  String get _pinKey =>
+      'group_pins_${ref.read(authSessionProvider).user?.id ?? 0}';
+
+  Future<void> _loadPins() async {
+    final raw =
+        ref.read(sharedPreferencesProvider).getStringList(_pinKey) ??
+        const <String>[];
+    final pins = raw.map(int.tryParse).whereType<int>().toSet();
+    if (!mounted) return;
+    setState(() => _pinned = pins);
+  }
+
+  Future<void> _togglePin(int groupId) async {
+    final next = {..._pinned};
+    if (!next.remove(groupId)) next.add(groupId);
+    setState(() => _pinned = next);
+    await ref.read(sharedPreferencesProvider).setStringList(_pinKey, [
+      for (final id in next) '$id',
+    ]);
+  }
+
+  Future<void> _setMuted(SocialGroup group, bool muted) async {
+    try {
+      await ref
+          .read(fenglingApiProvider)
+          .socialMuteSet(groupId: group.id, muted: muted);
+      if (!mounted) return;
+      ref.invalidate(socialGroupsProvider);
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '设置失败', message: messageOf(error));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,13 +114,16 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                     onRetry: () => ref.invalidate(socialGroupsProvider),
                   ),
                   data: (list) => _GroupsBody(
-                    groups: list,
+                    groups: _pinnedFirst(list),
+                    pinned: _pinned,
                     onRefresh: () async {
                       ref.invalidate(socialGroupsProvider);
                       await ref.read(socialGroupsProvider.future);
                     },
                     onOpen: _open,
                     onJoin: _join,
+                    onTogglePin: _togglePin,
+                    onToggleMute: (group) => _setMuted(group, group.muted != 1),
                   ),
                 ),
                 const PmConversationsList(),
@@ -84,6 +134,12 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
       ),
     );
   }
+
+  /// 置顶在前；两组内部都保持服务端顺序（sort_order / 最后消息时间）。
+  List<SocialGroup> _pinnedFirst(List<SocialGroup> list) => [
+    ...list.where((group) => _pinned.contains(group.id)),
+    ...list.where((group) => !_pinned.contains(group.id)),
+  ];
 
   Future<void> _join(SocialGroup group) async {
     if (_joining) return;
@@ -100,10 +156,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   }
 
   Future<void> _open(SocialGroup group) async {
-    await prism.BaseNavigator.push(
-      context,
-      GroupChatPage(group: group),
-    );
+    await prism.BaseNavigator.push(context, GroupChatPage(group: group));
     if (!mounted) return;
     // 退出后列表未读数归零：进群时已 social_read，回来再拉一次群列表。
     ref.invalidate(socialGroupsProvider);
@@ -113,15 +166,21 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
 class _GroupsBody extends StatelessWidget {
   const _GroupsBody({
     required this.groups,
+    required this.pinned,
     required this.onRefresh,
     required this.onOpen,
     required this.onJoin,
+    required this.onTogglePin,
+    required this.onToggleMute,
   });
 
   final List<SocialGroup> groups;
+  final Set<int> pinned;
   final Future<void> Function() onRefresh;
   final void Function(SocialGroup group) onOpen;
   final void Function(SocialGroup group) onJoin;
+  final void Function(int groupId) onTogglePin;
+  final void Function(SocialGroup group) onToggleMute;
 
   @override
   Widget build(BuildContext context) {
@@ -182,13 +241,14 @@ class _GroupsBody extends StatelessWidget {
                   children: [
                     for (final group in groups)
                       Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.card,
-                        ),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.card),
                         child: _GroupRow(
                           group: group,
+                          pinned: pinned.contains(group.id),
                           onTap: () => onOpen(group),
                           onJoin: () => onJoin(group),
+                          onTogglePin: () => onTogglePin(group.id),
+                          onToggleMute: () => onToggleMute(group),
                         ),
                       ),
                   ],
@@ -205,21 +265,29 @@ class _GroupsBody extends StatelessWidget {
 class _GroupRow extends StatelessWidget {
   const _GroupRow({
     required this.group,
+    required this.pinned,
     required this.onTap,
     required this.onJoin,
+    required this.onTogglePin,
+    required this.onToggleMute,
   });
 
   final SocialGroup group;
+  final bool pinned;
   final VoidCallback onTap;
   final VoidCallback onJoin;
+  final VoidCallback onTogglePin;
+  final VoidCallback onToggleMute;
 
   @override
   Widget build(BuildContext context) {
     final last = group.lastMessage;
     final preview = last == null
         ? (group.description.isEmpty ? '还没有消息' : group.description)
+        : last.summary.isEmpty
+        ? '${last.nickname}：[消息]'
         : '${last.nickname}：${last.summary}';
-    return AppCard(
+    final card = AppCard(
       padding: EdgeInsets.zero,
       onTap: onTap,
       child: ContentListRow(
@@ -234,18 +302,46 @@ class _GroupRow extends StatelessWidget {
         ),
         title: group.name,
         subtitle: preview,
-        badge: group.joined && group.atMe == 1 ? '@我' : null,
         showChevron: false,
-        trailing: _GroupTrailing(group: group, onJoin: onJoin),
+        trailing: _GroupTrailing(group: group, pinned: pinned, onJoin: onJoin),
       ),
+    );
+    if (!group.joined) return card;
+    // 左滑免打扰 / 置顶，参照微信会话列表；未加入的群没有这两个操作。
+    return _SwipeRow(
+      actions: [
+        _SwipeAction(
+          label: group.muted == 1 ? '取消免打扰' : '免打扰',
+          icon: (color) => Icon(
+            group.muted == 1 ? CupertinoIcons.bell : CupertinoIcons.bell_slash,
+            size: 18,
+            color: color,
+          ),
+          tone: _SwipeTone.neutral,
+          onTap: onToggleMute,
+        ),
+        _SwipeAction(
+          label: pinned ? '取消置顶' : '置顶',
+          icon: (color) => GlyphIcon(Glyphs.pin, size: 18, color: color),
+          tone: _SwipeTone.primary,
+          onTap: onTogglePin,
+        ),
+      ],
+      child: card,
     );
   }
 }
 
+/// 右侧尾随：时间 / @我 / 未读徽标（免打扰只显示圆点）/ 置顶小图钉。
 class _GroupTrailing extends StatelessWidget {
-  const _GroupTrailing({required this.group, required this.onJoin});
+  const _GroupTrailing({
+    required this.group,
+    required this.pinned,
+    required this.onJoin,
+  });
 
   final SocialGroup group;
+  final bool pinned;
   final VoidCallback onJoin;
 
   @override
@@ -258,22 +354,78 @@ class _GroupTrailing extends StatelessWidget {
         onPressed: onJoin,
       );
     }
+    final muted = group.muted == 1;
+    final atMe = group.atMe == 1 || group.atAll == 1;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          formatGroupTime(group.lastTime),
+          formatSessionTime(group.lastTime),
           style: prism.AppTextStyle.caption2
               .of(context)
               .copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.xxs),
-        if (group.unread > 0)
-          UnreadBadge(count: group.unread)
-        else
-          const SizedBox(height: 18),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.xxs,
+          children: [
+            if (pinned)
+              GlyphIcon(
+                Glyphs.pin,
+                size: 12,
+                color: scheme.onSurfaceVariant.withValues(alpha: 0.8),
+              ),
+            if (atMe) const _AtMeMark(),
+            if (group.unread > 0)
+              muted ? const _UnreadDot() : UnreadBadge(count: group.unread)
+            else
+              const SizedBox(height: 18),
+          ],
+        ),
       ],
+    );
+  }
+}
+
+/// 「@我」小标记：不占数徽标的位置，独立一眼看出被点名。
+class _AtMeMark extends StatelessWidget {
+  const _AtMeMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: scheme.primary.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadii.pill),
+      ),
+      child: Text(
+        '@我',
+        style: prism.AppTextStyle.caption2
+            .of(context, emphasized: true)
+            .copyWith(color: scheme.primary),
+      ),
+    );
+  }
+}
+
+/// 免打扰群的未读：只给一个圆点，不抢注意力。
+class _UnreadDot extends StatelessWidget {
+  const _UnreadDot();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        color: scheme.onSurfaceVariant.withValues(alpha: 0.55),
+        shape: BoxShape.circle,
+      ),
     );
   }
 }
@@ -285,18 +437,171 @@ class _GroupAvatarFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    final initial = group.name.trim().isEmpty
-        ? '群'
-        : group.name.trim().substring(0, 1);
+    final brightness = prism.Theme.of(context).brightness;
     return Container(
       alignment: Alignment.center,
-      color: scheme.primary.withValues(alpha: 0.14),
+      color: groupAvatarColor(group.name, brightness),
       child: Text(
-        initial,
+        groupInitial(group.name),
         style: prism.AppTextStyle.headline
             .of(context, emphasized: true)
-            .copyWith(color: scheme.primary),
+            .copyWith(color: groupAvatarTextColor(group.name, brightness)),
+      ),
+    );
+  }
+}
+
+enum _SwipeTone { neutral, primary }
+
+class _SwipeAction {
+  const _SwipeAction({
+    required this.label,
+    required this.onTap,
+    required this.tone,
+    required this.icon,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final _SwipeTone tone;
+
+  /// 按钮图标按前景色绘制（色调由 [tone] 决定）。
+  final Widget Function(Color color) icon;
+}
+
+/// 会话行左滑露出操作按钮；点按钮或点行其他位置收起。
+class _SwipeRow extends StatefulWidget {
+  const _SwipeRow({required this.child, required this.actions});
+
+  final Widget child;
+  final List<_SwipeAction> actions;
+
+  @override
+  State<_SwipeRow> createState() => _SwipeRowState();
+}
+
+class _SwipeRowState extends State<_SwipeRow> {
+  static const double _actionWidth = 76;
+
+  double _dx = 0;
+  bool _dragging = false;
+
+  double get _openX => -_actionWidth * widget.actions.length;
+
+  void _close() {
+    if (_dx == 0) return;
+    setState(() => _dx = 0);
+  }
+
+  void _drag(double delta) {
+    final next = (_dx + delta).clamp(_openX, 0.0).toDouble();
+    setState(() {
+      _dragging = true;
+      _dx = next;
+    });
+  }
+
+  void _settle() {
+    setState(() {
+      _dragging = false;
+      _dx = _dx <= _openX / 2 ? _openX : 0;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: AppRadii.circular(AppRadii.card),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: Row(
+              children: [
+                const Spacer(),
+                for (final action in widget.actions)
+                  _SwipeButton(
+                    action: action,
+                    width: _actionWidth,
+                    onDone: _close,
+                  ),
+              ],
+            ),
+          ),
+          GestureDetector(
+            onHorizontalDragUpdate: (details) => _drag(details.delta.dx),
+            onHorizontalDragEnd: (_) => _settle(),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return AnimatedSlide(
+                  offset: Offset(width > 0 ? _dx / width : 0, 0),
+                  duration: _dragging ? Duration.zero : AppMotion.press,
+                  curve: AppMotion.fade,
+                  child: widget.child,
+                );
+              },
+            ),
+          ),
+          if (_dx != 0)
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _close,
+                onHorizontalDragUpdate: (details) => _drag(details.delta.dx),
+                onHorizontalDragEnd: (_) => _settle(),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SwipeButton extends StatelessWidget {
+  const _SwipeButton({
+    required this.action,
+    required this.width,
+    required this.onDone,
+  });
+
+  final _SwipeAction action;
+  final double width;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final primary = action.tone == _SwipeTone.primary;
+    final background = primary
+        ? scheme.primaryContainer
+        : scheme.secondaryContainer;
+    final foreground = primary
+        ? scheme.onPrimaryContainer
+        : scheme.onSecondaryContainer;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        action.onTap();
+        onDone();
+      },
+      child: Container(
+        width: width,
+        alignment: Alignment.center,
+        color: background,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            action.icon(foreground),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              action.label,
+              textAlign: TextAlign.center,
+              style: prism.AppTextStyle.caption2
+                  .of(context, emphasized: true)
+                  .copyWith(color: foreground),
+            ),
+          ],
+        ),
       ),
     );
   }
