@@ -81,6 +81,33 @@ jobs:
         working-directory: flutter_app
         run: flutter pub get
 
+      # pubspec.lock 必须入库：用 ^ 版本范围时，没有 lock 每次解析出的依赖可能不同，
+      # 同一个 commit 构建出的包就不可复现（GPL 也要求可重建对应源码）。
+      # 首次跑（lock 还没入库）只上传；入库后由下一步校验是否被 pub get 改写。
+      - name: 上传依赖锁（pubspec.lock）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubspec-lock-${{ github.run_number }}-${{ github.sha }}
+          path: flutter_app/pubspec.lock
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: 校验依赖锁没有漂移
+        run: |
+          set -euo pipefail
+          if git cat-file -e HEAD:flutter_app/pubspec.lock 2>/dev/null; then
+            if ! git diff --quiet -- flutter_app/pubspec.lock; then
+              echo "::error::flutter pub get 改写了已入库的 pubspec.lock：依赖在漂移。"
+              echo "::error::有意升级依赖时，用同一个 Flutter 版本重新生成 lock 并提交；否则收紧 pubspec.yaml 的版本范围。"
+              git --no-pager diff -- flutter_app/pubspec.lock
+              exit 1
+            fi
+            echo "pubspec.lock 与本次解析结果一致"
+          else
+            echo "::warning::pubspec.lock 还没入库；本次生成的文件已作为 artifact 上传，下载后提交。"
+          fi
+
       # freezed 产物不入库，CI 每次生成；analyze/test/build 都依赖它。
       - name: 生成代码（freezed）
         working-directory: flutter_app
