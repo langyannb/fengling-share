@@ -63,6 +63,52 @@
 | 主色 | M3 tone 40（#8A5023 发闷） | 种子本色（#DE7405） | 种子色重定调到 35~60（深色 50~75） |
 | 默认种子 | 经典蓝 | 橙 | `PresetColor.orange`（0xFFFF8F1F） |
 
+
+## 底栏：照抄 navigation_dock.dart（GPL-3.0）
+
+`lib/src/design/components/app_dock.dart` 现在以 FlClash 的
+`plugins/prism_ui/lib/navigation_dock.dart` 为蓝本重写。前提先查过：
+我们探测到的 prism_ui 提交 `ace24ee` 与 FlClash 0.9.5 的页脚提交 `cae9a43`
+在 `navigation_dock.dart` 与 `liquid_glass.dart` 上 `git diff` 为空 ——
+同一个实现，不存在「版本差」。
+
+照抄的数值：
+
+| 项 | 值 |
+|---|---|
+| 栏高 / 左右浮边 / 栏内 padding | 62dp / 21dp / 4dp |
+| 每格 | 70dp（4 格、短标签时由 `_dockLayout` 算出） |
+| 镜头宽 | 94dp（`_minFourLens`），相邻镜头重叠 24dp |
+| 镜头旅行弹簧 | `SpringDescription.withDurationAndBounce(400ms, bounce 0.15)` |
+| 图标 / 标签 / 间距 / 内容上抬 | 24dp / 10.5dp / 1dp / 1dp |
+| 栏阴影 | `dockShadows`：0.08 shadow @24/8 + 0.04 @3/1 |
+| 玻璃 | `LiquidGlassStyle.pill`：tint `#93F4F4F4`、haze 0.72、hazeBlur 15.6、saturation 2.1、hairline 0.35 |
+| 镜头（玻璃上） | secondary 色阶托盘：浅色 tone 90、深色 tone 4，alpha 0.85 |
+| 镜头（纯色档） | `secondaryContainer` |
+
+三档玻璃：
+
+| 设置 | 渲染 |
+|---|---|
+| 无 | 纯色浮层胶囊 + 栏阴影 |
+| 标准 | `LiquidGlassQuality.standard`：prism 把 haze 换成普通 blur（无折射/色散） |
+| 极致 | `LiquidGlassQuality.ultra`：haze + 折射 + 边缘高光/色散 |
+
+shader 不可用时（`GlassMode.fallback`）走 `_FrostedSurface`：`BackdropFilter`
+标准 8 / 极致 18 的 sigma + 描边强度，三档仍然肉眼可分。
+
+与上游的三处差异（都写在文件头）：
+
+1. 目的地用项目自己的图标 widget（Cupertino），不用 prism 的 `Glyph`；
+2. 保留未读角标（上游 dest 只有 glyph+label）；
+3. shader 缺失时的静态降级分级（上游只会退成纯色，三档在这里会分不清）。
+
+底栏每次渲染会打一行日志，装机后用 logcat 验证：
+
+```
+[dock] glass shader/ultra/glass enabled=true capability=shader 可用
+```
+
 ## 有一处故意和实物不同
 
 FlClash 的选中胶囊是橙底白字（对比度 3.2:1）。本版 `onPrimary` 按 WCAG 算：
