@@ -362,13 +362,10 @@ class _RowDivider extends StatelessWidget {
   final double inset;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Padding(
-      padding: EdgeInsets.only(left: inset, right: AppSpacing.md),
-      child: prism.Divider(height: 1, thickness: 1),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(left: inset, right: AppSpacing.md),
+    child: prism.Divider(height: 1, thickness: 1),
+  );
 }
 
 /// 带缩略图的一行：左缩略图、标签、右侧对勾。
