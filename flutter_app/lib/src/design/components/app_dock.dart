@@ -55,6 +55,11 @@ final SpringDescription _travelSpring = SpringDescription.withDurationAndBounce(
   bounce: 0.15,
 );
 
+/// 按下抬升成玻璃镜头：上游 _liftSpring，250ms、bounce 0。
+final SpringDescription _liftSpring = SpringDescription.withDurationAndBounce(
+  duration: const Duration(milliseconds: 250),
+);
+
 const double _iconSize = 24;
 
 /// 实物里底栏标签的字高约 10.7dp，prism 用 10。
@@ -62,9 +67,6 @@ const double _labelSize = 10.5;
 
 const ({double rest, double reach, double most, double loose, double slack})
 _fourSpread = (rest: 40 / 3, reach: 40, most: 22, loose: 28, slack: 82);
-
-/// 设置里三档玻璃的名字，只用于日志。
-enum _Finish { solid, frosted, glass }
 
 /// 悬浮底栏：62dp 胶囊、左右 21dp、镜头跨格滑动（400ms / bounce 0.15）。
 class AppDock extends StatelessWidget {
@@ -153,7 +155,6 @@ class _DockSurface extends StatelessWidget {
         );
       case GlassMode.fallback:
         return _FrostedSurface(
-          radius: AppRadii.pill,
           blur: ultra ? 18 : 8,
           tint: prism.SurfaceLevel.card
               .colorOf(scheme)
@@ -177,7 +178,6 @@ class _DockSurface extends StatelessWidget {
 
 class _FrostedSurface extends StatelessWidget {
   const _FrostedSurface({
-    required this.radius,
     required this.blur,
     required this.tint,
     required this.rim,
@@ -185,7 +185,6 @@ class _FrostedSurface extends StatelessWidget {
     required this.child,
   });
 
-  final double radius;
   final double blur;
   final Color tint;
   final double rim;
@@ -195,7 +194,7 @@ class _FrostedSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final shape = BorderRadius.circular(radius);
+    final shape = BorderRadius.circular(AppRadii.pill);
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: shape, boxShadow: shadows),
       child: ClipRRect(
@@ -235,6 +234,7 @@ class _DockBar extends StatefulWidget {
 
 class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
   late final _Spring _lens = _Spring(this, _index.toDouble());
+  late final _Spring _lift = _Spring(this, 0);
   List<double> _labelWidths = const [];
   String? _measuredLabels;
   String? _logged;
@@ -255,6 +255,7 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
   @override
   void dispose() {
     _lens.dispose();
+    _lift.dispose();
     super.dispose();
   }
 
@@ -270,14 +271,9 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
   void _logOnce(BuildContext context) {
     final mode = GlassModeScope.modeOf(context);
     final quality = prism.LiquidGlassScope.qualityOf(context);
-    final finish = switch (mode) {
-      GlassMode.shader => _Finish.glass,
-      GlassMode.fallback => _Finish.frosted,
-      GlassMode.off => _Finish.solid,
-    };
     final capability = GlassModeScope.maybeOf(context)?.capability.description;
     final line =
-        '${mode.name}/${quality.name}/${finish.name} '
+        '${mode.name}/${quality.name} '
         'enabled=${prism.LiquidGlassScope.of(context)} capability=$capability';
     if (line == _logged) return;
     _logged = line;
@@ -297,54 +293,78 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
         widget.destinations.map((d) => d.label).join('\u0000')) {
       _measureLabels(labelStyle);
     }
-    return Padding(
-      padding: const EdgeInsets.all(_barPadding),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final layout = _dockLayout(constraints.maxWidth, _labelWidths);
-          final height = constraints.maxHeight;
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              if (widget.destinations.isNotEmpty)
-                AnimatedBuilder(
-                  animation: _lens,
-                  builder: (context, _) {
-                    final width = layout.lensAt(_lens.value);
-                    final left = layout.centerAt(_lens.value) - width / 2;
-                    return Positioned(
-                      left: left,
-                      top: 0,
-                      width: width,
-                      height: height,
-                      child: const _Lens(),
-                    );
-                  },
-                ),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: layout.inset),
-                child: Row(
-                  children: [
-                    for (final (index, destination)
-                        in widget.destinations.indexed)
-                      SizedBox(
-                        width: layout.cells[index],
-                        child: _DockItem(
-                          destination: destination,
-                          labelStyle: labelStyle,
-                          lens: _lens,
-                          layout: layout,
-                          index: index,
-                          selected: index == widget.selectedIndex,
-                          onTap: () => widget.onSelected(index),
+    return Listener(
+      // 只用来推 lift，不参与手势竞争：点击照旧落到各格的 PressSurface。
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _lift.springTo(1, _liftSpring),
+      onPointerUp: (_) => _lift.springTo(0, _liftSpring),
+      onPointerCancel: (_) => _lift.springTo(0, _liftSpring),
+      child: Padding(
+        padding: const EdgeInsets.all(_barPadding),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final layout = _dockLayout(constraints.maxWidth, _labelWidths);
+            final height = constraints.maxHeight;
+            Rect lensRect(double lift) {
+              final position = _lens.value;
+              final width = layout.lensAt(position);
+              final left = layout.centerAt(position) - width / 2;
+              return Rect.fromLTWH(left, 0, width, height);
+            }
+
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (widget.destinations.isNotEmpty)
+                  AnimatedBuilder(
+                    animation: Listenable.merge([_lens, _lift]),
+                    builder: (context, _) {
+                      final rect = lensRect(_lift.value);
+                      return Positioned.fromRect(
+                        rect: rect,
+                        child: _Lens(lift: _lift.value),
+                      );
+                    },
+                  ),
+                if (widget.destinations.isNotEmpty)
+                  AnimatedBuilder(
+                    animation: Listenable.merge([_lens, _lift]),
+                    builder: (context, _) {
+                      if (_lift.value <= 0) return const SizedBox.shrink();
+                      final rect = lensRect(_lift.value);
+                      return Positioned.fromRect(
+                        rect: rect,
+                        child: IgnorePointer(
+                          child: _GlassLens(lift: _lift.value),
                         ),
-                      ),
-                  ],
+                      );
+                    },
+                  ),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: layout.inset),
+                  child: Row(
+                    children: [
+                      for (final (index, destination)
+                          in widget.destinations.indexed)
+                        SizedBox(
+                          width: layout.cells[index],
+                          child: _DockItem(
+                            destination: destination,
+                            labelStyle: labelStyle,
+                            lens: _lens,
+                            layout: layout,
+                            index: index,
+                            selected: index == widget.selectedIndex,
+                            onTap: () => widget.onSelected(index),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -445,10 +465,12 @@ class _DockItem extends StatelessWidget {
   }
 }
 
-/// 镜头本体：玻璃上是一块 secondary 色阶的托盘（浅色 90、深色 4，alpha .85），
-/// 纯色档换成 secondaryContainer，选中项的图标仍是主色。
+/// 镜头托盘：玻璃上是一块 secondary 色阶的托盘（浅色 90、深色 4，alpha .85），
+/// 按下抬升时淡出，交给 [_GlassLens]；纯色档用 secondaryContainer。
 class _Lens extends StatelessWidget {
-  const _Lens();
+  const _Lens({required this.lift});
+
+  final double lift;
 
   @override
   Widget build(BuildContext context) {
@@ -463,8 +485,36 @@ class _Lens extends StatelessWidget {
       color = Color(Hct.from(secondary.hue, secondary.chroma, tone).toInt())
           .withValues(alpha: 0.85);
     }
-    return DecoratedBox(
-      decoration: ShapeDecoration(color: color, shape: prism.AppShape.full),
+    final opacity = mode == GlassMode.off ? 1.0 : 1 - lift.clamp(0.0, 1.0);
+    return Opacity(
+      opacity: opacity,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(color: color, shape: prism.AppShape.full),
+      ),
+    );
+  }
+}
+
+/// 抬起的镜头：一块会折射、带色散边缘的玻璃，照抄上游的 _GlassLens。
+class _GlassLens extends StatelessWidget {
+  const _GlassLens({required this.lift});
+
+  final double lift;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final strength = scheme.brightness == Brightness.dark ? 3.0 : 1.0;
+    final clamped = lift.clamp(0.0, 1.0);
+    return prism.LiquidGlass(
+      style: prism.LiquidGlassStyle.lens(scheme).scale(clamped),
+      shadows: [
+        BoxShadow(
+          color: scheme.shadow.withValues(alpha: 0.055 * strength * clamped),
+          blurRadius: 5,
+          offset: const Offset(0, 8),
+        ),
+      ],
     );
   }
 }
