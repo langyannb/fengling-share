@@ -113,7 +113,7 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
     try {
       final page = await ref
           .read(fenglingApiProvider)
-          .socialGroupMembers(groupId: _group.id, pageSize: 8);
+          .socialGroupMembers(groupId: _group.id, pageSize: 10);
       if (!mounted) return;
       setState(() {
         _preview = page.list;
@@ -443,14 +443,17 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
                   .copyWith(color: scheme.onSurfaceVariant),
             )
           else
-            Row(
-              children: [
-                for (final member in _preview.take(5))
-                  Padding(
-                    padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: _PreviewAvatar(member: member),
-                  ),
-              ],
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final member in _preview.take(10))
+                    Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.sm),
+                      child: _PreviewAvatar(member: member),
+                    ),
+                ],
+              ),
             ),
         ],
       ),
