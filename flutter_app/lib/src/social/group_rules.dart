@@ -32,11 +32,79 @@ String noticeText(String notice) {
   return text.isEmpty ? '暂无公告' : text;
 }
 
-/// 超过这个长度在聊天页只显示摘要，点开看全文。
-const int noticePreviewLimit = 120;
+/// 公告卡收起时大约三行；超过就要给「展开全文」。
+const int noticePreviewLimit = 80;
 
 bool isLongNotice(String notice) =>
     notice.trim().runes.length > noticePreviewLimit;
+
+/// 只有全站管理员能改公告（服务端 `social_group_notice_set` 走 `require_admin()`）。
+bool canEditNotice({required bool isSiteAdmin}) => isSiteAdmin;
+
+/// 群资料页可见的操作项，顺序即页面顺序；[join] 渲染成底部按钮，其余是行。
+enum GroupAction { mute, pin, search, album, allMute, leave, join }
+
+List<GroupAction> groupActionsFor({
+  required bool joined,
+  required bool isSiteAdmin,
+}) => [
+  if (joined) GroupAction.mute,
+  if (joined) GroupAction.pin,
+  GroupAction.search,
+  GroupAction.album,
+  if (joined && isSiteAdmin) GroupAction.allMute,
+  if (joined) GroupAction.leave else GroupAction.join,
+];
+
+/// 成员分组：群主 → 管理员 → 成员，空组不出现，组内保持服务端顺序。
+class MemberSection {
+  const MemberSection({
+    required this.role,
+    required this.label,
+    required this.members,
+  });
+
+  final String role;
+  final String label;
+  final List<SocialGroupMember> members;
+}
+
+List<MemberSection> groupMemberSections(List<SocialGroupMember> members) {
+  String roleOf(SocialGroupMember member) => switch (member.role) {
+    'owner' => 'owner',
+    'admin' => 'admin',
+    _ => 'member',
+  };
+
+  return [
+    for (final role in const ['owner', 'admin', 'member'])
+      if (members.any((member) => roleOf(member) == role))
+        MemberSection(
+          role: role,
+          label: memberRoleLabel(role),
+          members: [
+            for (final member in members)
+              if (roleOf(member) == role) member,
+          ],
+        ),
+  ];
+}
+
+/// 聊天记录搜索：按消息正文匹配，忽略大小写，最新的在前。
+///
+/// 服务端没有消息搜索接口，这里只搜客户端已加载的消息。
+List<SocialMessage> searchGroupMessages(
+  List<SocialMessage> messages,
+  String query,
+) {
+  final keyword = query.trim().toLowerCase();
+  if (keyword.isEmpty) return const [];
+  return [
+    for (final message in messages.reversed)
+      if (!message.isRecalled && message.content.toLowerCase().contains(keyword))
+        message,
+  ];
+}
 
 /// 视频大小校验；超过上限返回人话，否则 null。
 String? videoSizeError({required int maxMb, required int bytes}) {

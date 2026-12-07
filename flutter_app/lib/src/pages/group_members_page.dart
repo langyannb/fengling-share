@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -14,7 +16,7 @@ import 'page_bar.dart';
 
 enum _MemberAction { mute10, mute60, muteForever, unmute, kick }
 
-/// 群成员列表：头像、昵称、群角色、禁言状态；全站管理员可长按/点按操作。
+/// 群成员列表：按群主/管理员/成员分组，可搜索；全站管理员可点按/长按操作。
 class GroupMembersPage extends ConsumerStatefulWidget {
   const GroupMembersPage({
     super.key,
@@ -35,7 +37,11 @@ class GroupMembersPage extends ConsumerStatefulWidget {
 
 class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   final _scroll = ScrollController();
+  final _search = TextEditingController();
   final List<SocialGroupMember> _items = [];
+  Timer? _debounce;
+  String _keyword = '';
+  int _request = 0;
   int _page = 0;
   int _total = 0;
   bool _loading = true;
@@ -53,8 +59,10 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _scroll.removeListener(_maybeLoadMore);
     _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -65,9 +73,23 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
     }
   }
 
+  /// 输入防抖 300ms：停下来才带着 keyword 重拉第一页。
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      final next = value.trim();
+      if (next == _keyword) return;
+      _keyword = next;
+      _reload();
+    });
+  }
+
   Future<void> _reload() async {
+    _request++;
     setState(() {
       _loading = true;
+      _loadingMore = false;
       _error = null;
     });
     _items.clear();
@@ -77,6 +99,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
 
   Future<void> _load({required int page}) async {
     if (_loadingMore) return;
+    final request = _request;
     setState(() {
       _loadingMore = true;
       if (page == 1) _loading = true;
@@ -88,8 +111,9 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
             groupId: widget.groupId,
             page: page,
             pageSize: 30,
+            keyword: _keyword,
           );
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         if (page == 1) _items.clear();
         _items.addAll(result.list);
@@ -99,13 +123,15 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
         _error = null;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
         _error = messageOf(error);
       });
     } finally {
-      if (mounted) setState(() => _loadingMore = false);
+      if (mounted && request == _request) {
+        setState(() => _loadingMore = false);
+      }
     }
   }
 
@@ -220,7 +246,26 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
         title: widget.groupName.isEmpty ? '群成员' : '${widget.groupName} · 成员',
         leading: PageBar.back(context),
       ),
-      body: PageBody(child: _body(context)),
+      body: PageBody(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.xs,
+                AppSpacing.page,
+                AppSpacing.xs,
+              ),
+              child: prism.SearchField(
+                controller: _search,
+                hintText: '搜索昵称或用户名',
+                onChanged: _onQueryChanged,
+              ),
+            ),
+            Expanded(child: _body(context)),
+          ],
+        ),
+      ),
     );
   }
 
@@ -247,36 +292,59 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
       return ErrorState(message: _error!, onRetry: _reload);
     }
     if (_items.isEmpty) {
-      return const EmptyState(
-        label: '还没有成员',
-        description: '有人加入群聊后会出现在这里。',
+      return EmptyState(
+        label: _keyword.isEmpty ? '还没有成员' : '没找到相关成员',
+        description: _keyword.isEmpty
+            ? '有人加入群聊后会出现在这里。'
+            : '换个昵称或用户名再搜。',
       );
     }
-    return ListView.separated(
+    final entries = _entries();
+    return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.page,
-        AppSpacing.sm,
+        AppSpacing.xxs,
         AppSpacing.page,
         AppSpacing.xxl,
       ),
-      itemCount: _items.length + 1,
-      separatorBuilder: (context, _) => const SizedBox(height: AppSpacing.xxs),
+      itemCount: entries.length + 1,
       itemBuilder: (context, index) {
-        if (index == _items.length) return _footer(context);
-        final member = _items[index];
-        final canTap = canModerateMember(
-          isSiteAdmin: widget.isAdmin,
-          target: member,
-          myId: widget.myId,
-        );
-        return AppCard(
-          onTap: canTap ? () => _openActions(member) : null,
-          padding: EdgeInsets.zero,
-          child: _MemberRow(member: member),
+        if (index == entries.length) return _footer(context);
+        final entry = entries[index];
+        if (entry is MemberSection) return _SectionHeader(section: entry);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+          child: _memberCard(entry as SocialGroupMember),
         );
       },
     );
+  }
+
+  /// 分组后的扁平列表：分组标题与成员交替，直接交给 ListView.builder。
+  List<Object> _entries() {
+    final entries = <Object>[];
+    for (final section in groupMemberSections(_items)) {
+      entries
+        ..add(section)
+        ..addAll(section.members);
+    }
+    return entries;
+  }
+
+  Widget _memberCard(SocialGroupMember member) {
+    final canTap = canModerateMember(
+      isSiteAdmin: widget.isAdmin,
+      target: member,
+      myId: widget.myId,
+    );
+    final card = AppCard(
+      onTap: canTap ? () => _openActions(member) : null,
+      padding: EdgeInsets.zero,
+      child: _MemberRow(member: member),
+    );
+    if (!canTap) return card;
+    return GestureDetector(onLongPress: () => _openActions(member), child: card);
   }
 
   Widget _footer(BuildContext context) {
@@ -292,7 +360,7 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
         padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Center(
           child: Text(
-            '共 $_total 位成员',
+            _keyword.isEmpty ? '共 $_total 位成员' : '找到 $_total 位成员',
             style: prism.AppTextStyle.caption2
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -307,6 +375,42 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
   }
 }
 
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader({required this.section});
+
+  final MemberSection section;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        0,
+        AppSpacing.sm,
+        0,
+        AppSpacing.xs,
+      ),
+      child: Row(
+        children: [
+          Text(
+            section.label,
+            style: prism.AppTextStyle.caption1
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(width: AppSpacing.xxs),
+          Text(
+            '${section.members.length}',
+            style: prism.AppTextStyle.caption2
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MemberRow extends StatelessWidget {
   const _MemberRow({required this.member});
 
@@ -315,9 +419,8 @@ class _MemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final initial = member.displayName.trim().isEmpty
-        ? '?'
-        : member.displayName.trim().substring(0, 1);
+    final name = member.displayName.trim();
+    final initial = name.isEmpty ? '?' : String.fromCharCode(name.runes.first);
     final mute = muteStatusText(member);
     return prism.ListRow(
       leading: SizedBox.square(
