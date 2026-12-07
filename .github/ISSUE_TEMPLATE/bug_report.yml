@@ -1,0 +1,130 @@
+name: Bug 报告
+description: App 崩溃、功能异常、显示错误或安装/升级问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先搜索现有 Issue，确认不是重复问题。
+        安全漏洞不要发在这里，请走 [安全策略](https://github.com/langyannb/fengling-share/security/policy) 里的私密报告入口。
+
+  - type: checkboxes
+    id: preflight
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索过现有 Issue，没有发现相同问题
+          required: true
+        - label: 这个问题不是安全漏洞
+          required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App 版本
+      description: 在「我的 → 关于」里复制版本号与构建号
+      placeholder: 例如 1.1.29（167）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-source
+    attributes:
+      label: 安装来源
+      options:
+        - GitHub Release 的 APK
+        - GitHub Actions 的构建产物
+        - 自行从源码构建
+        - 从旧版覆盖升级
+        - 其它
+    validations:
+      required: true
+
+  - type: dropdown
+    id: abi
+    attributes:
+      label: 设备架构
+      description: 发布包只支持 arm64-v8a
+      options:
+        - arm64-v8a（64 位 ARM）
+        - armeabi-v7a（32 位 ARM）
+        - x86 / x86_64（模拟器）
+        - 不确定
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: 设备型号
+      description: 设置 → 关于手机 里的型号，或 adb shell getprop ro.product.model
+      placeholder: 例如 OnePlus PHK110
+    validations:
+      required: true
+
+  - type: input
+    id: android-version
+    attributes:
+      label: Android 版本
+      description: 例如 Android 16 / API 36；定制系统请写清 ROM 名称
+      placeholder: 例如 Android 16
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 从启动 App 开始，一步步写到问题出现
+      placeholder: |
+        1. 打开 App，登录……
+        2. 进入「群组」……
+        3. 点击……
+        4. 看到……
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 有报错文案或崩溃弹窗请原样贴出
+    validations:
+      required: true
+
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 发生频率
+      options:
+        - 每次都能复现
+        - 经常出现
+        - 偶尔出现
+        - 只出现过一次
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志
+      description: 可选。连上设备后运行 `adb logcat -s flutter`，复现后把相关片段贴进来
+      render: text
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: 截图 / 录屏 / 补充信息
+      description: 可直接拖入图片；说明是否改过服务器地址、是否开了通知/保活权限
+    validations:
+      required: false
