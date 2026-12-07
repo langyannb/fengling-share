@@ -134,7 +134,7 @@ class ChatMessageRow extends StatelessWidget {
                         ),
                       ),
                     _bubble(context, mine: mine),
-                    _statusLine(context, time: time, showTime: showTime),
+                    _statusLine(context),
                   ],
                 ),
               ),
@@ -284,20 +284,17 @@ class ChatMessageRow extends StatelessWidget {
         : bubble;
   }
 
-  Widget _statusLine(
-    BuildContext context, {
-    required String time,
-    required bool showTime,
-  }) {
+  Widget _statusLine(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final failed = entry.status == SendStatus.failed;
     final pending = entry.status == SendStatus.pending;
     final error = entry.pending?.error ?? '';
+    // 时间只在组首上方显示一次（build 里的锚点）；成功消息下面不再重复。
     final label = failed
         ? '发送失败 · 点击重试'
         : pending
         ? '发送中…'
-        : (showTime ? '' : time);
+        : '';
     if (label.isEmpty && error.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 2),

@@ -92,7 +92,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     final categories = topCategories(feed.categories);
     return ScrollGlassWatcher(
       child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         slivers: [
           CupertinoSliverRefreshControl(onRefresh: _refresh),
           SliverList.list(

@@ -30,7 +30,7 @@ import 'page_bar.dart';
 import 'web_page.dart';
 
 /// 详情页：折叠头图、截图、整合包/子包、网盘链接（link_click）、和谐反馈。
-class AppDetailPage extends ConsumerWidget {
+class AppDetailPage extends ConsumerStatefulWidget {
   const AppDetailPage({super.key, required this.appId, this.heroScope});
 
   final int appId;
@@ -39,64 +39,112 @@ class AppDetailPage extends ConsumerWidget {
   final String? heroScope;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final detail = ref.watch(appDetailProvider(appId));
+  ConsumerState<AppDetailPage> createState() => _AppDetailPageState();
+}
+
+class _AppDetailPageState extends ConsumerState<AppDetailPage> {
+  final _scroll = ScrollController();
+
+  /// 头图标题淡完的位置：滚过这里改由 bar 标题接管，避免两个标题同时在屏。
+  static const _barTitleOffset = 180.0;
+  bool _showBarTitle = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final show = _scroll.hasClients && _scroll.offset > _barTitleOffset;
+    if (show != _showBarTitle) setState(() => _showBarTitle = show);
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_onScroll);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = ref.watch(appDetailProvider(widget.appId));
     final app = detail.asData?.value.app;
     return prism.PrismScaffold(
-      bar: PageBar(title: app?.name ?? '软件详情'),
+      // 返回键固定在 bar 里：头图收起时图标不会压到它。
+      bar: PageBar(
+        title: _showBarTitle ? (app?.name ?? '软件详情') : null,
+        leading: PageBar.back(context),
+      ),
       body: PageBody(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: CrossFadeAsync<AppDetail>(
-                value: detail,
-                loading: const SkeletonGroup(
-                  header: true,
-                  blockHeight: 220,
-                  rows: 3,
-                ),
-                onRetry: () => ref.invalidate(appDetailProvider(appId)),
-                error: (error, retry) =>
-                    ErrorState(message: messageOf(error), onRetry: retry),
-                data: (data) => _DetailBody(detail: data, heroScope: heroScope),
-              ),
-            ),
-            // 返回按钮浮在头图上，滚动后也留在左上角。
-            Positioned(
-              left: AppSpacing.xs,
-              top: AppSpacing.xs,
-              child: _headerBack(context),
-            ),
-          ],
+        child: CrossFadeAsync<AppDetail>(
+          value: detail,
+          loading: const SkeletonGroup(
+            header: true,
+            blockHeight: 220,
+            rows: 3,
+          ),
+          onRetry: () => ref.invalidate(appDetailProvider(widget.appId)),
+          error: (error, retry) =>
+              ErrorState(message: messageOf(error), onRetry: retry),
+          data: (data) => _DetailBody(
+            detail: data,
+            heroScope: widget.heroScope,
+            controller: _scroll,
+          ),
         ),
       ),
     );
   }
 }
 
-class _DetailBody extends StatelessWidget {
-  const _DetailBody({required this.detail, required this.heroScope});
+class _DetailBody extends StatefulWidget {
+  const _DetailBody({
+    required this.detail,
+    required this.heroScope,
+    required this.controller,
+  });
 
   final AppDetail detail;
   final String? heroScope;
+  final ScrollController controller;
+
+  @override
+  State<_DetailBody> createState() => _DetailBodyState();
+}
+
+class _DetailBodyState extends State<_DetailBody> {
+  /// 内容比视口矮时补的空白：让头图能滚到完全收起，而不是停在半截。
+  double _bottomFiller = 0;
 
   @override
   Widget build(BuildContext context) {
-    final app = detail.app;
+    final app = widget.detail.app;
     final scheme = prism.Theme.of(context).colorScheme;
     final meta = [
       if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
       if (app.rating > 0) '评分 ${app.rating.toStringAsFixed(1)}',
     ].join(' · ');
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _bottomFiller > 0) return;
+      final position = widget.controller.hasClients
+          ? widget.controller.position
+          : null;
+      if (position == null || !position.hasContentDimensions) return;
+      final need = CollapsingHeader.defaultHeight - position.maxScrollExtent;
+      if (need > 0) setState(() => _bottomFiller = need + 1);
+    });
     return ScrollGlassWatcher(
       child: CustomScrollView(
+        controller: widget.controller,
         slivers: [
           CollapsingHeader(
             image: _HeaderBackdrop(app: app),
             icon: AppHero(
-              scope: heroScope ?? '',
+              scope: widget.heroScope ?? '',
               appId: app.id,
-              enabled: heroScope != null,
+              enabled: widget.heroScope != null,
               child: _AppIcon(app: app),
             ),
             title: app.name,
@@ -204,37 +252,37 @@ class _DetailBody extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (detail.parentPack != null) ...[
+                if (widget.detail.parentPack != null) ...[
                   const SizedBox(height: AppSpacing.card),
                   AppCard(
                     padding: EdgeInsets.zero,
                     onTap: () => prism.BaseNavigator.push(
                       context,
-                      AppDetailPage(appId: detail.parentPack!.id),
+                      AppDetailPage(appId: widget.detail.parentPack!.id),
                     ),
                     child: ContentListRow(
                       leading: SizedBox.square(
                         dimension: 44,
                         child: FadeInImageBox(
-                          url: detail.parentPack!.icon,
+                          url: widget.detail.parentPack!.icon,
                           radius: AppRadii.small,
                         ),
                       ),
-                      title: detail.parentPack!.name,
+                      title: widget.detail.parentPack!.name,
                       subtitle: '整合包 · 这里是其中的一个子项',
                       badge: '整合包',
                     ),
                   ),
                 ],
-                if (detail.packItems.isNotEmpty) ...[
+                if (widget.detail.packItems.isNotEmpty) ...[
                   const SizedBox(height: AppSpacing.section),
                   SectionTitle(
                     '整合包子项',
-                    trailing: '${detail.packItems.length} 个',
+                    trailing: '${widget.detail.packItems.length} 个',
                   ),
                   StaggerList(
                     children: [
-                      for (final item in detail.packItems)
+                      for (final item in widget.detail.packItems)
                         Padding(
                           padding: const EdgeInsets.only(
                             bottom: AppSpacing.card,
@@ -245,8 +293,8 @@ class _DetailBody extends StatelessWidget {
                   ),
                 ],
                 const SizedBox(height: AppSpacing.section),
-                SectionTitle('下载', trailing: '${detail.panLinks.length} 个链接'),
-                if (detail.panLinks.isEmpty)
+                SectionTitle('下载', trailing: '${widget.detail.panLinks.length} 个链接'),
+                if (widget.detail.panLinks.isEmpty)
                   Text(
                     '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。',
                     style: prism.AppTextStyle.footnote
@@ -256,7 +304,7 @@ class _DetailBody extends StatelessWidget {
                 else
                   StaggerList(
                     children: [
-                      for (final link in detail.panLinks)
+                      for (final link in widget.detail.panLinks)
                         Padding(
                           padding: const EdgeInsets.only(
                             bottom: AppSpacing.card,
@@ -290,6 +338,7 @@ class _DetailBody extends StatelessWidget {
               ],
             ),
           ),
+          SliverToBoxAdapter(child: SizedBox(height: _bottomFiller)),
         ],
       ),
     );
@@ -385,21 +434,6 @@ class _IconFallback extends StatelessWidget {
       ),
     );
   }
-}
-
-Widget _headerBack(BuildContext context) {
-  return ClipOval(
-    child: DecoratedBox(
-      decoration: const BoxDecoration(
-        color: Color(0x40000000),
-        shape: BoxShape.circle,
-      ),
-      child: IconTheme(
-        data: const IconThemeData(color: Color(0xFFFFFFFF)),
-        child: PageBar.back(context),
-      ),
-    ),
-  );
 }
 
 class _PackItemRow extends StatelessWidget {

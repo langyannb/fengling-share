@@ -179,6 +179,7 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
               _LotteryReel(
                 spin: _spin,
                 curve: _spinCurve,
+                spinning: controller.phase == LotteryPhase.spinning,
                 resultLabel: result?.prizeName ?? info.emptyText,
                 labels: [
                   for (final prize in info.prizes)
@@ -313,6 +314,7 @@ class _LotteryReel extends StatelessWidget {
   const _LotteryReel({
     required this.spin,
     required this.curve,
+    required this.spinning,
     required this.labels,
     required this.resultLabel,
   });
@@ -322,13 +324,18 @@ class _LotteryReel extends StatelessWidget {
 
   final AnimationController spin;
   final Animation<double> curve;
+
+  /// 只有真在转的时候才显示「抽奖中」；空池是「暂无可抽奖项」。
+  final bool spinning;
   final List<String> labels;
   final String resultLabel;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final pool = labels.isEmpty ? const ['抽奖中', '…'] : labels;
+    final pool = labels.isEmpty
+        ? [spinning ? '抽奖中' : '暂无可抽奖项']
+        : labels;
     final finalLabel = resultLabel.trim().isEmpty ? '谢谢参与' : resultLabel;
     final items = <String>[for (var i = 0; i < loops; i++) ...pool, finalLabel];
     final distance = (items.length - 1) * itemHeight;

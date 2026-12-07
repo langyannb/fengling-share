@@ -16,8 +16,11 @@ class CollapsingHeader extends StatelessWidget {
     this.badge,
     this.icon,
     this.leading,
-    this.height = 240,
+    this.height = defaultHeight,
   });
+
+  /// 头图展开高度；详情页用它算「内容不够长时要补多少底部空白」。
+  static const double defaultHeight = 240;
 
   /// 铺满头图的背景（可以是渐变 + 大图标）。
   final Widget image;
