@@ -181,6 +181,9 @@ class _LivePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final mode = controller.glassMode;
+    // 深色下用容器色阶做背景：primary/tertiary 在深色是高亮的，直接铺满
+    // 会把玻璃卡片洗成一块白。
+    final dark = scheme.brightness == Brightness.dark;
     return Container(
       height: 236,
       padding: const EdgeInsets.all(AppSpacing.md),
@@ -188,7 +191,9 @@ class _LivePreview extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [scheme.primary, scheme.secondary, scheme.tertiary],
+          colors: dark
+              ? [scheme.primaryContainer, scheme.tertiaryContainer]
+              : [scheme.primary, scheme.secondary, scheme.tertiary],
         ),
         borderRadius: BorderRadius.circular(AppRadii.lg),
       ),

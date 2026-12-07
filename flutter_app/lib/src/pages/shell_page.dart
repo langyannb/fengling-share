@@ -99,16 +99,15 @@ class _TabStack extends StatelessWidget {
             excluding: i != index,
             child: ExcludeSemantics(
               excluding: i != index,
-              child: TickerMode(
-                enabled: i == index,
-                child: AnimatedOpacity(
-                  opacity: i == index ? 1 : 0,
-                  duration: disableAnimationsOf(context)
-                      ? Duration.zero
-                      : AppMotion.enter,
-                  curve: AppMotion.fade,
-                  child: child,
-                ),
+              child: AnimatedOpacity(
+                opacity: i == index ? 1 : 0,
+                duration: disableAnimationsOf(context)
+                    ? Duration.zero
+                    : AppMotion.enter,
+                curve: AppMotion.fade,
+                // 淡出动画必须在 TickerMode 外面：包在里面的话，切走的那一页
+                // ticker 立刻被停，淡出冻在 1，两页会一直叠着画。
+                child: TickerMode(enabled: i == index, child: child),
               ),
             ),
           ),
