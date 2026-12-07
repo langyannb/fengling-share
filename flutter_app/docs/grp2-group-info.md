@@ -91,7 +91,11 @@
 
 ## 六、CI
 
-（待跑）
+Flutter run `47877322719`（commit `3730095`，分支 `feat/grp2`）：
+
+- `flutter analyze`：error=0、warning=0、info=0，`issues=0 exit=0`；
+- `flutter test`：`+376: All tests passed!`；
+- `flutter build apk --debug` / `--release`：两个 APK 均构建成功（release 21.9MB）。
 
 ## 七、真机截图
 
