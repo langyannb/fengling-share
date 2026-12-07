@@ -312,11 +312,13 @@ gh release delete-asset v1.1.30 fengling-1.1.30-arm64-v8a.apk --yes
   Dart AOT 符号仍未混淆（构建没传 `--obfuscate`），但 GPL 全开源，混淆不用于保护
   逻辑；R8 的名字压缩顺带减小 dex，去掉反而变大。
 - **Release 只出 arm64-v8a（2026-12-07 起）**：体积大头是 `libflutter.so` +
-  `libapp.so`，单 ABI 已经去掉另外两份引擎。arm64 包实测 <SIZE> 字节（lib/ <LIB>，
-  占 <PCT>）；通用包曾是 `58,846,769` 字节。32 位 ARM 与 x86 模拟器不再提供安装包：
-  32 位设备占比极低，x86_64 只有模拟器/极少数 x86 平板会用，多一个附件容易被错装；
-  需要的开发者用 debug 包或本地构建。客户端 `version.apks` 数组与按 ABI 选包能力保留，
-  服务端继续只下发 arm64 一项即可。要再小可上 AAB，但 GitHub 直发用不上。
+  `libapp.so`，单 ABI 已经去掉另外两份引擎。arm64 包实测 `21,729,509` 字节
+  （lib/ `19,220,160`，占 88.5%；`libapp.so` 7,734,232 + `libflutter.so`
+  11,346,352 + 两个小库）；通用包曾是 `58,846,769` 字节。32 位 ARM 与 x86 模拟器
+  不再提供安装包：32 位设备占比极低，x86_64 只有模拟器/极少数 x86 平板会用，
+  多一个附件容易被错装；需要的开发者用 debug 包或本地构建。客户端 `version.apks`
+  数组与按 ABI 选包能力保留，服务端继续只下发 arm64 一项即可。要再小可上 AAB，
+  但 GitHub 直发用不上。
 - **Flutter 3.50.1 起 `--target-platform` 不再限制 APK 内的 `lib/`**：只用
   `flutter build apk --target-platform android-arm64` 仍然打出三 ABI 的胖包（实测
   2026-12-07：`lib/` 里有 arm64-v8a/armeabi-v7a/x86_64）。单 ABI 产物要靠
