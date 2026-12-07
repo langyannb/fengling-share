@@ -98,7 +98,8 @@
 ## 六、真机验证（PHK110 / Android 16，1240x2772）
 
 自建测试群「GRP1 测试群」（id 68），造了 12-05 / 12-06 / 12-07 / 12-08 四天的消息，
-未读基线 2（最后两条未读，最后一条 `at_users=1`），验证后删群。
+未读基线 2（最后两条未读，最后一条 `at_users=1`）。验收后已删除测试群与两个测试账号
+（`admin_group_delete`，库里 `social_groups` / `social_messages` / 成员与已读行均已清空）。
 
 截图取自 `a8e0f7c` / `d382abb` 的 release 包：群列表行来自 `d382abb`，聊天页来自
 `a8e0f7c`（两次之间只改过 `groups_page.dart`）。设备当时与另一个 UI 会话共用，
