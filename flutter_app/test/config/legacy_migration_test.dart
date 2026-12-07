@@ -23,16 +23,14 @@ class _FakeThemeSource implements LegacyThemeSource {
 }
 
 class _FakeDownloadsSource implements LegacyDownloadsSource {
-  _FakeDownloadsSource(this.raw, {this.throwError = false});
+  _FakeDownloadsSource(this.raw);
 
   final String? raw;
-  final bool throwError;
   int calls = 0;
 
   @override
   Future<String?> read() async {
     calls++;
-    if (throwError) throw StateError('channel down');
     return raw;
   }
 }
@@ -170,7 +168,6 @@ void main() {
   });
 
   test('坏 JSON / 类型不匹配：跳过坏条目，不抛异常', () async {
-    final prefs = await _prefs(<String, Object>{});
     final tasks = jsonEncode([
       'not-a-task',
       {'id': '5', 'fileName': 'str-id.apk', 'state': 123, 'totalBytes': '100'},
