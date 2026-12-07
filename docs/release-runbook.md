@@ -51,6 +51,11 @@ git show v1.1.29:flutter_app/pubspec.yaml | grep '^version:'  # Flutter tag 从 
 - [ ] `CHANGELOG.md` 有本版本小节（`## [<versionName>] - ...`），正文是用户能读懂的
       变化，不是提交标题堆。
 
+依赖锁：`flutter_app/pubspec.lock` 已入库，CI 在 `flutter pub get` 后校验它没有被
+改写，发布流水线打 tag 后也校验。有意升级依赖时必须用同一个 Flutter 3.50.1 重新生成
+lock，并与 `pubspec.yaml` 同 commit 提交。当前 `prism_ui` 的 `ref` 与 `resolved-ref`
+都是 `ace24ee…`，确认锁在固定 commit。
+
 ### 构建与迁移
 
 - [ ] 依赖与代码生成通过：`flutter pub get` → `dart run build_runner build --delete-conflicting-outputs`
@@ -258,11 +263,6 @@ Release 只能停在草稿/内测，不得 Publish。** 本手册的目的就是
 
 ## 8. 发布前仍缺的东西（已知限制，别当成已完成）
 
-- **`pubspec.lock` 已入库，CI 会拦依赖漂移**：`flutter-build.yml` 在
-  `flutter pub get` 后上传 lock 并校验工作区没有改动；`release.yml` 在打 tag 后
-  用同样的方式校验。有意升级依赖时，必须用同一个 Flutter 3.50.1 重新生成 lock，
-  并与 `pubspec.yaml` 放在同一个 commit 提交，否则流水线失败。当前 lock 里
-  `prism_ui` 的 `ref` 与 `resolved-ref` 都是 `ace24ee…`，确认锁在固定 commit。
 - **release 的 Java/Kotlin 层已经开了 R8，不是「未开混淆」**：Flutter 3.50.1 的
   Gradle 插件在 release 上默认设置 `isMinifyEnabled = true` +
   `isShrinkResources = true`，并使用 `proguard-android-optimize.txt`
