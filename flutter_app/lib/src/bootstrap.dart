@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config/migration_bridge.dart';
 import 'config/server_config.dart';
+import 'realtime/native_bridge.dart';
 import 'realtime/ws_cursor_store.dart';
 import 'storage/auth_store.dart';
 import 'theme/glass.dart';
@@ -18,12 +19,16 @@ class BootstrapResult {
     required this.theme,
     required this.glassCapability,
     this.systemColors,
+    this.nativeTransport = false,
   });
 
   final SharedPreferences prefs;
   final ThemeState theme;
   final GlassCapability glassCapability;
   final SystemColors? systemColors;
+
+  /// 原生实时层（M4-1）是否可用；决定 `realtimeConnectionProvider` 走桥还是 Dart 直连。
+  final bool nativeTransport;
 }
 
 /// 启动期初始化：配置（缓存/内置默认）-> 旧登录态迁移 -> 实时游标迁移 ->
@@ -52,6 +57,8 @@ Future<BootstrapResult> bootstrap() async {
   // 两者都失败即降级，不会阻塞首帧超过超时。
   final systemColors = await MethodChannelSystemColorSource().read();
   final glassCapability = await probeGlassCapability();
+  // 原生层不在（桌面 / 单测 / 未编译桥）会立刻抛 MissingPluginException，最多等 1 秒。
+  final nativeTransport = await PlatformNativeBridge.probe();
 
   unawaited(ServerConfig.refresh());
   return BootstrapResult(
@@ -59,5 +66,6 @@ Future<BootstrapResult> bootstrap() async {
     theme: themeStore.load(),
     glassCapability: glassCapability,
     systemColors: systemColors,
+    nativeTransport: nativeTransport,
   );
 }

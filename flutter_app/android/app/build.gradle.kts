@@ -66,4 +66,6 @@ dependencies {
     // 安装下载的 APK 走 FileProvider；Flutter embedding 不保证把它传递到，
     // 显式声明一行，版本交给 Gradle 取插件要求的最高版本。
     implementation("androidx.core:core-ktx:1.15.0")
+    // M4-1 原生实时层：WS 长连接与旧版 Kotlin 客户端同一个实现（OkHttp WebSocket）。
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

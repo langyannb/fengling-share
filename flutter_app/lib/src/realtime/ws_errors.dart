@@ -26,6 +26,9 @@ enum RealtimeErrorKind {
 
   /// 补拉失败（HTTP 错误）。连接不受影响。
   catchUp,
+
+  /// 原生前台服务被系统限额（targetSdk 37 的 dataSync 24h/6h），后台连接已暂停。
+  keepalive,
 }
 
 class RealtimeException implements Exception {
