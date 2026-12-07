@@ -316,6 +316,22 @@ class RecallEvent extends RealtimeEvent {
       );
 }
 
+/// `notify_tap` 帧：原生在点通知进入时补发一次导航目标（不是服务端帧）。
+///
+/// 冷启动由 `consumeLaunchIntent` 取，热启动由原生立刻推这一帧；两条路径最终都落到
+/// `NotificationTapHost`，由它决定跳私聊还是群。
+class NotifyTapEvent extends RealtimeEvent {
+  const NotifyTapEvent({this.pmConvId = 0, this.groupId = 0});
+
+  final int pmConvId;
+  final int groupId;
+
+  factory NotifyTapEvent.fromData(Map<String, dynamic> data) => NotifyTapEvent(
+        pmConvId: JsonConvert.intOr(data['pmConvId']),
+        groupId: JsonConvert.intOr(data['groupId']),
+      );
+}
+
 /// 客户端 `send` 帧的负载（`SendData`，字段名逐个对齐 Go 的 json tag）。
 ///
 /// 服务端校验：必须有 `client_msg_id`（≤64 字符）、`group_id`/`to_user`/`conv_id`

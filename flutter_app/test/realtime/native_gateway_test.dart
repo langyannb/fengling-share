@@ -108,6 +108,22 @@ class FakeNativeBridge implements NativeBridge {
     calls.add('openSettings:$target');
     return true;
   }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
+    calls.add('requestNotificationPermission');
+    return true;
+  }
+
+  ({int pmConvId, int groupId})? launchTarget;
+
+  @override
+  Future<({int pmConvId, int groupId})?> consumeLaunchIntent() async {
+    calls.add('consumeLaunchIntent');
+    final target = launchTarget;
+    launchTarget = null;
+    return target;
+  }
 }
 
 class FakeCatchUp implements CatchUpSource {
@@ -189,6 +205,28 @@ void main() {
     expect((events[0] as PmMessageEvent).convId, 3);
     expect(events[1], isA<GroupMessageEvent>());
     expect((events[1] as GroupMessageEvent).groupId, 5);
+
+    await sub.cancel();
+    await gateway.dispose();
+  });
+
+  test('点通知的 notify_tap 帧变成 NotifyTapEvent', () async {
+    final bridge = FakeNativeBridge()
+      ..launchTarget = (pmConvId: 12, groupId: 0);
+    final gateway = await build(bridge: bridge);
+    final events = <RealtimeEvent>[];
+    final sub = gateway.events.listen(events.add);
+
+    bridge.push({
+      'type': 'notify_tap',
+      'data': {'pmConvId': 12, 'groupId': 0},
+    });
+
+    await waitUntil(() => events.isNotEmpty);
+    expect(events.single, isA<NotifyTapEvent>());
+    expect((events.single as NotifyTapEvent).pmConvId, 12);
+    expect(await bridge.consumeLaunchIntent(), (pmConvId: 12, groupId: 0));
+    expect(await bridge.consumeLaunchIntent(), isNull);
 
     await sub.cancel();
     await gateway.dispose();

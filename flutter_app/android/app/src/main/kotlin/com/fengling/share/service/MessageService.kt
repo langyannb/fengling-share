@@ -14,6 +14,7 @@ import android.os.IBinder
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.fengling.share.AppVisibility
 import com.fengling.share.data.NativeSession
 import com.fengling.share.data.StreamCursor
 import com.fengling.share.receiver.KeepAliveReceiver
@@ -226,7 +227,14 @@ class MessageService : Service() {
     private fun ensureWorker() {
         if (worker?.isAlive == true) return
         stopping = false
-        worker = Thread({ streamLoop() }, "fls-ws").apply {
+        worker = Thread({
+            // 未捕获异常会顺着 Android 的默认 handler 杀掉整个进程，这里兜住
+            try {
+                streamLoop()
+            } catch (t: Throwable) {
+                Log.w(TAG, "连接线程异常退出", t)
+            }
+        }, "fls-ws").apply {
             isDaemon = true
             start()
         }
@@ -310,7 +318,12 @@ class MessageService : Service() {
             val beganAt = System.currentTimeMillis()
             val opened = runCatching { open(conn, endpoint) }.getOrDefault(false)
             if (opened) {
-                conn.latch.await()
+                try {
+                    conn.latch.await()
+                } catch (_: InterruptedException) {
+                    // onDestroy 的 interrupt()：服务要走了，按连接已结束处理
+                    finish(conn)
+                }
             }
             stopHeartbeat()
             socket = null
@@ -402,9 +415,10 @@ class MessageService : Service() {
             Log.w(TAG, "WS 帧不是 JSON（已丢弃）")
             return
         }
-        when (obj.optString("type")) {
+        val type = obj.optString("type")
+        val data = obj.optJSONObject("data")
+        when (type) {
             "hello" -> {
-                val data = obj.optJSONObject("data")
                 val cursor = data?.optJSONObject("cursor")
                 if (cursor != null) {
                     // 本地游标非零时绝不覆盖，否则会跳过断线期间的消息
@@ -418,17 +432,69 @@ class MessageService : Service() {
                 startHeartbeat(webSocket, conn, data?.optInt("heartbeat_sec", 15) ?: 15)
             }
 
-            "pm" -> obj.optJSONObject("data")?.let { StreamCursor.markPm(it.optInt("id", 0)) }
-            "group" -> obj.optJSONObject("data")?.let { StreamCursor.markGroup(it.optInt("id", 0)) }
+            "pm" -> data?.let { StreamCursor.markPm(it.optInt("id", 0)) }
+            "group" -> data?.let { StreamCursor.markGroup(it.optInt("id", 0)) }
             "error" -> {
                 val code = obj.optInt("code", 0).takeIf { it != 0 }
-                    ?: obj.optJSONObject("data")?.optInt("code", 0) ?: 0
+                    ?: data?.optInt("code", 0) ?: 0
                 if (code == 401) emitState("unauthorized", attempt, reason = "frame_401")
             }
             // 业务心跳的回应只用来刷新「连接还活着」，不必给 Dart
             "pong" -> return
         }
+        // 顺序与旧版一致：先转发事件（前台页面靠它刷新），再决定要不要弹通知
         RealtimeHub.emitFrame(text)
+        if (type == "pm" || type == "group") {
+            if (AppVisibility.isForeground) {
+                // 回前台后清零：下次进后台的折叠计数从 1 开始
+                MessageNotifier.resetCounters()
+            } else {
+                runCatching { notifyEvent(type, data) }
+            }
+        }
+    }
+
+    /**
+     * 后台时的新消息通知。过滤规则沿用旧版：
+     * - 自己发的（`from_user` / `user_id` == 我）不提醒；
+     * - 群消息免打扰（`muted`）不提醒；
+     * - 群系统消息（「xxx 加入了群聊」）不提醒。
+     * 标题 = 昵称 / 群名，正文 = 摘要（图片/视频显示 `[图片]`/`[视频]`）。
+     */
+    private fun notifyEvent(type: String, data: JSONObject?) {
+        if (data == null) return
+        val myId = NativeSession.userId
+        when (type) {
+            "pm" -> {
+                val from = data.optInt("from_user", 0).toLong()
+                if (myId > 0 && from == myId) return
+                MessageNotifier.notifyPm(
+                    context = this,
+                    convId = data.optInt("conv_id", 0),
+                    nickname = data.optString("nickname"),
+                    fromUser = data.optInt("from_user", 0),
+                    content = data.optString("content"),
+                    image = data.optString("image"),
+                    video = data.optString("video"),
+                )
+            }
+
+            "group" -> {
+                val user = data.optInt("user_id", 0).toLong()
+                if (myId > 0 && user == myId) return
+                if (data.optInt("muted", 0) == 1) return
+                if (data.optString("msg_type") == "system") return
+                MessageNotifier.notifyGroup(
+                    context = this,
+                    groupId = data.optInt("group_id", 0),
+                    groupName = data.optString("group_name"),
+                    nickname = data.optString("nickname"),
+                    content = data.optString("content"),
+                    image = data.optString("image"),
+                    video = data.optString("video"),
+                )
+            }
+        }
     }
 
     // ==================== 心跳 ====================
@@ -446,14 +512,19 @@ class MessageService : Service() {
         }
         heartbeat = exec
         exec.scheduleWithFixedDelay({
-            val idle = SystemClock.elapsedRealtime() - conn.lastFrameAt
-            if (idle > period * 3_000L) {
-                Log.w(TAG, "心跳超时: ${idle}ms 没有收到任何帧, 判定死连接")
+            runCatching {
+                val idle = SystemClock.elapsedRealtime() - conn.lastFrameAt
+                if (idle > period * 3_000L) {
+                    Log.w(TAG, "心跳超时: ${idle}ms 没有收到任何帧, 判定死连接")
+                    stopHeartbeat()
+                    webSocket.cancel()
+                    return@runCatching
+                }
+                if (!webSocket.send("{\"type\":\"ping\"}")) stopHeartbeat()
+            }.onFailure {
+                Log.w(TAG, "心跳异常, 停止心跳等外层重连", it)
                 stopHeartbeat()
-                runCatching { webSocket.cancel() }
-                return@scheduleWithFixedDelay
             }
-            if (!webSocket.send("{\"type\":\"ping\"}")) stopHeartbeat()
         }, period.toLong(), period.toLong(), TimeUnit.SECONDS)
     }
 

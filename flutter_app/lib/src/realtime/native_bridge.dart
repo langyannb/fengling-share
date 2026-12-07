@@ -39,6 +39,12 @@ abstract interface class NativeBridge {
   Future<Map<Object?, Object?>?> permissions();
 
   Future<bool> openSettings(String target);
+
+  /// 请求 POST_NOTIFICATIONS（Android 13+）；已授予或低版本直接返回 true。
+  Future<bool> requestNotificationPermission();
+
+  /// 取走「点击通知进入」的目标；没有目标时 null。只消费一次。
+  Future<({int pmConvId, int groupId})?> consumeLaunchIntent();
 }
 
 /// 真实的 MethodChannel / EventChannel 实现。
@@ -142,5 +148,33 @@ class PlatformNativeBridge implements NativeBridge {
     final result = await _methods
         .invokeMethod<Map<Object?, Object?>>('openSettings', {'target': target});
     return result?['opened'] == true;
+  }
+
+  @override
+  Future<bool> requestNotificationPermission() async {
+    try {
+      // 系统对话框可能一直挂着（用户没点），30 秒后按「没给」处理，别卡住设置页
+      return await _methods
+              .invokeMethod<bool>('requestNotificationPermission')
+              .timeout(const Duration(seconds: 30), onTimeout: () => false) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<({int pmConvId, int groupId})?> consumeLaunchIntent() async {
+    try {
+      final result = await _methods
+          .invokeMethod<Map<Object?, Object?>>('consumeLaunchIntent');
+      if (result == null) return null;
+      final pmConvId = (result['pmConvId'] as num?)?.toInt() ?? 0;
+      final groupId = (result['groupId'] as num?)?.toInt() ?? 0;
+      if (pmConvId <= 0 && groupId <= 0) return null;
+      return (pmConvId: pmConvId, groupId: groupId);
+    } catch (_) {
+      return null;
+    }
   }
 }

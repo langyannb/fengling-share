@@ -262,6 +262,9 @@ class NativeRealtimeGateway implements RealtimeGateway {
         if (recall.messageId <= 0) break;
         _emit(recall);
         break;
+      case 'notify_tap':
+        _emit(NotifyTapEvent.fromData(frame.data));
+        break;
       case 'pong':
         break;
       case 'error':

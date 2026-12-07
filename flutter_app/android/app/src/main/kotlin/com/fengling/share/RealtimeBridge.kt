@@ -11,10 +11,12 @@ import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.fengling.share.data.NativeSession
 import com.fengling.share.data.StreamCursor
+import com.fengling.share.service.MessageNotifier
 import com.fengling.share.service.MessageService
 import com.fengling.share.transport.RealtimeHub
 import io.flutter.embedding.engine.FlutterEngine
@@ -41,6 +43,9 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val EVENT_CHANNEL = "fengling/realtime"
 
         private const val TAG = "FLS_MSG"
+
+        /** POST_NOTIFICATIONS 的请求码（`MainActivity.onRequestPermissionsResult` 按它转发）。 */
+        private const val PERMISSION_REQUEST_CODE = 7301
     }
 
     private val context: Context = activity.applicationContext
@@ -49,10 +54,18 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private var events: EventChannel? = null
     private var sink: EventChannel.EventSink? = null
 
+    /** 点击通知带来的目标（冷启动从 intent 读，热启动由 [onNewIntent] 写入）。 */
+    @Volatile
+    private var pendingTap: Map<String, Any?>? = null
+
+    private var pendingPermission: MethodChannel.Result? = null
+
     fun register(engine: FlutterEngine) {
         // 前台判定：数 Activity start/stop，比 Dart 通知原生更准（设计 §3.2）
         AppVisibility.register(activity.application)
         NativeSession.init(context)
+        // 冷启动：Activity 的启动 Intent 里可能带着通知目标，先收好，等 Dart 取
+        pendingTap = tapOf(activity.intent)
 
         methods = MethodChannel(engine.dartExecutor.binaryMessenger, METHOD_CHANNEL).also {
             it.setMethodCallHandler(this)
@@ -73,7 +86,29 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
         }
     }
 
+    /** 热启动：App 已在后台/前台时点通知，走这里（MainActivity.onNewIntent 转发）。 */
+    fun onNewIntent(intent: Intent) {
+        val tap = tapOf(intent) ?: return
+        pendingTap = tap
+        // 立即推一次，Dart 正在运行就不用等下次启动
+        RealtimeHub.emit(mapOf("type" to "notify_tap", "data" to tap))
+    }
+
+    /** POST_NOTIFICATIONS 的授权结果（MainActivity.onRequestPermissionsResult 转发）。 */
+    fun onRequestPermissionsResult(requestCode: Int, grantResults: IntArray) {
+        if (requestCode != PERMISSION_REQUEST_CODE) return
+        val result = pendingPermission ?: return
+        pendingPermission = null
+        runCatching {
+            result.success(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+        }
+    }
+
     fun dispose() {
+        pendingPermission?.let { result ->
+            pendingPermission = null
+            runCatching { result.success(false) }
+        }
         RealtimeHub.detach(sink)
         sink = null
         methods?.setMethodCallHandler(null)
@@ -115,6 +150,8 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     result.success(null)
                 }
                 "permissions" -> result.success(permissions())
+                "requestNotificationPermission" -> requestNotificationPermission(result)
+                "consumeLaunchIntent" -> result.success(consumeTap())
                 "openSettings" -> result.success(
                     mapOf("opened" to openSettings(call.argument<String>("target") ?: "appDetails")),
                 )
@@ -193,6 +230,50 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
         "canRequestNotifications" to (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU),
     )
 
+    /**
+     * 通知目标只消费一次：冷启动时从启动 Intent 里读，热启动时用 [onNewIntent] 存下的一次。
+     * 返回 `{pmConvId, groupId}`（哪个 > 0 就跳哪个），没有目标时返回 null。
+     */
+    private fun consumeTap(): Map<String, Any?>? {
+        val tap = pendingTap ?: tapOf(activity.intent)
+        pendingTap = null
+        // 清掉 extra，避免 Activity 重建/再取一次时重复跳转
+        activity.intent?.removeExtra(MessageNotifier.EXTRA_OPEN_PM_CONV)
+        activity.intent?.removeExtra(MessageNotifier.EXTRA_OPEN_GROUP)
+        return tap
+    }
+
+    private fun tapOf(intent: Intent?): Map<String, Any?>? {
+        if (intent == null) return null
+        val pmConvId = intent.getIntExtra(MessageNotifier.EXTRA_OPEN_PM_CONV, 0)
+        val groupId = intent.getIntExtra(MessageNotifier.EXTRA_OPEN_GROUP, 0)
+        if (pmConvId <= 0 && groupId <= 0) return null
+        return mapOf("pmConvId" to pmConvId, "groupId" to groupId)
+    }
+
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || notificationsEnabled()) {
+            result.success(true)
+            return
+        }
+        if (pendingPermission != null) {
+            // 已经有一个请求在途（用户连点），直接告诉调用方「还没给」
+            result.success(false)
+            return
+        }
+        pendingPermission = result
+        runCatching {
+            ActivityCompat.requestPermissions(
+                activity,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                PERMISSION_REQUEST_CODE,
+            )
+        }.onFailure {
+            pendingPermission = null
+            result.success(false)
+        }
+    }
+
     // ==================== 权限与跳转（自旧版 PermissionHelper 摘出必要部分） ====================
 
     private fun notificationsEnabled(): Boolean {
@@ -214,29 +295,29 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
 
     /** target: notifications | battery | autoStart | appDetails。 */
     private fun openSettings(target: String): Boolean = when (target) {
-        "notifications" -> launch {
+        "notifications" -> startIntent(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                 putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-            }
-        } || appDetails()
-        "battery" -> launch {
+            },
+        ) || appDetails()
+
+        "battery" -> startIntent(
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:${context.packageName}")
-            }
-        } || launch {
-            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        } || appDetails()
+            },
+        ) || startIntent(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) || appDetails()
+
         "autoStart" -> autoStart() || appDetails()
         else -> appDetails()
     }
 
-    private fun appDetails(): Boolean = launch {
+    private fun appDetails(): Boolean = startIntent(
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.parse("package:${context.packageName}")
-        }
-    }
+        },
+    )
 
-    private fun launch(intent: Intent): Boolean = runCatching {
+    private fun startIntent(intent: Intent): Boolean = runCatching {
         context.startActivity(intent.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
     }.isSuccess
 
@@ -250,7 +331,7 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 component = ComponentName(pkg, cls)
                 if (pkg == "com.meizu.safe") putExtra("packageName", context.packageName)
             }
-            if (launch(intent)) {
+            if (startIntent(intent)) {
                 Log.i(TAG, "自启动页跳转成功: $pkg/$cls")
                 return true
             }
