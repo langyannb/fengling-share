@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FileProvider 的可见目录。DownloadManager 把文件落在
+     getExternalFilesDir(DIRECTORY_DOWNLOADS)，安装 APK 时用这里的映射换 content:// URI。 -->
+<paths>
+    <external-files-path name="downloads" path="Download/" />
+</paths>

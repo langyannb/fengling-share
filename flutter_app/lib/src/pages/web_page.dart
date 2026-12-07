@@ -1,20 +1,26 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../browse/widgets/dialogs.dart';
+import '../download/apk_link.dart';
+import '../download/download_providers.dart';
 import '../theme/tokens.dart';
+import 'download_center_page.dart';
 import 'page_bar.dart';
 
 /// 内置浏览器：网盘地址在 App 内打开，非 http(s) 与下载意图先确认再交给系统。
 ///
-/// shortcut: 下载拦截只认 URL 后缀（apk/zip/...），没有接 DownloadListener；
-/// 接下载中心时改成拦截真实的下载请求。
-class WebPage extends StatefulWidget {
+/// APK 直链交给下载中心（M3e）；zip/exe 等其它下载意图仍交系统浏览器。
+///
+/// shortcut: 只认 URL 后缀，没有接 DownloadListener；网盘二次跳转后的真实下载
+/// 请求仍由系统浏览器接手。
+class WebPage extends ConsumerStatefulWidget {
   const WebPage({super.key, required this.url, this.password = '', this.title});
 
   final String url;
@@ -22,10 +28,10 @@ class WebPage extends StatefulWidget {
   final String? title;
 
   @override
-  State<WebPage> createState() => _WebPageState();
+  ConsumerState<WebPage> createState() => _WebPageState();
 }
 
-class _WebPageState extends State<WebPage> {
+class _WebPageState extends ConsumerState<WebPage> {
   static const _downloadEndings = {
     '.apk',
     '.apks',
@@ -108,6 +114,16 @@ class _WebPageState extends State<WebPage> {
     if (scheme == 'http' || scheme == 'https') {
       if (!request.isMainFrame) return NavigationDecision.navigate;
       final path = uri?.path.toLowerCase() ?? '';
+      if (isApkLink(url)) {
+        final ok = await confirmDialog(
+          context,
+          title: '下载安装包？',
+          message: '这个链接是 APK 直链，将加入下载中心。\n\n$url',
+          confirmLabel: '下载',
+        );
+        if (ok) await _downloadApk(url);
+        return NavigationDecision.prevent;
+      }
       final isDownload = _downloadEndings.any(path.endsWith);
       if (!isDownload) return NavigationDecision.navigate;
       final ok = await confirmDialog(
@@ -131,6 +147,31 @@ class _WebPageState extends State<WebPage> {
     );
     if (ok) await _launchExternal(url);
     return NavigationDecision.prevent;
+  }
+
+  Future<void> _downloadApk(String url) async {
+    try {
+      final name = apkFileNameFromUrl(url);
+      await ref
+          .read(downloadControllerProvider)
+          .enqueue(
+            url: url,
+            fileName: name,
+            mimeType: 'application/vnd.android.package-archive',
+            title: _title ?? widget.title ?? '',
+          );
+      if (!mounted) return;
+      await showMessage(
+        context,
+        title: '已加入下载中心',
+        message: '安装包在后台下载，完成后在下载中心点「安装」。',
+      );
+      if (!mounted) return;
+      await prism.BaseNavigator.push(context, const DownloadCenterPage());
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '下载失败', message: messageOf(error));
+    }
   }
 
   Future<void> _launchExternal(String url) async {
@@ -220,9 +261,7 @@ class _WebPageState extends State<WebPage> {
                       .copyWith(color: scheme.error),
                 ),
               ),
-            Expanded(
-              child: WebViewWidget(controller: _controller),
-            ),
+            Expanded(child: WebViewWidget(controller: _controller)),
           ],
         ),
       ),

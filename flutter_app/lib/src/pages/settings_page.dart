@@ -1,5 +1,4 @@
 import 'package:flutter/widgets.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -12,30 +11,17 @@ import '../theme/tokens.dart';
 import '../theme_demo_page.dart';
 import 'about_page.dart';
 import 'change_password_page.dart';
+import 'download_center_page.dart';
 import 'email_verify_page.dart';
+import 'licenses_page.dart';
 import 'page_bar.dart';
+import 'settings_sections.dart';
 
-/// 设置：账号安全（改密码/验证邮箱）、主题、清缓存、关于、退出登录。
+/// 设置：账号安全、主题、下载中心、存储、版本检查、开源许可、退出登录。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key, required this.controller});
 
   final ThemeController controller;
-
-  Future<void> _clearCache(BuildContext context) async {
-    final confirmed = await confirmDialog(
-      context,
-      title: '清除缓存',
-      message: '会清掉图标、截图与头像的磁盘缓存，下次打开重新下载。登录态与设置不受影响。',
-      confirmLabel: '清除',
-    );
-    if (!confirmed || !context.mounted) return;
-    await DefaultCacheManager().emptyCache();
-    PaintingBinding.instance.imageCache
-      ..clear()
-      ..clearLiveImages();
-    if (!context.mounted) return;
-    await showMessage(context, title: '已清除', message: '图片缓存已清空。');
-  }
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final confirmed = await confirmDialog(
@@ -98,10 +84,16 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             _SettingsRow(
-              title: '清除缓存',
-              subtitle: '图标 / 截图 / 头像的磁盘缓存',
-              onPressed: () => _clearCache(context),
+              title: '下载中心',
+              subtitle: 'APK 与版本更新的下载任务',
+              onPressed: () =>
+                  prism.BaseNavigator.push(context, const DownloadCenterPage()),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            const StorageSection(),
+            const SizedBox(height: AppSpacing.lg),
+            const _GroupTitle('版本'),
+            const VersionSection(),
             const SizedBox(height: AppSpacing.lg),
             const _GroupTitle('关于'),
             _SettingsRow(
@@ -109,6 +101,13 @@ class SettingsPage extends ConsumerWidget {
               subtitle: '版本、公告与联系方式',
               onPressed: () =>
                   prism.BaseNavigator.push(context, const AboutPage()),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            _SettingsRow(
+              title: '开源许可',
+              subtitle: 'GPL-3.0 声明与第三方依赖',
+              onPressed: () =>
+                  prism.BaseNavigator.push(context, const LicensesPage()),
             ),
             const SizedBox(height: AppSpacing.xl),
             SizedBox(

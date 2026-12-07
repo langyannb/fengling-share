@@ -19,10 +19,13 @@ import '../design/motion/count_up_text.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../design/motion/stagger_list.dart';
+import '../download/apk_link.dart';
+import '../download/download_providers.dart';
 import '../models/app_detail.dart';
 import '../models/app_item.dart';
 import '../models/pan_link.dart';
 import '../theme/tokens.dart';
+import 'download_center_page.dart';
 import 'page_bar.dart';
 import 'web_page.dart';
 
@@ -449,10 +452,15 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
           .read(fenglingApiProvider)
           .linkClick(widget.link.id);
       if (!mounted) return;
+      final url = target.url.isNotEmpty ? target.url : widget.link.url;
+      if (isApkLink(url)) {
+        await _downloadApk(url);
+        return;
+      }
       await prism.BaseNavigator.push(
         context,
         WebPage(
-          url: target.url.isNotEmpty ? target.url : widget.link.url,
+          url: url,
           password: target.password.isNotEmpty
               ? target.password
               : widget.link.password,
@@ -464,6 +472,39 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
       await showMessage(context, title: '打不开链接', message: messageOf(error));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// APK 直链进下载中心；确认一次，避免点一下链接就偷偷开始下载。
+  Future<void> _downloadApk(String url) async {
+    final ok = await confirmDialog(
+      context,
+      title: '下载安装包？',
+      message: '这个链接是 APK 直链，将加入下载中心。\n\n$url',
+      confirmLabel: '下载',
+    );
+    if (!ok || !mounted) return;
+    try {
+      final name = apkFileNameFromUrl(url, fallback: '${widget.appName}.apk');
+      await ref
+          .read(downloadControllerProvider)
+          .enqueue(
+            url: url,
+            fileName: name,
+            mimeType: 'application/vnd.android.package-archive',
+            title: widget.appName,
+          );
+      if (!mounted) return;
+      await showMessage(
+        context,
+        title: '已加入下载中心',
+        message: '安装包在后台下载，完成后在下载中心点「安装」。',
+      );
+      if (!mounted) return;
+      await prism.BaseNavigator.push(context, const DownloadCenterPage());
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '下载失败', message: messageOf(error));
     }
   }
 
