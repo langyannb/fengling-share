@@ -214,8 +214,8 @@ class _LimitedPage extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              '你选择了暂不同意。登录、注册、群组、私信等需要账号的功能因此不可用；'
-              '本客户端目前的所有内容都需要登录后查看，所以无法继续使用。',
+              '你选择了暂不同意。同意后：不登录也能浏览公开的软件与评论；'
+              '登录后才能发表评论、加入群聊、私聊。在同意之前，App 不加载任何内容。',
               style: prism.AppTextStyle.callout
                   .of(context)
                   .copyWith(color: scheme.onSurface, height: 1.5),

@@ -54,7 +54,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           .read(fenglingApiProvider)
           .login(username: _account.text.trim(), password: _password.text);
       await ref.read(authSessionProvider).save(result);
-      // 登录成功后 AuthGate 会换到首页；这里不用手动导航。
+      if (!mounted) return;
+      // 登录页只会被「去登录」push 出来：登录成功就 pop 回原页面（详情页/群列表），
+      // 根路由不再切页，AuthGate 只重建外壳，不清导航栈。
+      Navigator.of(context).maybePop();
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = authErrorMessage(error));

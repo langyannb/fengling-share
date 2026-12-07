@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/icons.dart' show GlyphIcon, Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../auth/auth_providers.dart';
+import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart';
@@ -98,7 +100,17 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
               child: prism.SegmentedControl<int>(
                 segments: const <(int, String)>[(0, '群组'), (1, '私聊')],
                 value: _tab,
-                onChanged: (value) => setState(() => _tab = value),
+                onChanged: (value) async {
+                  if (value == 1 && !ref.read(authSessionProvider).isSignedIn) {
+                    final ok = await requireSignIn(
+                      context,
+                      ref,
+                      action: '使用私聊',
+                    );
+                    if (!ok) return;
+                  }
+                  setState(() => _tab = value);
+                },
                 size: prism.TonalButtonSize.compact,
               ),
             ),
@@ -142,6 +154,10 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   ];
 
   Future<void> _join(SocialGroup group) async {
+    if (!ref.read(authSessionProvider).isSignedIn) {
+      final ok = await requireSignIn(context, ref, action: '加入群聊');
+      if (!ok || !mounted) return;
+    }
     if (_joining) return;
     setState(() => _joining = true);
     try {
@@ -156,6 +172,11 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   }
 
   Future<void> _open(SocialGroup group) async {
+    // 群消息接口要登录（游客只能看公开的群列表）。
+    if (!ref.read(authSessionProvider).isSignedIn) {
+      final ok = await requireSignIn(context, ref, action: '查看群消息和发言');
+      if (!ok || !mounted) return;
+    }
     await prism.BaseNavigator.push(context, GroupChatPage(group: group));
     if (!mounted) return;
     // 资料页可能改过置顶；回到列表时重新读本机 prefs。

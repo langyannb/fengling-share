@@ -4,6 +4,7 @@ import 'app_item.dart';
 import 'auth.dart';
 import 'banner.dart';
 import 'category.dart';
+import 'comment.dart';
 import 'contributor.dart';
 import 'link_target.dart';
 import 'lottery.dart';
@@ -108,6 +109,28 @@ ParentPack parseParentPack(Map<String, dynamic> json) => ParentPack(
   name: JsonConvert.asString(json['name']),
   icon: JsonConvert.asString(json['icon']),
 );
+
+/// `comments.list[]`：rating 未评分时为 null，不能按 0 处理（0 不是合法分）。
+AppComment parseAppComment(Map<String, dynamic> json) => AppComment(
+  id: JsonConvert.intOr(json['id']),
+  userId: JsonConvert.intOr(json['user_id']),
+  nickname: JsonConvert.asString(json['nickname']),
+  avatar: JsonConvert.asString(json['avatar']),
+  rating: JsonConvert.asInt(json['rating']),
+  content: JsonConvert.asString(json['content']),
+  createdAt: JsonConvert.asString(json['created_at']),
+);
+
+/// `comments`：`data = {list, total, avg_rating, my_comment}`。
+AppCommentPage parseAppCommentPage(Map<String, dynamic> json) {
+  final mine = JsonConvert.asMap(json['my_comment']);
+  return AppCommentPage(
+    list: [for (final item in _objectList(json['list'])) parseAppComment(item)],
+    total: JsonConvert.intOr(json['total']),
+    avgRating: JsonConvert.asDouble(json['avg_rating']) ?? 0,
+    myComment: mine == null ? null : parseAppComment(mine),
+  );
+}
 
 List<Map<String, dynamic>> _objectList(Object? value) {
   if (value is! List) return const [];

@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../auth/auth_providers.dart';
+import '../auth/require_auth.dart';
 import '../design/components/app_card.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/scroll_glass.dart';
@@ -25,6 +27,20 @@ class PmConversationsList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(authSessionProvider).isSignedIn) {
+      return const Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.md,
+          AppSpacing.page,
+          AppSpacing.page,
+        ),
+        child: SignInHint(
+          message: '私聊需要登录：登录后才能看会话和发消息。',
+          action: '使用私聊',
+        ),
+      );
+    }
     final controller = ref.watch(pmConversationsProvider);
     if (controller.loading && controller.items.isEmpty) {
       return const _PmSkeleton();
