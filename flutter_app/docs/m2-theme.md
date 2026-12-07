@@ -1,5 +1,9 @@
 # M2：prism_ui 设计系统接入
 
+> M3g 起，`theme_demo_page.dart`（M2 演示页）已升级为正式外观设置页
+> `lib/src/pages/appearance_page.dart`，令牌、色板与玻璃链路未改，见
+> `docs/m3g-ui-shell.md`。
+
 范围：只加主题演示页 `lib/src/theme_demo_page.dart`，不做业务页面；不改
 `fengling-server/`；不引 Material 组件库或额外动画库。
 

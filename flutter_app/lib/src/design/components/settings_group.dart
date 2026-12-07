@@ -41,6 +41,7 @@ class SettingsRow extends StatelessWidget {
     this.danger = false,
     this.enabled = true,
     this.showChevron = true,
+    this.subtitleMaxLines = 2,
   });
 
   final String title;
@@ -55,6 +56,7 @@ class SettingsRow extends StatelessWidget {
   final bool danger;
   final bool enabled;
   final bool showChevron;
+  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -113,7 +115,7 @@ class SettingsRow extends StatelessWidget {
           ? null
           : Text(
               subtitle,
-              maxLines: 2,
+              maxLines: subtitleMaxLines,
               overflow: TextOverflow.ellipsis,
               style: prism.AppTextStyle.caption1
                   .of(context)

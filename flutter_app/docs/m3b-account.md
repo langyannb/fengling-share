@@ -82,7 +82,7 @@ Flutter 的 `shared_preferences` 落在 `FlutterSharedPreferences.xml`，插件�
 - **个人页**：头像圆形裁剪、昵称/用户名/管理员标签、简介、标签 chips、邮箱与验证状态、
   注册时间。点头像从相册选图（`image_picker`）→ `user_avatar` multipart → 本地 user
   avatar 更新。编辑页可改昵称/简介。标签只读（见缺口）。
-- **设置**：账号安全、主题（复用 M2 ThemeDemoPage）、清除缓存（
+- **设置**：账号安全、主题（M3g 起为正式外观设置页 AppearancePage）、清除缓存（
   `DefaultCacheManager().emptyCache()` + 内存 imageCache）、关于、退出登录。
 - **关于**：`version` + `notice_get` + `about_config_get` 顺序请求；公告是 HTML，
   页面去标签后按纯文本展示，不渲染 HTML。

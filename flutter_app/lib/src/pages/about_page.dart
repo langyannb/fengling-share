@@ -113,7 +113,7 @@ class _AboutBody extends StatelessWidget {
       children: [
         _AboutHero(about: about),
         const SizedBox(height: AppSpacing.section),
-        const VersionSection(),
+        VersionSection(initial: data.version),
         const SizedBox(height: AppSpacing.section),
         SettingsGroup(
           title: '链接',
@@ -122,18 +122,21 @@ class _AboutBody extends StatelessWidget {
               icon: CupertinoIcons.globe,
               title: '项目主页',
               subtitle: website.replaceFirst(RegExp(r'^https?://'), ''),
+              subtitleMaxLines: 1,
               onTap: () => _open(context, website, '项目主页'),
             ),
             SettingsRow(
               icon: CupertinoIcons.tags,
               title: '源码仓库',
               subtitle: 'github.com/langyannb/fengling-share',
+              subtitleMaxLines: 1,
               onTap: () => _open(context, AboutPage.repository, '源码仓库'),
             ),
             SettingsRow(
               icon: CupertinoIcons.chat_bubble_text,
               title: '问题反馈',
               subtitle: feedback.replaceFirst(RegExp(r'^https?://'), ''),
+              subtitleMaxLines: 1,
               onTap: () => _open(context, feedback, '问题反馈'),
             ),
           ],
@@ -244,17 +247,20 @@ class _AboutHero extends StatelessWidget {
     return Column(
       children: [
         Container(
-          width: 88,
-          height: 88,
-          alignment: Alignment.center,
+          width: 96,
+          height: 96,
+          padding: const EdgeInsets.all(14),
           decoration: ShapeDecoration(
-            color: scheme.primary,
-            shape: prism.AppShape.xl,
+            color: prism.SurfaceScope.of(context).next.colorOf(scheme),
+            shape: prism.AppShape.xl.copyWith(
+              side: BorderSide(color: scheme.outlineVariant),
+            ),
           ),
-          child: Icon(
-            CupertinoIcons.bell_fill,
-            size: 42,
-            color: scheme.onPrimary,
+          child: Image.asset(
+            'assets/app_icon.webp',
+            width: 68,
+            height: 68,
+            filterQuality: FilterQuality.high,
           ),
         ),
         const SizedBox(height: AppSpacing.md),

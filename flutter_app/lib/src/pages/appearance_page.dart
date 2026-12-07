@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -82,9 +83,14 @@ class _AppearancePageState extends State<AppearancePage> {
                         children: [
                           for (final preset in PresetColor.values)
                             _SeedSwatch(
-                              fill: Color(preset.seed),
+                              fill: preset == PresetColor.custom
+                                  ? Color(state.customColor)
+                                  : Color(preset.seed),
                               label: preset.label,
                               selected: state.color == preset,
+                              badge: preset == PresetColor.custom
+                                  ? CupertinoIcons.paintbrush
+                                  : null,
                               onTap: () => _update(
                                 (state) => state.copyWith(color: preset),
                               ),
@@ -477,6 +483,7 @@ class _SeedSwatch extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badge,
   });
 
   static const double _size = 44;
@@ -487,8 +494,13 @@ class _SeedSwatch extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
+  /// 右下角小徽标：自定义色用画笔，和预设圆片区分开。
+  final IconData? badge;
+
   @override
   Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final badge = this.badge;
     final reduced = disableAnimationsOf(context);
     final duration = reduced ? Duration.zero : AppMotion.enter;
     final check = fill.computeLuminance() > 0.5
@@ -534,6 +546,26 @@ class _SeedSwatch extends StatelessWidget {
                   color: check,
                 ),
               ),
+              if (badge != null)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: ShapeDecoration(
+                      color: scheme.surface,
+                      shape: prism.AppShape.circle.copyWith(
+                        side: BorderSide(color: scheme.outlineVariant),
+                      ),
+                    ),
+                    child: Icon(
+                      badge,
+                      size: 10,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

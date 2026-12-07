@@ -26,7 +26,10 @@ import 'download_center_page.dart';
 ///
 /// 更新包走同一个下载中心（系统 DownloadManager），不在设置页自己下。
 class VersionSection extends ConsumerStatefulWidget {
-  const VersionSection({super.key});
+  const VersionSection({super.key, this.initial});
+
+  /// 关于页已经把服务端版本取回来了，作为初值直接显示有没有新版。
+  final VersionInfo? initial;
 
   @override
   ConsumerState<VersionSection> createState() => _VersionSectionState();
@@ -38,6 +41,12 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
   String? _error;
   VersionInfo? _latest;
   Timer? _checksumTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _latest = widget.initial;
+  }
 
   @override
   void dispose() {

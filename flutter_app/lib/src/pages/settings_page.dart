@@ -21,6 +21,7 @@ import 'about_page.dart';
 import 'appearance_page.dart';
 import 'change_password_page.dart';
 import 'download_center_page.dart';
+import 'edit_profile_page.dart';
 import 'email_verify_page.dart';
 import 'licenses_page.dart';
 import 'notification_settings_page.dart';
@@ -255,7 +256,10 @@ class _AccountCard extends StatelessWidget {
     final email = user.email.trim();
     return prism.Card(
       padding: const EdgeInsets.all(AppSpacing.md),
-      onPressed: () => Navigator.of(context).maybePop(),
+      onPressed: () => prism.BaseNavigator.push(
+        context,
+        EditProfilePage(user: user),
+      ),
       child: Row(
         children: [
           ClipOval(
