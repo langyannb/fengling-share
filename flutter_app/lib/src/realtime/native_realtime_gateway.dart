@@ -298,7 +298,7 @@ class NativeRealtimeGateway implements RealtimeGateway {
       nextRetry: nextMs == null ? null : Duration(milliseconds: nextMs),
       lastError: _stateError(status, reason),
     ));
-    if (previous.isOnline && !status.isOnline) {
+    if (previous.isOnline && status != RealtimeStatus.connected) {
       _failPending(const RealtimeSendException(
         RealtimeErrorKind.notConnected,
         '连接已断开',
