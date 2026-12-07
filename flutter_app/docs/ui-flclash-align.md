@@ -122,3 +122,65 @@ FlClash 的选中胶囊是橙底白字（对比度 3.2:1）。本版 `onPrimary`
 - 「配色风格」仍是 9 个胶囊 + 色彩规范分段，不是实物那种下拉行：没有现成的
   选择器组件，加一个底部菜单属于新交互，留给下一批。
 - 关于页：本批没动（参照集里没有关于页的实物截图）。
+
+## 真机实测（PHK110，1240×2772 / 560dpi）
+
+底栏每次渲染打一行日志，装的是 `6727ad3c` 这个包：
+
+```
+[dock] glass shader/ultra enabled=true capability=shader 可用
+[dock] glass shader/standard enabled=true capability=shader 可用
+[dock] glass off/ultra enabled=false capability=shader 可用
+```
+
+所以这台机器走的是 **shader**，不是 fallback；「标准」与「极致」分别落在
+prism 的两个渲染分支上（standard 把 haze 换成普通 blur、去掉折射/色散）。
+
+三档对比（同一页、同一内容、只切液态玻璃）：`docs/screenshots/cmp-glass-tiers.png`
+
+| 档位 | 实测观感 | 依据 |
+|---|---|---|
+| 无 | 完全不透光，底下的列表被整条挡住 | `GlassMode.off` → 纯色浮层 |
+| 标准 | 透光，背景轻度模糊，外圈一圈很亮的高光 | `quality=standard` |
+| 极致 | 背景被明显扭曲/拖影，边缘有色散彩边 | `quality=ultra` |
+
+与 FlClash 并排：`docs/screenshots/cmp-glass-vs-ref.png`。
+
+按下态（按住首页）会抬升成一块折射玻璃，边缘出现彩色色散：
+`docs/screenshots/cmp-dock-lift.png`（静止/按住两帧）。
+
+### 动效参数（照抄，没有换）
+
+| 动作 | 参数 |
+|---|---|
+| 镜头跨格滑动 | `SpringDescription.withDurationAndBounce(400ms, bounce: 0.15)` |
+| 按下抬升镜头 | `withDurationAndBounce(250ms, bounce: 0)` |
+| 图标/文字变色 | 不做独立时长：颜色按镜头覆盖度逐帧插值（上游 `_LensTint` 同一思路） |
+| 摄像头宽度 | `lensAt(position)` 在相邻两格镜头宽度之间线性插值 |
+
+实测截到的中间帧里，镜头正压在「分类」和「群组」之间，分类仍是主色、群组还是
+次要色，说明颜色是跟着镜头走的，不是先变色再位移。
+
+### 三处旧 bug 的回归
+
+| 问题 | 结果 |
+|---|---|
+| 缩略图右半格 0.8px 溢出 | 无溢出条纹；`flutter test` 里的 widget 测试也跑过 |
+| 切 tab 旧页淡出冻住 | 交叉淡入 240ms 后只剩单页，无残影 |
+| 玻璃卡片透出下层按钮底色 | 预览改成整块迷你手机后不再有玻璃叠卡；底栏玻璃只压在列表上 |
+| 列表最后一项被胶囊盖住 | 留白统一 `AppDock.insetOf`，「加载更多」整颗按钮露在底栏上方 |
+
+### 仍然不像 / 没做到
+
+1. **FlClash 实物截图里的选中块是「按下/抬起」状态的玻璃镜头**（带色散彩边），
+   静止时上游也是 secondary 托盘。所以严格静止对照，我们的选中块是一块平托盘，
+   而他们的参考图看起来是玻璃球；按下时我们才一致。
+2. **没有搬按下拖拽换格**（上游按住左右滑动会实时挪镜头、松手吸附）。我们现在
+   只在松手后跨格，按下时镜头不动。触摸语义、触觉反馈（`HapticFeedback.selectionClick`）
+   也未搬。
+3. **未搬 `_LensContent`**：上游抬升时会把镜头下方的图标/文字离屏重绘一层，做
+   真正的透镜扭曲。我们只画了玻璃镜头本体，图标仍是普通绘制，按下的扭曲感弱一档。
+4. **未搬 hover/光标高亮/果冻挤压**（iPadOS 那套），手机上基本看不到，但严格说缺。
+5. **未读角标是自加**，位置按单元格右上角放，FlClash 没有这个元素。
+6. 三档里的「标准」边缘高光比 FlClash 实物更亮：同一份 prism 代码，实物的截图是在
+   白色卡片上拍的，我们叠在列表卡上，折射的底色不同。
