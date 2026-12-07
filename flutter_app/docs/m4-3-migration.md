@@ -131,14 +131,16 @@ SharedPreferences.getInstance()
 
 ## 真机验证（PHK110 / Android 16）
 
-CI：run `47813655137`（`feat/m4-migration`，commit `6c2a0ed`），`flutter analyze`
-通过（15 条既有 info/warning，均不在本批新增文件），`flutter test` **317 passed**，
-debug/release APK 均构建成功。
+CI：run `47819015678`（`feat/m4-migration`，commit `6fc2bec`），`flutter analyze`
+**13 issues**（全部是 `realtime/ws_connection.dart` 等既有 info，本批新增文件 0 条；
+workflow 的 analyze 步骤本来就 `continue-on-error` 且首次跑就不拦），`flutter test`
+**318 passed**，debug/release APK 均构建成功。
 
 设备上按旧 Kotlin 格式写入 `fengling_settings.xml`（dark / purple / RAINBOW / V2025 /
 `enable_blur=false` / 4 个新版不用的 UI 开关）与 `fengling_downloads.xml`（4 条：
 文件在的 `DONE`、文件不在的 `DONE`、`RUNNING`、`PAUSED`），并清掉 Flutter 侧
-`flutter.theme_*` 与 `legacy_migration*`（保留 token/user），再用 CI release 包覆盖安装。
+`flutter.theme_*` 与 `legacy_migration*`（保留 token/user），再用 CI release 包
+（run `47813655137` 的 artifact，app 代码与最终 head 相同）覆盖安装。
 
 迁移后的 `FlutterSharedPreferences.xml`：
 
