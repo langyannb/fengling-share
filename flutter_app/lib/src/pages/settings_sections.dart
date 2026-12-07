@@ -184,6 +184,7 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
       return;
     }
     if (sha256Matches(actual: actual, expected: expected)) return;
+    if (!mounted) return;
     // remove() 同时删系统任务和文件，避免用户点到坏包。
     await ref.read(downloadControllerProvider).remove(task);
     if (!mounted) return;
