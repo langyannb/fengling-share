@@ -35,9 +35,9 @@ class BootstrapResult {
 /// 启动期初始化：配置（缓存/内置默认）-> 旧登录态迁移 -> 实时游标迁移 ->
 /// 旧主题设置迁移 -> 系统取色 / 玻璃能力探测。不 await 远程刷新，离线不卡首帧。
 Future<BootstrapResult> bootstrap() async {
-  await ServerConfig.init();
-
   final prefs = await SharedPreferences.getInstance();
+  await ServerConfig.init(prefs: prefs);
+
   final store = AuthStore(prefs);
   await LegacyPrefsMigration.migrateIfNeeded(
     store: store,
@@ -68,7 +68,10 @@ Future<BootstrapResult> bootstrap() async {
   // 原生层不在（桌面 / 单测 / 未编译桥）会立刻抛 MissingPluginException，最多等 1 秒。
   final nativeTransport = await PlatformNativeBridge.probe();
 
-  unawaited(ServerConfig.refresh());
+  // 缓存新鲜（24h 内）就不拉远端；否则后台拉，失败保留缓存/默认，不卡首帧。
+  if (!ServerConfig.isFresh) {
+    unawaited(ServerConfig.refresh(store: store));
+  }
   return BootstrapResult(
     prefs: prefs,
     theme: themeStore.load(),

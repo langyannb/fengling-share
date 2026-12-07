@@ -28,25 +28,28 @@ flutter_app/
 
 ## 服务器配置与迁移期指向
 
-默认值全在 `assets/config.json`：
+唯一的内置兜底是 `ServerConfig.defaultApiBase`（仅首次安装、且远端拉不到时用），
+运行期地址全部从配置对象推导：
 
 ```json
 {
-  "configUrl": "http://43.248.184.131:9845/config.json",
-  "api": "http://43.248.184.131:9845/api.php",
-  "ws": "ws://43.248.184.131:9845/ws",
-  "captcha": "http://43.248.184.131:9845/captcha.php"
+  "api_base": "http://43.248.184.131:9845",
+  "min_app_version": "1.1.29",
+  "message": "",
+  "updated_at": "2026-12-07T00:00:00Z"
 }
 ```
 
-- 启动时优先读 SharedPreferences 里的 `server_config` 缓存，没有才读这个文件。
-- 然后后台请求 `configUrl`（静态 JSON，形状 `{api,ws,captcha}`，也接受
-  `{code:0,msg:"",data:{...}}`）；成功写缓存，失败（离线 / 服务端尚未部署
-  `/config.json`）静默保留缓存或内置默认，不阻塞首帧。
-- 换服务器：改 `configUrl`、`api`、`ws`、`captcha` 四处（都在这一个文件），
-  或让服务端在 `/config.json` 返回新值。代码里没有第二份地址。
-- 只填 `api` 时，`ws` 由 `.../api.php` 推导为 `.../ws`，`captcha` 推导为
-  `.../captcha.php`（与旧 Kotlin `ServerConfig` 的算法一致）。
+- 启动时优先读 SharedPreferences 里的 `server_config` 缓存；24h 内直接用，不再请求。
+- 无缓存 / 过期时先用缓存或默认起 App，后台请求 `${api_base}/config.json`；
+  成功写缓存并生效，失败（离线 / 404 / 非法配置）静默保留原值，不阻塞首帧。
+- 校验：`api_base` 必须 http/https、非空、≤200 字符、不带账号/query/fragment；
+  `min_app_version` 必须是合法版本号；任一失败整份配置作废。
+- 换 `api_base` 会清 token 并提示重新登录：旧 token 绑定旧服务器，不能拿去打新地址。
+- `api` / `ws` / `captcha` 由 `api_base` 推导（与旧 Kotlin `ServerConfig` 算法一致），
+  网络层只读配置对象，不直接读常量。
+- 远程配置是公开 HTTP，没有签名；能改到网络流量的人也能改 `api_base`。这是已知取舍，
+  不代替 HTTPS。
 
 ## 信封与错误
 
@@ -71,7 +74,8 @@ Flutter 的 shared_preferences 与旧 Kotlin 版不是同一个文件，key 也�
 ## 未验证项
 
 - 本机没有 Flutter/Dart SDK，所有分析/测试/编译结论以 CI 输出为准。
-- 远程配置接口 `/config.json` 当前线上不存在，`refresh()` 走的是失败回退路径；
-  成功写缓存的逻辑只有单测层面的配置解析，没有端到端验证。
+- 生产 `/config.json` 尚未部署（当前 404）；客户端会走内置默认，部署后才会远程切换。
+- 真机（2026-12-07，本地假配置服务）已验证：`api_base` 改成无效地址后 App 正常启动、
+  清登录态并提示「服务器地址已更新，请重新登录」；改回正确地址后恢复首页。
 - `native.legacyPrefs` 只有 Dart 调用点和 Mock 测试，Android 原生实现留到 M4。
 - 未接 SSE；WebSocket 传输层见 `docs/m1b-realtime.md`（M1b），未接登录流程（M2）。

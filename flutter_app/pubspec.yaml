@@ -57,6 +57,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    # 仅存 bootstrap 默认地址；运行时完整配置见 lib/src/config/server_config.dart。
-    - assets/config.json

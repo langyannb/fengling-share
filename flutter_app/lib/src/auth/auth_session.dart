@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../config/server_config.dart';
 import '../models/auth.dart';
 import '../models/user.dart';
 import '../network/api_exception.dart';
@@ -44,7 +45,8 @@ class AuthSession extends ChangeNotifier {
     if (!store.hasToken) {
       _user = null;
       _status = AuthStatus.signedOut;
-      _message = null;
+      // 后台换过 api_base 时 refresh 已清 token，这里补上提示。
+      _message = ServerConfig.takeNotice();
       notifyListeners();
       return;
     }
@@ -53,6 +55,15 @@ class AuthSession extends ChangeNotifier {
     notifyListeners();
     try {
       final me = await fetchMe();
+      // 等 user_me 期间后台可能换了 api_base 并清了 token；成功响应也不能复活旧登录。
+      if (!store.hasToken) {
+        _user = null;
+        _status = AuthStatus.signedOut;
+        final notice = ServerConfig.takeNotice();
+        _message ??= notice ?? '登录已失效，请重新登录';
+        notifyListeners();
+        return;
+      }
       await _persistUser(me);
       _user = me;
       _status = AuthStatus.signedIn;
@@ -63,6 +74,16 @@ class AuthSession extends ChangeNotifier {
       _status = AuthStatus.signedOut;
       _message = '登录已过期，请重新登录';
     } catch (error) {
+      // 没有 token 说明登录态已被并发的换 base/401 清掉，不能再用内存用户回登录。
+      if (!store.hasToken) {
+        _user = null;
+        _status = AuthStatus.signedOut;
+        final notice = ServerConfig.takeNotice();
+        _message ??=
+            notice ?? (error is ApiException ? error.message : '无法连接服务器，请稍后重试');
+        notifyListeners();
+        return;
+      }
       final cached = store.user ?? _user;
       if (cached != null) {
         _user = cached;
@@ -106,6 +127,15 @@ class AuthSession extends ChangeNotifier {
     _user = null;
     _status = AuthStatus.signedOut;
     _message = '登录已过期，请重新登录';
+    notifyListeners();
+  }
+
+  /// 远端把 api_base 换了：旧 token 属于旧服务器，必须清掉重登。
+  void handleServerChanged() {
+    unawaited(store.clear());
+    _user = null;
+    _status = AuthStatus.signedOut;
+    _message = '服务器地址已更新，请重新登录';
     notifyListeners();
   }
 
