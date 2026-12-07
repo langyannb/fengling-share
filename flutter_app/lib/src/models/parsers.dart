@@ -7,6 +7,7 @@ import 'category.dart';
 import 'contributor.dart';
 import 'link_target.dart';
 import 'pan_link.dart';
+import 'pm.dart';
 import 'social.dart';
 import 'user.dart';
 import 'version_info.dart';
@@ -325,6 +326,72 @@ GroupImagesPage parseGroupImagesPage(Map<String, dynamic> json) =>
       total: JsonConvert.intOr(json['total']),
       hasMore: JsonConvert.asBool(json['has_more']),
     );
+
+/// `pm_conversations.list[].user` / `pm_messages.other`。
+PmPeer parsePmPeer(Map<String, dynamic> json) => PmPeer(
+      id: JsonConvert.intOr(json['id']),
+      username: JsonConvert.asString(json['username']),
+      nickname: JsonConvert.asString(json['nickname']),
+      avatar: JsonConvert.asString(json['avatar']),
+      tags: JsonConvert.asStringList(json['tags']),
+    );
+
+PmMessage parsePmMessage(Map<String, dynamic> json) => PmMessage(
+      id: JsonConvert.intOr(json['id']),
+      convId: JsonConvert.intOr(json['conv_id']),
+      userId: JsonConvert.intOr(json['user_id']),
+      toUser: JsonConvert.intOr(json['to_user']),
+      content: JsonConvert.asString(json['content']),
+      image: JsonConvert.asString(json['image']),
+      imageW: JsonConvert.intOr(json['image_w']),
+      imageH: JsonConvert.intOr(json['image_h']),
+      video: JsonConvert.asString(json['video']),
+      videoW: JsonConvert.intOr(json['video_w']),
+      videoH: JsonConvert.intOr(json['video_h']),
+      videoDuration: JsonConvert.intOr(json['video_duration']),
+      msgType: JsonConvert.asString(json['msg_type']),
+      isRecalled: JsonConvert.asBool(json['is_recalled']),
+      mine: JsonConvert.asBool(json['mine']),
+      createdAt: JsonConvert.asString(json['created_at']),
+    );
+
+PmConversation parsePmConversation(Map<String, dynamic> json) {
+  final user = JsonConvert.asMap(json['user']);
+  final last = JsonConvert.asMap(json['last']);
+  return PmConversation(
+    convId: JsonConvert.intOr(json['conv_id']),
+    peer: user == null ? const PmPeer(id: 0) : parsePmPeer(user),
+    last: last == null ? null : parsePmMessage(last),
+    lastTime: JsonConvert.asString(json['last_time']),
+    unread: JsonConvert.intOr(json['unread']),
+    firstUnreadId: JsonConvert.intOr(json['first_unread_id']),
+  );
+}
+
+/// `pm_conversations`：`data = {list, total_unread}`。
+PmConversationPage parsePmConversationPage(Map<String, dynamic> json) =>
+    PmConversationPage(
+      list: [
+        for (final item in _objectList(json['list']))
+          parsePmConversation(item),
+      ],
+      totalUnread: JsonConvert.intOr(json['total_unread']),
+    );
+
+/// `pm_messages`：`data = {conv_id, other, list, has_more_before, unread,
+/// first_unread_id, my_id}`。
+PmMessagesPage parsePmMessagesPage(Map<String, dynamic> json) {
+  final other = JsonConvert.asMap(json['other']);
+  return PmMessagesPage(
+    convId: JsonConvert.intOr(json['conv_id']),
+    other: other == null ? null : parsePmPeer(other),
+    list: [for (final item in _objectList(json['list'])) parsePmMessage(item)],
+    hasMoreBefore: JsonConvert.asBool(json['has_more_before']),
+    unread: JsonConvert.intOr(json['unread']),
+    firstUnreadId: JsonConvert.intOr(json['first_unread_id']),
+    myId: JsonConvert.intOr(json['my_id']),
+  );
+}
 
 VideoConfig parseVideoConfig(Map<String, dynamic> json) => VideoConfig(
       enabled: JsonConvert.intOr(json['enabled']),

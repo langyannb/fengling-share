@@ -9,6 +9,7 @@ import '../design/components/app_card.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
+import '../design/components/unread_badge.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../design/motion/stagger_list.dart';
 import '../models/social.dart';
@@ -16,8 +17,9 @@ import '../social/social_providers.dart';
 import '../theme/tokens.dart';
 import 'group_chat_page.dart';
 import 'page_bar.dart';
+import 'pm_conversations_list.dart';
 
-/// 「群组」tab：群列表（最后一条摘要、时间、未读数），下拉刷新，点进消息流。
+/// 「群组」tab：顶部「群组 / 私聊」分段；群列表与私聊会话列表共用这块 PageBody。
 class GroupsPage extends ConsumerStatefulWidget {
   const GroupsPage({super.key});
 
@@ -28,25 +30,57 @@ class GroupsPage extends ConsumerStatefulWidget {
 class _GroupsPageState extends ConsumerState<GroupsPage> {
   bool _joining = false;
 
+  /// 0 = 群聊，1 = 私聊（与旧版 LiquidSegmentedBar 的默认落点一致）。
+  int _tab = 0;
+
   @override
   Widget build(BuildContext context) {
     final groups = ref.watch(socialGroupsProvider);
     return PageBody(
-      child: groups.when(
-        loading: () => const _GroupsSkeleton(),
-        error: (error, _) => ErrorState(
-          message: messageOf(error),
-          onRetry: () => ref.invalidate(socialGroupsProvider),
-        ),
-        data: (list) => _GroupsBody(
-          groups: list,
-          onRefresh: () async {
-            ref.invalidate(socialGroupsProvider);
-            await ref.read(socialGroupsProvider.future);
-          },
-          onOpen: _open,
-          onJoin: _join,
-        ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.xs,
+              AppSpacing.page,
+              AppSpacing.xs,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: prism.SegmentedControl<int>(
+                segments: const <(int, String)>[(0, '群组'), (1, '私聊')],
+                value: _tab,
+                onChanged: (value) => setState(() => _tab = value),
+                size: prism.TonalButtonSize.compact,
+              ),
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                groups.when(
+                  loading: () => const _GroupsSkeleton(),
+                  error: (error, _) => ErrorState(
+                    message: messageOf(error),
+                    onRetry: () => ref.invalidate(socialGroupsProvider),
+                  ),
+                  data: (list) => _GroupsBody(
+                    groups: list,
+                    onRefresh: () async {
+                      ref.invalidate(socialGroupsProvider);
+                      await ref.read(socialGroupsProvider.future);
+                    },
+                    onOpen: _open,
+                    onJoin: _join,
+                  ),
+                ),
+                const PmConversationsList(),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -236,7 +270,7 @@ class _GroupTrailing extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.xxs),
         if (group.unread > 0)
-          _UnreadBadge(count: group.unread)
+          UnreadBadge(count: group.unread)
         else
           const SizedBox(height: 18),
       ],
@@ -263,32 +297,6 @@ class _GroupAvatarFallback extends StatelessWidget {
         style: prism.AppTextStyle.headline
             .of(context, emphasized: true)
             .copyWith(color: scheme.primary),
-      ),
-    );
-  }
-}
-
-class _UnreadBadge extends StatelessWidget {
-  const _UnreadBadge({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Container(
-      constraints: const BoxConstraints(minWidth: 18),
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-      decoration: BoxDecoration(
-        color: scheme.error,
-        borderRadius: BorderRadius.circular(9),
-      ),
-      child: Text(
-        count > 99 ? '99+' : '$count',
-        textAlign: TextAlign.center,
-        style: prism.AppTextStyle.caption2.of(context, emphasized: true).copyWith(
-              color: scheme.onError,
-            ),
       ),
     );
   }
