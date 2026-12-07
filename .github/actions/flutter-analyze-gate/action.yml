@@ -1,0 +1,26 @@
+name: Flutter 静态检查（真闸门）
+description: >-
+  info 只报告、不计失败；warning/error 计失败。同时打印各严重级数量与退出码，
+  避免再出现「job 绿了但没人知道有 issue」。
+  flutter-build.yml 与 release.yml 共用，避免两边参数漂移。
+
+runs:
+  using: composite
+  steps:
+    - name: flutter analyze
+      shell: bash
+      working-directory: flutter_app
+      run: |
+        set +e
+        flutter analyze --no-fatal-infos 2>&1 | tee analyze.log
+        code=${PIPESTATUS[0]}
+        total=$(grep -cE '^[[:space:]]*(info|warning|error) • ' analyze.log)
+        for sev in error warning info; do
+          n=$(grep -cE "^[[:space:]]*$sev • " analyze.log)
+          echo "analyze: $sev=$n"
+        done
+        echo "analyze: issues=$total exit=$code（info 不挡，warning/error 挡）"
+        if [ "$code" -ne 0 ]; then
+          echo "::error::flutter analyze 失败（exit=$code）：存在 warning 或 error，见上方输出。"
+          exit "$code"
+        fi

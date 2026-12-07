@@ -77,6 +77,10 @@
 `theme_mode`、`theme_color`、`custom_color`、`palette_style`、`color_spec`、
 `enable_blur`。只在 Flutter 侧尚未有该 key 时写入；未知枚举值回退默认，不抛异常。
 
+> M4-3 起改为**一次性迁移**：同在 `LegacyMigration.run` 里执行，成功后写
+> `legacy_migration_version=1`，不再每次启动读旧文件；映射与理由见
+> `docs/m4-3-migration.md`。旧文件保留，不删除、不写回。
+
 ## 真机验证（PHK110 / Android 16，SDK 36）
 
 最终 CI run `47670545192`（commit `28a54b1`）：`flutter analyze` **No issues found**，
