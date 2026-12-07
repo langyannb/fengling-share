@@ -99,7 +99,12 @@ test/social/pm_chat_controller_test.dart
 
 ## CI
 
-待推送后补：run id、analyze、test、release APK 结果。
+Flutter run **47752000266**（commit `c3368dd`）：
+
+- `flutter test`：`+221: All tests passed!`（私聊 5+6+8 条覆盖上面的用例）
+- debug / release APK 均构建并上传
+- `flutter analyze` 报 1 条 info（`use_null_aware_elements`，
+  `pm_conversations_store.dart`），已改成 `?map[key]` 写法并随下一次 push 复跑。
 
 ## 真机验收（未执行）
 

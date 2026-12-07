@@ -15,8 +15,7 @@ class PmConversationStore {
   bool hasMore = true;
 
   List<PmConversation> get items => [
-    for (final convId in _order)
-      if (_byId[convId] case final conv?) conv,
+    for (final convId in _order) ?_byId[convId],
   ];
 
   int mergePage(
