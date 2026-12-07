@@ -72,8 +72,12 @@ lock，并与 `pubspec.yaml` 同 commit 提交。当前 `prism_ui` 的 `ref` 与
       `18:EF:1B:62:4E:F5:86:DA:7B:FA:CC:B8:F7:F4:30:70:C6:E0:39:A6:B5:6F:5F:29:A8:A2:C6:40:04:EA:E7:8E`
       （alias `fengling`，`CN=FengLing Share`）。流水线会对 keystore 和最终 APK 各校验一次。
 - [ ] release 包不是 debug 签名（本流水线在缺 secret 时直接失败，不退回 debug）。
-- [ ] 真机覆盖升级验证：先装上一发布版，再装本次 `app-release.apk`，确认能覆盖、
-      登录态在、主要页面能打开。
+- [ ] Release 附件是两个拆分包：`fengling-<version>-arm64-v8a.apk`、
+      `fengling-<version>-armeabi-v7a.apk`；x86_64 不分发，正文有选包说明。
+- [ ] 两个 ABI 包的 versionCode 相同（`force-version-code-ignoring-abi=true`），
+      避免自更新比较和覆盖安装被 ABI 偏移干扰。
+- [ ] 真机覆盖升级验证：先装上一发布版，再装本次 `fengling-<version>-arm64-v8a.apk`
+      （arm64 设备），确认能覆盖、登录态在、主要页面能打开。
 
 ### 合规（见第 5 节）
 
@@ -124,6 +128,17 @@ gh workflow run "发布 Release" --ref v1.1.30
 
 重跑是幂等的：已存在的草稿会被更新说明并覆盖附件；**如果 Release 已公开，流水线会
 直接失败**，避免误改线上发布。
+
+只验证构建、不建 Release（试跑）：
+
+```bash
+gh workflow run release.yml --ref <分支> -f dry_run=true
+```
+
+`dry_run` 会用 `pubspec.yaml` 的版本跑完整套构建与逐包校验，产物作为 1 天期的
+workflow artifact 上传，不创建 Release、不需要 tag。注意 GitHub 要求
+`workflow_dispatch` 的 workflow 先存在于默认分支，`release.yml` 合并到 `main`
+之前这条命令会 404。
 
 ---
 
@@ -289,9 +304,14 @@ gh release delete-asset v1.1.30 app-release.apk --yes
   `Lcom/fengling/share/*` 只剩 manifest 组件（MainActivity / 服务 / 广播），
   资源名被压成 `res/-B.png` 形态。审计报告 M3 只看 `app/build.gradle.kts`，结论已过时。
   Dart AOT 符号仍未混淆（构建没传 `--obfuscate`），但 GPL 全开源，混淆不用于保护
-  逻辑；R8 的名字压缩顺带减小 dex，去掉反而变大。体积大头是 3 个 ABI 的
-  `libflutter.so` + `libapp.so`（通用包 58.8 MB）；要显著变小应改用
-  `--split-per-abi`（单 ABI 估算约 22 MB）或 AAB，而不是再叠一层 R8。
+  逻辑；R8 的名字压缩顺带减小 dex，去掉反而变大。
+- **Release 已按 ABI 拆包（2026-12-07）**：体积大头是 `libflutter.so` +
+  `libapp.so`。实测：arm64-v8a `21,533,495` 字节（lib/ 19,023,552，占 88.3%）、
+  armeabi-v7a `19,415,603` 字节（lib/ 16,902,636，占 87.1%）；通用包
+  `58,846,769` 字节（lib/ 56,235,564，占 95.6%）。相对通用包分别小 63% / 67%。
+  两个包的包名、versionCode、versionName、证书指纹一致，且 `lib/` 只含对应 ABI。
+  x86_64 不随 Release 分发：只有模拟器/极少数 x86 平板会用，多一个附件还容易被错装；
+  需要的开发者用 debug 包或本地构建。要再小可上 AAB，但 GitHub 直发用不上。
 - **Release 附件在公开仓库里是公开的**（草稿阶段只对有写权限的人可见）；
   现有 `flutter-build.yml` 仍把 debug/release APK 作为 workflow artifact 上传，
   公共仓库里任何登录账号都能下载（审计 M6），发版前应改成私有或缩短保留期。
