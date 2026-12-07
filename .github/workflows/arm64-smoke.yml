@@ -1,0 +1,126 @@
+name: arm64 冒烟（临时，验证后删除）
+
+# 临时工作流：release.yml 还没进默认分支，workflow_dispatch 无法触发，
+# 先用 push 事件把「arm64 构建 + 校验」原样跑一遍。验证完删除本文件。
+on:
+  push:
+    branches: ['feat/arm64-only']
+    paths: ['.github/workflows/arm64-smoke.yml']
+
+permissions:
+  contents: read
+
+env:
+  EXPECTED_CERT_SHA256: '18:EF:1B:62:4E:F5:86:DA:7B:FA:CC:B8:F7:F4:30:70:C6:E0:39:A6:B5:6F:5F:29:A8:A2:C6:40:04:EA:E7:8E'
+  APP_ID: 'com.fengling.share'
+
+jobs:
+  smoke:
+    name: 构建并校验 arm64 release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Android SDK 平台 37
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" \
+            || echo "::warning::android-37 预装失败, 交给 AGP 自动下载"
+
+      - name: 还原签名密钥
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          [ -n "${KEYSTORE_BASE64:-}" ] || { echo "::error::缺 KEYSTORE_BASE64"; exit 1; }
+          mkdir -p keystore
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/fengling.jks
+
+      - name: 取依赖
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: 生成代码（freezed）
+        working-directory: flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: 编译 release APK（仅 arm64-v8a）
+        working-directory: flutter_app
+        env:
+          FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: 校验 release APK（存在、包名、版本、ABI、签名）
+        id: verify
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          norm() { printf '%s' "$1" | tr -d ':' | tr '[:upper:]' '[:lower:]'; }
+          APK="flutter_app/build/app/outputs/flutter-apk/app-release.apk"
+          PUB="$(sed -n 's/^version:[[:space:]]*//p' flutter_app/pubspec.yaml | head -1)"
+          BASE="${PUB%%+*}"
+          CODE="${PUB##*+}"
+          mkdir -p artifact
+
+          if [ ! -s "$APK" ]; then
+            echo "::error::缺少 release APK: $APK"
+            find flutter_app -name '*.apk' -print || true
+            exit 1
+          fi
+
+          BADGING="$("$BT/aapt2" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -E '^package:' || true
+          printf '%s' "$BADGING" | grep -Fq "name='$APP_ID'" \
+            || { echo "::error::包名不是 $APP_ID"; exit 1; }
+          printf '%s' "$BADGING" | grep -Fq "versionCode='$CODE'" \
+            || { echo "::error::versionCode 与 pubspec($CODE) 不一致"; exit 1; }
+          printf '%s' "$BADGING" | grep -Fq "versionName='$BASE'" \
+            || { echo "::error::versionName 与 pubspec($BASE) 不一致"; exit 1; }
+
+          LIBS="$(unzip -Z1 "$APK" | sed -n 's|^lib/\([^/]*\)/.*|\1|p' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+          if [ "$LIBS" != "arm64-v8a" ]; then
+            echo "::error::lib/ 下应只有 arm64-v8a，实际: [$LIBS]"
+            exit 1
+          fi
+
+          CERT="$("$BT/apksigner" verify --print-certs "$APK" \
+            | sed -n 's/.*SHA-256 digest:[[:space:]]*//p' | head -1)"
+          if [ -z "$CERT" ] || [ "$(norm "$CERT")" != "$(norm "$EXPECTED_CERT_SHA256")" ]; then
+            echo "::error::签名指纹不符: ${CERT:-<无签名>}"
+            exit 1
+          fi
+
+          NAME="fengling-${BASE}-arm64-v8a.apk"
+          cp "$APK" "artifact/$NAME"
+          SHA="$(sha256sum "artifact/$NAME" | cut -d' ' -f1)"
+          SIZE="$(stat -c%s "artifact/$NAME")"
+          {
+            echo "apk_name=$NAME"
+            echo "apk_size=$SIZE"
+            echo "apk_sha=$SHA"
+          } >> "$GITHUB_OUTPUT"
+          echo "$NAME  $SIZE bytes  sha256=$SHA  cert=$CERT  libs=[$LIBS]"
+
+      - name: 上传（留存日志与包）
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm64-smoke-apk
+          path: artifact/*.apk
+          retention-days: 3
