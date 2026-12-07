@@ -397,10 +397,9 @@ class _DockItem extends StatelessWidget {
       selected: selected,
       label: destination.label,
       excludeSemantics: true,
-      child: prism.PressSurface(
-        fill: const Color(0x00000000),
-        shape: prism.AppShape.full,
-        onPressed: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
         child: AnimatedBuilder(
           animation: lens,
           builder: (context, child) {
