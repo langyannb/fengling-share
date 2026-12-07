@@ -33,6 +33,15 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
         const val CHANNEL = "fengling/download"
         private const val LEGACY_PREFS = "fengling_downloads"
         private const val LEGACY_KEY_TASKS = "tasks"
+
+        /**
+         * M4-3 迁移后的新记录在 Flutter 的 prefs 文件里（shared_preferences 会加
+         * `flutter.` 前缀）。key 与 Dart 侧 `LegacyMigration` 必须一致。
+         */
+        private const val FLUTTER_PREFS = "FlutterSharedPreferences"
+        private const val FLUTTER_PREFIX = "flutter."
+        private const val KEY_MIGRATION_VERSION = "legacy_migration_version"
+        private const val KEY_MIGRATED_TASKS = "legacy_download_tasks"
         private const val USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -176,10 +185,52 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
     }
 
     /**
-     * 旧版记录：只读解析 `fengling_downloads` 的 tasks JSON，字段与旧版
-     * DownloadTask 一致；解析失败就整块忽略，不能让新下载中心打不开。
+     * 旧版记录：M4-3 迁移完成（版本标记已写）后读新结构
+     * `legacy_download_tasks`；迁移未跑/失败才回退读旧 `fengling_downloads`。
+     * 两个来源都只读，解析失败整块忽略，不能让新下载中心打不开。
      */
-    private fun legacyTasks(): List<Map<String, Any?>> {
+    private fun legacyTasks(): List<Map<String, Any?>> =
+        migratedTasks() ?: legacyFileTasks()
+
+    private fun migratedTasks(): List<Map<String, Any?>>? {
+        val prefs = runCatching {
+            context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
+        }.getOrNull() ?: return null
+        val version = runCatching {
+            prefs.getLong(FLUTTER_PREFIX + KEY_MIGRATION_VERSION, 0L)
+        }.getOrDefault(0L)
+        if (version < 1L) return null
+        val raw = runCatching {
+            prefs.getString(FLUTTER_PREFIX + KEY_MIGRATED_TASKS, null)
+        }.getOrNull() ?: return null
+        val array = runCatching { JSONArray(raw) }.getOrNull() ?: return null
+        val tasks = mutableListOf<Map<String, Any?>>()
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val fileName = item.optString("fileName")
+            if (fileName.isEmpty()) continue
+            val status = item.optString("status")
+            val path = item.optString("filePath")
+            // 迁移后用户可能又清理了文件：仍按「文件已丢失」展示，不给不可用的安装按钮。
+            val done = status == "done" && path.isNotEmpty() && File(path).exists()
+            tasks += mapOf(
+                "id" to item.optLong("id"),
+                "url" to item.optString("url"),
+                "fileName" to fileName,
+                "mimeType" to item.optString("mimeType").ifBlank { mimeOf(fileName) },
+                "totalBytes" to item.optLong("totalBytes"),
+                "downloadedBytes" to item.optLong("downloadedBytes"),
+                "status" to if (status == "done" && !done) "failed" else status,
+                "error" to if (status == "done" && !done) "文件已丢失" else item.optString("error"),
+                "filePath" to if (done) path else "",
+                "createdAt" to item.optLong("createdAt"),
+                "legacy" to true,
+            )
+        }
+        return tasks
+    }
+
+    private fun legacyFileTasks(): List<Map<String, Any?>> {
         val raw = runCatching {
             context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
                 .getString(LEGACY_KEY_TASKS, null)
@@ -204,7 +255,7 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 "downloadedBytes" to item.optLong("downloadedBytes"),
                 // 旧文件已经不在的「已完成」只保留记录，不再显示可安装。
                 "status" to if (status == "done" && !done) "failed" else status,
-                "error" to if (status == "done" && !done) "文件已被清理" else item.optString("error"),
+                "error" to if (status == "done" && !done) "文件已丢失" else item.optString("error"),
                 "filePath" to if (done) filePath else "",
                 "createdAt" to item.optLong("createdAt"),
                 "legacy" to true,

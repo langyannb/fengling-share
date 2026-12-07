@@ -79,20 +79,28 @@ class ThemeSettingsStore {
     } catch (_) {
       return false;
     }
-    if (legacy == null || legacy.isEmpty) return false;
+    return (await importLegacyValues(legacy)) > 0;
+  }
 
-    var changed = false;
+  /// 把旧 `fengling_settings` 的值补进空 key，返回实际写入的项数。
+  ///
+  /// M4-3 的一次性迁移先读一次再调这里，避免主题通道读两遍；本方法本身幂等，
+  /// 半途失败后重跑不会覆盖新值。
+  Future<int> importLegacyValues(Map<String, Object?>? legacy) async {
+    if (legacy == null || legacy.isEmpty) return 0;
+
+    var imported = 0;
     Future<void> putString(String key, String? value) async {
       if (value == null || value.isEmpty || _prefs.containsKey(key)) return;
       await _prefs.setString(key, value);
-      changed = true;
+      imported++;
     }
 
     Future<void> putBool(String key, Object? value) async {
       final parsed = _asBool(value);
       if (parsed == null || _prefs.containsKey(key)) return;
       await _prefs.setBool(key, parsed);
-      changed = true;
+      imported++;
     }
 
     await putString(keyMode, _asString(legacy[keyMode]));
@@ -104,9 +112,9 @@ class ThemeSettingsStore {
     final custom = _asInt(legacy[keyCustomColor]);
     if (custom != null && !_prefs.containsKey(keyCustomColor)) {
       await _prefs.setInt(keyCustomColor, custom & 0xFFFFFFFF);
-      changed = true;
+      imported++;
     }
-    return changed;
+    return imported;
   }
 
   static prism.ThemeMode _modeFromName(String? name) => switch (name) {
