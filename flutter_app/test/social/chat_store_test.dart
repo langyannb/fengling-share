@@ -57,6 +57,20 @@ void main() {
       expect(store.entries, hasLength(3));
     });
 
+    test('实时撤回只标记已有消息，未知 id 不崩也不新增', () {
+      final store = ChatStore();
+      store.merge([message(5, content: '要被撤回'), message(6)]);
+      expect(store.markRecalled(5), isTrue);
+      final recalled = store.messages.first;
+      expect(recalled.id, 5);
+      expect(recalled.isRecalled, isTrue);
+      expect(recalled.content, '要被撤回');
+      expect(store.entries, hasLength(2));
+
+      expect(store.markRecalled(999), isFalse);
+      expect(store.entries, hasLength(2));
+    });
+
     test('分页加载更早与 WS 新消息互不覆盖', () {
       final store = ChatStore();
       store.merge([message(8), message(9)]);

@@ -148,6 +148,14 @@ class ChatStore {
     return added;
   }
 
+  /// 实时撤回：只把已存在的一条标成撤回；未知 id 返回 false，不崩。
+  bool markRecalled(int id) {
+    final message = _sent[id];
+    if (message == null) return false;
+    _sent[id] = message.copyWith(isRecalled: true);
+    return true;
+  }
+
   PendingMessage addPending({
     required String clientMsgId,
     required int userId,

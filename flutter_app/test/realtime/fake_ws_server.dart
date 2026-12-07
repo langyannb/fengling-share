@@ -117,6 +117,7 @@ class FakeWsSession {
     int heartbeatSec = 30,
     int pmCursor = 0,
     int groupCursor = 0,
+    List<String> features = const ['send_ack', 'read', 'typing'],
   }) =>
       send({
         'type': 'hello',
@@ -125,7 +126,7 @@ class FakeWsSession {
           'server_time': 1700000000,
           'heartbeat_sec': heartbeatSec,
           'cursor': {'pm_id': pmCursor, 'group_id': groupCursor},
-          'features': ['send_ack', 'read', 'typing'],
+          'features': features,
         },
       });
 

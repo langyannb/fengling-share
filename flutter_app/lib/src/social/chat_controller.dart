@@ -319,6 +319,12 @@ class ChatController extends ChangeNotifier {
   }
 
   void _onEvent(RealtimeEvent event) {
+    if (event is RecallEvent) {
+      // 私聊撤回（conv_id）留给 M3d；这里只认当前群。
+      if (event.groupId != group.id) return;
+      if (store.markRecalled(event.messageId)) _notify();
+      return;
+    }
     if (event is! GroupMessageEvent) return;
     if (event.groupId != group.id || event.id <= 0) return;
     // 自己的消息走本地乐观链路；服务端 fanout 也不发给自己。

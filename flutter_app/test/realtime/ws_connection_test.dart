@@ -61,6 +61,7 @@ void main() {
     int heartbeatSec = 30,
     int pmCursor = 0,
     int groupCursor = 0,
+    List<String> features = const ['send_ack', 'read', 'typing'],
   }) async {
     connection.start();
     final session = await server.next();
@@ -68,6 +69,7 @@ void main() {
       heartbeatSec: heartbeatSec,
       pmCursor: pmCursor,
       groupCursor: groupCursor,
+      features: features,
     );
     await connection.states
         .firstWhere((state) => state.status == RealtimeStatus.connected)
@@ -477,6 +479,50 @@ void main() {
     expect(connection.sendTyping(groupId: 9), isTrue);
     final typing = await session.nextFrame('typing');
     expect(typing['data'], {'conv_id': 0, 'group_id': 9});
+  });
+
+  test('recall 帧：features 含 recall 才发事件，不含则静默忽略', () async {
+    final prefs = await mockPrefs();
+    final server = await FakeWsServer.start();
+    final enabled = buildConnection(endpoint: () => server.uri, prefs: prefs);
+    addTearDown(() async {
+      await enabled.dispose();
+      await server.close();
+    });
+    await connectAndHandshake(
+      enabled,
+      server,
+      features: ['send_ack', 'read', 'typing', 'recall'],
+    );
+    final received = enabled.events.firstWhere((e) => e is RecallEvent);
+    server.sessions.single.send({
+      'type': 'recall',
+      'data': {'message_id': 6, 'group_id': 1, 'user_id': 2},
+    });
+    final event = await received.timeout(const Duration(seconds: 2));
+    expect((event as RecallEvent).messageId, 6);
+    expect(event.groupId, 1);
+    expect(event.userId, 2);
+
+    final server2 = await FakeWsServer.start();
+    final disabled = buildConnection(
+      endpoint: () => server2.uri,
+      prefs: await mockPrefs(),
+    );
+    addTearDown(() async {
+      await disabled.dispose();
+      await server2.close();
+    });
+    await connectAndHandshake(disabled, server2);
+    final seen = <RealtimeEvent>[];
+    final sub = disabled.events.listen(seen.add);
+    addTearDown(sub.cancel);
+    server2.sessions.single.send({
+      'type': 'recall',
+      'data': {'message_id': 7, 'group_id': 1, 'user_id': 2},
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+    expect(seen.whereType<RecallEvent>(), isEmpty);
   });
 }
 

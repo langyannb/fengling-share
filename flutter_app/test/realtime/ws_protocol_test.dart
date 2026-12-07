@@ -139,6 +139,25 @@ void main() {
       final typing = TypingEvent.fromData({'group_id': 7, 'user_id': 9});
       expect(typing.groupId, 7);
       expect(typing.userId, 9);
+
+      final recall = RecallEvent.fromData({
+        'message_id': 6,
+        'group_id': 1,
+        'user_id': 2,
+      });
+      expect(recall.messageId, 6);
+      expect(recall.groupId, 1);
+      expect(recall.convId, 0);
+      expect(recall.userId, 2);
+
+      final pmRecall = RecallEvent.fromData({
+        'message_id': 3,
+        'conv_id': 1,
+        'user_id': 3,
+      });
+      expect(pmRecall.messageId, 3);
+      expect(pmRecall.convId, 1);
+      expect(pmRecall.groupId, 0);
     });
   });
 

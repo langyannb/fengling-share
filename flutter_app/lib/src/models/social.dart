@@ -140,6 +140,31 @@ class SocialMessage {
   String get displayTime => timeText.isNotEmpty
       ? timeText
       : (createdAt.length >= 16 ? createdAt.substring(11, 16) : '');
+
+  /// 实时撤回只改撤回位，保留原消息（不删行，避免列表跳动）。
+  SocialMessage copyWith({bool? isRecalled}) => SocialMessage(
+        id: id,
+        groupId: groupId,
+        userId: userId,
+        nickname: nickname,
+        avatar: avatar,
+        msgType: msgType,
+        content: content,
+        image: image,
+        imageW: imageW,
+        imageH: imageH,
+        video: video,
+        videoW: videoW,
+        videoH: videoH,
+        videoDuration: videoDuration,
+        at: at,
+        quoteId: quoteId,
+        quoteNickname: quoteNickname,
+        quoteContent: quoteContent,
+        isRecalled: isRecalled ?? this.isRecalled,
+        createdAt: createdAt,
+        timeText: timeText,
+      );
 }
 
 /// `social_messages` 的一页。

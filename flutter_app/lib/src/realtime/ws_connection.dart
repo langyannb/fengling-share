@@ -494,6 +494,13 @@ class WsConnection {
       case 'typing':
         _emit(TypingEvent.fromData(frame.data));
         break;
+      case 'recall':
+        // 服务端没在 hello.features 里声明 recall 时静默忽略（路由还没切过来）。
+        if (_hello?.features.contains('recall') != true) break;
+        final recall = RecallEvent.fromData(frame.data);
+        if (recall.messageId <= 0) break;
+        _emit(recall);
+        break;
       case 'pong':
         break;
       case 'error':

@@ -294,6 +294,28 @@ class TypingEvent extends RealtimeEvent {
       );
 }
 
+/// `recall` 帧：消息被撤回。`group_id` / `conv_id` 只有对应会话带。
+class RecallEvent extends RealtimeEvent {
+  const RecallEvent({
+    required this.messageId,
+    this.groupId = 0,
+    this.convId = 0,
+    this.userId = 0,
+  });
+
+  final int messageId;
+  final int groupId;
+  final int convId;
+  final int userId;
+
+  factory RecallEvent.fromData(Map<String, dynamic> data) => RecallEvent(
+        messageId: JsonConvert.intOr(data['message_id']),
+        groupId: JsonConvert.intOr(data['group_id']),
+        convId: JsonConvert.intOr(data['conv_id']),
+        userId: JsonConvert.intOr(data['user_id']),
+      );
+}
+
 /// 客户端 `send` 帧的负载（`SendData`，字段名逐个对齐 Go 的 json tag）。
 ///
 /// 服务端校验：必须有 `client_msg_id`（≤64 字符）、`group_id`/`to_user`/`conv_id`

@@ -313,6 +313,28 @@ void main() {
     expect(controller.store.containsId(10), isFalse);
   });
 
+  test('WS 撤回：当前群标记为已撤回，未知 id 与别的群忽略', () async {
+    controller = await build();
+    await controller.load();
+    final before = controller.store.entries.length;
+
+    events.add(
+      const RecallEvent(messageId: 4, groupId: _groupId, userId: 30),
+    );
+    await flush();
+    expect(
+      controller.store.messages.firstWhere((m) => m.id == 4).isRecalled,
+      isTrue,
+    );
+    expect(controller.store.entries, hasLength(before));
+
+    events.add(const RecallEvent(messageId: 999, groupId: _groupId));
+    events.add(const RecallEvent(messageId: 5, groupId: 99));
+    await flush();
+    expect(controller.store.messages.where((m) => m.isRecalled), hasLength(1));
+    expect(controller.store.entries, hasLength(before));
+  });
+
   test('连线状态：重连时显示提示条，恢复后消失', () async {
     controller = await build();
     await controller.load();
