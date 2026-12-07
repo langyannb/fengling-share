@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show SelectionArea;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -145,7 +144,7 @@ class PrivacyPolicyPage extends StatelessWidget {
     return prism.PrismScaffold(
       bar: PageBar(title: '隐私政策', leading: PageBar.back(context)),
       body: PageBody(
-        child: SelectionArea(
+        child: prism.SelectionArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.page,

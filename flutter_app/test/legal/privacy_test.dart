@@ -86,7 +86,11 @@ void main() {
     await tester.pumpWidget(
       const prism.PrismApp(
         debugShowCheckedModeBanner: false,
-        home: PrivacyPolicyPage(),
+        home: prism.ViewScope(
+          size: Size(320, 480),
+          isMobile: true,
+          child: PrivacyPolicyPage(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
