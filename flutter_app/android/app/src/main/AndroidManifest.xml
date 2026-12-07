@@ -3,6 +3,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 下载中心（M3e）：系统 DownloadManager 落地 APK，安装时要 FileProvider + 未知来源权限。 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <!-- M4-1 后台实时连接：一条 dataSync 前台服务 + 通知 + 开机恢复。 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- 开机自启（旧版 v1.0.36 起）：重启 / 覆盖更新后把常驻消息服务拉回来。 -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:label="风铃分享"
         android:name="${applicationName}"
@@ -27,6 +36,40 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+
+        <!-- M4-1: WS 长连接的唯一持有者。stopWithTask=false 是「划掉任务也不停」的关键。 -->
+        <service
+            android:name=".service.MessageService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="dataSync" />
+        <!-- 兜底: 被 ROM 强杀 / 服务异常退出后由闹钟把服务拉回来 -->
+        <receiver
+            android:name=".receiver.ServiceRestartReceiver"
+            android:exported="false" />
+        <!-- 闹钟守护心跳: 约 120 秒一次，服务该活却没活就拉回来。
+             没有 intent-filter: 只用显式 PendingIntent 唤醒，不需要开机广播。 -->
+        <receiver
+            android:name=".receiver.KeepAliveReceiver"
+            android:exported="false" />
+        <!-- 兜底: 15 分钟周期的看门狗任务（setPersisted），进程被杀也会被系统重新拉起 -->
+        <service
+            android:name=".service.MessageJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- 开机 / 应用更新后恢复常驻消息服务 -->
+        <receiver
+            android:name=".receiver.BootReceiver"
+            android:exported="true"
+            android:directBootAware="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- 安装下载的 APK：DownloadManager 落在 external-files/Download/。 -->
         <provider
             android:name="androidx.core.content.FileProvider"

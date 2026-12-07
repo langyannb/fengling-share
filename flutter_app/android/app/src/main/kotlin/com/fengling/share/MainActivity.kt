@@ -7,6 +7,7 @@ import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
+import android.content.Intent
 import android.opengl.GLES20
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
@@ -15,12 +16,16 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var downloadBridge: DownloadBridge? = null
+    private var realtimeBridge: RealtimeBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         // 下载中心（M3e）：系统 DownloadManager + FileProvider 安装 APK。
         downloadBridge = DownloadBridge(this).also { it.register(flutterEngine) }
+
+        // M4-1 实时通道：EventChannel 透传服务端原始帧 + MethodChannel `fengling/transport`。
+        realtimeBridge = RealtimeBridge(this).also { it.register(flutterEngine) }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fengling/capability")
             .setMethodCallHandler { call, result ->
@@ -65,9 +70,30 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    /**
+     * 点通知时的热启动：singleTop + CLEAR_TOP 会把 Intent 送到已存在的 Activity。
+     * 交给桥存起来并立刻推 `notify_tap`，Dart 不用等下次启动。
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        realtimeBridge?.onNewIntent(intent)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        realtimeBridge?.onRequestPermissionsResult(requestCode, grantResults)
+    }
+
     override fun onDestroy() {
         downloadBridge?.dispose()
         downloadBridge = null
+        realtimeBridge?.dispose()
+        realtimeBridge = null
         super.onDestroy()
     }
 

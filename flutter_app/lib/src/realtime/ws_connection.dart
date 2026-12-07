@@ -4,55 +4,18 @@ import 'dart:io';
 import '../network/api_exception.dart';
 import 'catchup.dart';
 import 'outbox.dart';
+import 'realtime_gateway.dart';
+import 'realtime_state.dart';
 import 'reconnect_policy.dart';
 import 'ws_cursor_store.dart';
 import 'ws_errors.dart';
 import 'ws_protocol.dart';
 
+// 状态类型搬到了 realtime_state.dart（原生桥也要用）；re-export 保持老 import 可用。
+export 'realtime_state.dart';
+
 /// 建立连接的注入点：默认 `dart:io` 的 [WebSocket.connect]，测试里换成假服务端。
 typedef WsDial = Future<WebSocket> Function(Uri uri, String token);
-
-enum RealtimeStatus {
-  /// 没在跑（还没 start、已 stop、或在后台）。
-  offline,
-
-  /// 第一次连接中。
-  connecting,
-
-  /// 已连上并收到 hello。
-  connected,
-
-  /// 断了，等退避后重连。
-  reconnecting,
-
-  /// token 失效，已停止自动重连；重新登录后调 [WsConnection.start]。
-  unauthorized,
-}
-
-class RealtimeState {
-  const RealtimeState({
-    required this.status,
-    this.attempt = 0,
-    this.nextRetry,
-    this.lastError,
-  });
-
-  final RealtimeStatus status;
-
-  /// 连续失败次数（连上后归零）。
-  final int attempt;
-
-  /// [RealtimeStatus.reconnecting] 时下一次重连的等待时长。
-  final Duration? nextRetry;
-
-  final RealtimeException? lastError;
-
-  bool get isOnline => status == RealtimeStatus.connected;
-
-  @override
-  String toString() => 'RealtimeState(${status.name}, attempt: $attempt, '
-      'next: ${nextRetry?.inMilliseconds}ms, error: $lastError)';
-}
 
 /// WebSocket 实时通道（M1b）。
 ///
@@ -64,7 +27,7 @@ class RealtimeState {
 ///   `heartbeat_sec * 3` 内一帧都没收到就判定死连接并重连。
 /// - 断线：1s→30s 指数退避 + 抖动；连上后归零。
 /// - 重连后先按游标 HTTP 补拉断线窗口里的消息（`/ws` 不会重放历史），再补发 outbox。
-class WsConnection {
+class WsConnection implements RealtimeGateway {
   WsConnection({
     required Uri Function() endpoint,
     required String Function() token,

@@ -8,6 +8,8 @@ import '../browse/browse_providers.dart';
 import '../pages/login_page.dart';
 import '../pages/shell_page.dart';
 import '../pages/splash_page.dart';
+import '../pages/notification_tap_host.dart';
+import '../realtime/notification_permission.dart';
 import '../realtime/realtime_providers.dart';
 import '../theme/theme_controller.dart';
 import 'auth_session.dart';
@@ -36,6 +38,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     _session.addListener(_onAuthChanged);
     if (_lastStatus == AuthStatus.signedIn) {
       ref.read(realtimeConnectionProvider).start();
+      unawaited(ensureNotificationPermission(ref));
     }
     // 不能直接 await：首帧要先画出 splash。
     Future.microtask(_restore);
@@ -53,6 +56,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     _lastStatus = status;
     if (status == AuthStatus.signedIn) {
       ref.read(realtimeConnectionProvider).start();
+      // 首次登录问一次通知权限；拒绝也能收，只是不显示通知（M4-2）
+      unawaited(ensureNotificationPermission(ref));
     } else if (status == AuthStatus.signedOut) {
       unawaited(ref.read(realtimeConnectionProvider).stop());
     }
@@ -85,7 +90,9 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       case AuthStatus.signedOut:
         return const LoginPage();
       case AuthStatus.signedIn:
-        return ShellPage(controller: widget.controller);
+        return NotificationTapHost(
+          child: ShellPage(controller: widget.controller),
+        );
     }
   }
 }

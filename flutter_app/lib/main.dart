@@ -21,7 +21,12 @@ Future<void> main() async {
   );
   runApp(
     ProviderScope(
-      overrides: [sharedPreferencesProvider.overrideWith((ref) => boot.prefs)],
+      overrides: [
+        sharedPreferencesProvider.overrideWith((ref) => boot.prefs),
+        nativeTransportAvailableProvider.overrideWith(
+          (ref) => boot.nativeTransport,
+        ),
+      ],
       child: FenglingApp(controller: controller),
     ),
   );

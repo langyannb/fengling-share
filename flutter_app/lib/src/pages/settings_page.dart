@@ -14,6 +14,7 @@ import 'change_password_page.dart';
 import 'download_center_page.dart';
 import 'email_verify_page.dart';
 import 'licenses_page.dart';
+import 'notification_section.dart';
 import 'page_bar.dart';
 import 'settings_sections.dart';
 
@@ -91,6 +92,9 @@ class SettingsPage extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.xs),
             const StorageSection(),
+            const SizedBox(height: AppSpacing.lg),
+            const _GroupTitle('消息通知'),
+            const NotificationSection(),
             const SizedBox(height: AppSpacing.lg),
             const _GroupTitle('版本'),
             const VersionSection(),

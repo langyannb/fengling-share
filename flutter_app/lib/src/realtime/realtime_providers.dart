@@ -11,7 +11,10 @@ import '../config/server_config.dart';
 import '../network/api_client.dart';
 import '../storage/auth_store.dart';
 import 'catchup.dart';
+import 'native_bridge.dart';
+import 'native_realtime_gateway.dart';
 import 'outbox.dart';
+import 'realtime_gateway.dart';
 import 'ws_connection.dart';
 import 'ws_cursor_store.dart';
 import 'ws_errors.dart';
@@ -54,17 +57,40 @@ final realtimeOutboxProvider = Provider<Outbox>(
   (ref) => Outbox(ref.watch(sharedPreferencesProvider)),
 );
 
+/// 有没有原生实时层。`bootstrap()` 探测一次并由 `main.dart` 覆盖；
+/// 默认 false = 桌面 / 单测 / 没编译原生层，退回 Dart 直连。
+final nativeTransportAvailableProvider = Provider<bool>((ref) => false);
+
 /// 全局唯一一条连接。UI 用 `ref.read(realtimeConnectionProvider).start()` 启动；
-/// 别在 provider 里自动 start——M1 还没有登录流程，没 token 时会白连。
-final realtimeConnectionProvider = Provider<WsConnection>((ref) {
+/// 别在 provider 里自动 start——没 token 时会白连。
+///
+/// 工厂二选一（永不并行，设计 §3.1）：
+/// - Android 且桥可用 -> [NativeRealtimeGateway]（连接在原生，Dart 只收发）；
+/// - 其它情况 -> [WsConnection]（M1b 的 Dart 直连）。
+final realtimeConnectionProvider = Provider<RealtimeGateway>((ref) {
   final prefs = ref.watch(sharedPreferencesProvider);
   final auth = AuthStore(prefs);
   final api = ref.watch(apiClientProvider);
+  final outbox = ref.watch(realtimeOutboxProvider);
+
+  if (ref.watch(nativeTransportAvailableProvider)) {
+    final gateway = NativeRealtimeGateway(
+      bridge: PlatformNativeBridge(),
+      endpoint: () => Uri.parse(ServerConfig.endpoints.ws),
+      token: () => auth.token,
+      userId: () => auth.userId,
+      outbox: outbox,
+      catchUp: HttpCatchUpSource(api),
+    );
+    ref.onDispose(gateway.dispose);
+    return gateway;
+  }
+
   final connection = WsConnection(
     endpoint: () => Uri.parse(ServerConfig.endpoints.ws),
     token: () => auth.token,
     cursors: ref.watch(realtimeCursorStoreProvider),
-    outbox: ref.watch(realtimeOutboxProvider),
+    outbox: outbox,
     catchUp: HttpCatchUpSource(api),
     // `/ws` 握手 401 拿不到状态码，失败时用一次 user_me 确认 token 是否失效。
     verifyToken: () => FenglingApi(api).me(),
