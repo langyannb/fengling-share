@@ -41,8 +41,6 @@ void main() {
     const methods = [
       'list',
       'enqueue',
-      'pause',
-      'resume',
       'cancel',
       'remove',
       'install',

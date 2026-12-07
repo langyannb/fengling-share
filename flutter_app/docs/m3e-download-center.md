@@ -12,7 +12,7 @@
 
 | 文件 | 改动 |
 |---|---|
-| `android/app/src/main/kotlin/com/fengling/share/DownloadBridge.kt` | 新增。`MethodChannel("fengling/download")`：`list` / `enqueue` / `pause` / `resume` / `cancel` / `remove` / `install` / `canInstall` / `openInstallSettings` / `storage`；注册 `ACTION_DOWNLOAD_COMPLETE` 广播，完成时回调 `downloadComplete` |
+| `android/app/src/main/kotlin/com/fengling/share/DownloadBridge.kt` | 新增。`MethodChannel("fengling/download")`：`list` / `enqueue` / `cancel` / `remove` / `install` / `canInstall` / `openInstallSettings` / `storage`；注册 `ACTION_DOWNLOAD_COMPLETE` 广播，完成时回调 `downloadComplete` |
 | `MainActivity.kt` | `configureFlutterEngine` 里注册 bridge；`onDestroy` 反注册 |
 | `AndroidManifest.xml` | 新增 `REQUEST_INSTALL_PACKAGES`；新增 `FileProvider`（authority `${applicationId}.fileprovider`） |
 | `res/xml/file_paths.xml` | 新增。暴露 `external-files-path ... path="Download/"`，即 `DownloadManager.setDestinationInExternalFilesDir` 的落地目录 |
@@ -33,8 +33,10 @@ Dart DownloadController (ChangeNotifier, 1s 轮询)
   `pending/running/paused/done/failed`。失败原因按 `COLUMN_REASON` 翻成中文，不回传 URL。
 - 速度：Dart 每秒对比两次 `downloadedBytes`（`speedBytesPerSecond`），省一条原生接口。
 - 轮询只在下载中心页面打开时进行（`startPolling`/`stopPolling`）；完成广播到达时刷新一次。
-- 暂停/继续依赖系统支持；`DownloadManager.pauseDownload/resumeDownload` 不可用时原生抛
-  `IllegalStateException`，Dart 显示「下载操作失败」，不会卡在 0%。
+- 暂停/继续：`DownloadManager.pauseDownload/resumeDownload` 是 `@hide`，targetSdk 37 编译期就
+  不存在（CI 首次 APK 编译就是这么红的）。所以「暂停」= 停掉系统任务并在 controller 里留一条
+  本地记录，「继续」= 用同一 URL 重新入队。**没有断点续传，继续从 0 开始**；本地暂停记录只在
+  本次进程内有效，重启 App 后消失。系统自己的 `STATUS_PAUSED`（等网络重试）照常映射成「已暂停」。
 
 ## 版本比较
 
@@ -88,5 +90,6 @@ Dart DownloadController (ChangeNotifier, 1s 轮询)
   下载请求仍由系统浏览器接手。
 - 旧版记录只读；没有「清空旧记录」入口（避免改旧 JSON 结构）。
 - 下载目录里的文件不会被设置页「清理」删除，需在下载中心逐条删除。
-- 真机未验证：安装器能否拉起、未知来源引导页在 ColorOS 上的实际落点、暂停/继续是否被
-  系统接受、旧版记录在真实旧数据上的解析结果。
+- 真机未验证：安装器能否拉起、未知来源引导页在 ColorOS 上的实际落点、旧版记录在真实旧数据
+  上的解析结果。
+- 暂停/继续不是真正的断点续传（见上）；要真暂停得换回自研下载器，那是 M4 之后的取舍。

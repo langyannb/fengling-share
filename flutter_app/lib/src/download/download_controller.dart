@@ -19,9 +19,16 @@ class DownloadController extends ChangeNotifier {
 
   final DownloadPlatform _platform;
 
-  List<DownloadTask> tasks = const [];
   bool loading = false;
   String? error;
+
+  /// 系统任务 + 本地暂停的任务（暂停记录只活在这个 controller 里，
+  /// 进程重启后不保留：系统 DownloadManager 没有公开的 pause API）。
+  final Map<int, DownloadTask> _paused = {};
+  List<DownloadTask> _platformTasks = const [];
+
+  List<DownloadTask> get tasks =>
+      sortTasks([..._paused.values, ..._platformTasks]);
 
   final Map<int, int> _speeds = {};
   final Map<int, ({int bytes, int at})> _samples = {};
@@ -56,7 +63,10 @@ class DownloadController extends ChangeNotifier {
       final next = await _platform.list();
       if (!_disposed) {
         _updateSpeeds(next);
-        tasks = next;
+        _platformTasks = next;
+        // 系统里重新出现的 id 不再算本地暂停（正常不会发生）。
+        final ids = {for (final task in next) task.id};
+        _paused.removeWhere((id, _) => ids.contains(id));
         error = null;
       }
     } on DownloadException catch (failure) {
@@ -91,22 +101,44 @@ class DownloadController extends ChangeNotifier {
     return id;
   }
 
+  /// 暂停 = 停掉系统任务 + 本地留一条记录。系统不提供断点，继续会从 0 开始。
   Future<void> pause(DownloadTask task) async {
-    await _platform.pause(task.id);
+    await _platform.remove(task.id);
+    _paused[task.id] = task.asPaused();
+    _notify();
     await refresh(silent: true);
   }
 
+  /// 继续 = 用同一 URL 重新入队；失败时把暂停记录放回去，列表不会凭空少一条。
   Future<void> resume(DownloadTask task) async {
-    await _platform.resume(task.id);
-    await refresh(silent: true);
+    final restored = _paused.remove(task.id);
+    try {
+      await _platform.remove(task.id);
+      await enqueue(
+        url: task.url,
+        fileName: task.fileName,
+        mimeType: task.mimeType,
+      );
+    } catch (_) {
+      if (restored != null) _paused[task.id] = restored;
+      rethrow;
+    }
   }
 
   Future<void> cancel(DownloadTask task) async {
+    if (_paused.remove(task.id) != null) {
+      _notify();
+      return;
+    }
     await _platform.cancel(task.id);
     await refresh(silent: true);
   }
 
   Future<void> remove(DownloadTask task) async {
+    if (_paused.remove(task.id) != null) {
+      _notify();
+      return;
+    }
     await _platform.remove(task.id);
     await refresh(silent: true);
   }

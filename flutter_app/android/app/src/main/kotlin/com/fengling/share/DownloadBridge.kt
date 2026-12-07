@@ -78,8 +78,6 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
             when (call.method) {
                 "list" -> result.success(listTasks())
                 "enqueue" -> enqueue(call, result)
-                "pause" -> simple(result) { manager?.pauseDownload(idOf(call)) }
-                "resume" -> simple(result) { manager?.resumeDownload(idOf(call)) }
                 "cancel" -> simple(result) { manager?.remove(idOf(call)) }
                 "remove" -> simple(result) { manager?.remove(idOf(call)) }
                 "install" -> install(idOf(call), result)

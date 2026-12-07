@@ -169,7 +169,8 @@ class _DownloadCenterPageState extends ConsumerState<DownloadCenterPage> {
                 ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                '下载由系统 DownloadManager 完成；暂停与继续取决于系统是否支持该任务。',
+                '下载由系统 DownloadManager 完成；暂停会停掉任务，继续会从 0 重新下载'
+                '（系统不提供断点续传）。',
                 style: prism.AppTextStyle.caption1
                     .of(context)
                     .copyWith(
@@ -281,7 +282,7 @@ class _DownloadCard extends StatelessWidget {
             ? progressLabel(task)
             : '${progressLabel(task)} · $rate';
       case DownloadStatus.paused:
-        return '${statusLabel(task)} · ${progressLabel(task)}';
+        return '${statusLabel(task)} · 继续会重新下载';
       case DownloadStatus.done:
         return statusLabel(task);
       case DownloadStatus.failed:

@@ -58,7 +58,7 @@ void main() {
       throw PlatformException(code: 'native_error');
     });
     await expectLater(
-      platform().pause(1),
+      platform().cancel(1),
       throwsA(
         isA<DownloadException>().having(
           (error) => error.message,

@@ -72,6 +72,22 @@ class DownloadTask {
     return ratio.isNaN ? 0 : ratio.clamp(0, 1).toDouble();
   }
 
+  /// 暂停只是本地状态：系统 DownloadManager 没有公开的 pause API，
+  /// 页面「暂停」= 停止任务并记住这一条，「继续」= 用同一 URL 重新入队。
+  DownloadTask asPaused() => DownloadTask(
+    id: id,
+    fileName: fileName,
+    url: url,
+    mimeType: mimeType,
+    totalBytes: totalBytes,
+    downloadedBytes: downloadedBytes,
+    status: DownloadStatus.paused,
+    error: '',
+    filePath: '',
+    createdAt: createdAt,
+    legacy: legacy,
+  );
+
   /// 列表排序键：进行中在前，其余按时间倒序。
   int get sortRank => switch (status) {
     DownloadStatus.running => 0,
@@ -103,7 +119,7 @@ class DownloadTask {
     );
   }
 
-  /// 原生列表 -> 任务列表；按 [sortRank] 再按时间倒序。
+  /// 原生列表 -> 任务列表；按 [sortTasks] 排序。
   static List<DownloadTask> parseList(Object? raw) {
     if (raw is! List) return const [];
     final tasks = <DownloadTask>[];
@@ -111,13 +127,18 @@ class DownloadTask {
       final task = tryParse(item);
       if (task != null) tasks.add(task);
     }
-    tasks.sort((a, b) {
-      final rank = a.sortRank.compareTo(b.sortRank);
-      if (rank != 0) return rank;
-      return b.createdAt.compareTo(a.createdAt);
-    });
-    return tasks;
+    return sortTasks(tasks);
   }
+}
+
+/// 进行中在前，其余按时间倒序；列表与控制器共用同一套顺序。
+List<DownloadTask> sortTasks(List<DownloadTask> tasks) {
+  tasks.sort((a, b) {
+    final rank = a.sortRank.compareTo(b.sortRank);
+    if (rank != 0) return rank;
+    return b.createdAt.compareTo(a.createdAt);
+  });
+  return tasks;
 }
 
 /// 同一秒内轮询两次也能算速度：负数差值与 0 间隔都返回 0。

@@ -48,10 +48,6 @@ abstract class DownloadPlatform {
     String referer = '',
   });
 
-  Future<void> pause(int id);
-
-  Future<void> resume(int id);
-
   Future<void> cancel(int id);
 
   Future<void> remove(int id);
@@ -103,16 +99,6 @@ class MethodChannelDownloadPlatform implements DownloadPlatform {
     final value = id is int ? id : int.tryParse('$id') ?? 0;
     if (value <= 0) throw const DownloadException('下载任务没有创建成功');
     return value;
-  }
-
-  @override
-  Future<void> pause(int id) async {
-    await _invoke('pause', {'id': id});
-  }
-
-  @override
-  Future<void> resume(int id) async {
-    await _invoke('resume', {'id': id});
   }
 
   @override

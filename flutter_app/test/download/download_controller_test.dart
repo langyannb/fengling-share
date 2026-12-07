@@ -55,12 +55,6 @@ class _FakePlatform implements DownloadPlatform {
   }
 
   @override
-  Future<void> pause(int id) async => calls.add('pause:$id');
-
-  @override
-  Future<void> resume(int id) async => calls.add('resume:$id');
-
-  @override
   Future<void> cancel(int id) async => calls.add('cancel:$id');
 
   @override
@@ -151,22 +145,62 @@ void main() {
     );
   });
 
-  test('暂停/继续/取消/删除都落到平台并刷新', () async {
+  test('暂停：移除系统任务，本地留一条暂停记录', () async {
+    final running = _task(status: DownloadStatus.running);
+    platform.next = [running];
+    await controller.refresh();
+    platform.next = const [];
+    await controller.pause(running);
+    expect(platform.calls, contains('remove:1'));
+    expect(controller.tasks.single.status, DownloadStatus.paused);
+    expect(controller.tasks.single.id, 1);
+  });
+
+  test('继续：用同一 URL 重新入队，暂停记录消失', () async {
+    final running = _task(status: DownloadStatus.running);
+    platform.next = [running];
+    await controller.refresh();
+    platform.next = const [];
+    await controller.pause(running);
+    await controller.resume(controller.tasks.single);
+    expect(platform.enqueued.single['url'], 'https://example.test/a.apk');
+    expect(
+      controller.tasks.any((task) => task.status == DownloadStatus.paused),
+      isFalse,
+    );
+  });
+
+  test('继续失败时暂停记录放回去，不会凭空少一条', () async {
+    final running = _task(status: DownloadStatus.running);
+    platform.next = [running];
+    await controller.refresh();
+    platform.next = const [];
+    await controller.pause(running);
+    platform.enqueueError = const DownloadException('网络中断');
+    await expectLater(
+      controller.resume(controller.tasks.single),
+      throwsA(isA<DownloadException>()),
+    );
+    expect(controller.tasks.single.status, DownloadStatus.paused);
+  });
+
+  test('取消暂停中的任务只删本地记录，不再调平台', () async {
+    final running = _task(status: DownloadStatus.running);
+    platform.next = [running];
+    await controller.refresh();
+    platform.next = const [];
+    await controller.pause(running);
+    final callsBefore = List<String>.from(platform.calls);
+    await controller.cancel(controller.tasks.single);
+    expect(platform.calls, callsBefore);
+    expect(controller.tasks, isEmpty);
+  });
+
+  test('取消/删除系统任务会落到平台并刷新', () async {
     final task = _task(status: DownloadStatus.running);
-    await controller.pause(task);
-    await controller.resume(task);
     await controller.cancel(task);
     await controller.remove(task);
-    expect(platform.calls, [
-      'pause:1',
-      'list',
-      'resume:1',
-      'list',
-      'cancel:1',
-      'list',
-      'remove:1',
-      'list',
-    ]);
+    expect(platform.calls, ['cancel:1', 'list', 'remove:1', 'list']);
   });
 
   test('installGate 需要权限时要求去设置', () async {
