@@ -258,8 +258,17 @@ Release 只能停在草稿/内测，不得 Publish。** 本手册的目的就是
 
 - **`pubspec.lock` 没入库**：`flutter pub get` 每次解析出的传递依赖可能不同，
   与 GPL「可重建对应源码」和可复现构建都有冲突。建议发版前提交 lock。
-- **release 没开混淆**（`--obfuscate --split-debug-info`），Dart 符号可读；与
-  「藏服务器地址」的意图不符。不是合规硬伤，但应决定并写入文档。
+- **release 的 Java/Kotlin 层已经开了 R8，不是「未开混淆」**：Flutter 3.50.1 的
+  Gradle 插件在 release 上默认设置 `isMinifyEnabled = true` +
+  `isShrinkResources = true`，并使用 `proguard-android-optimize.txt`
+  （`packages/flutter_tools/gradle/src/main/kotlin/FlutterPlugin.kt`，3.50.1 tag）。
+  实测 2026-12-07 的 CI release 包：`classes.dex` 只有 2.5 MB，原始
+  `Lcom/fengling/share/*` 只剩 manifest 组件（MainActivity / 服务 / 广播），
+  资源名被压成 `res/-B.png` 形态。审计报告 M3 只看 `app/build.gradle.kts`，结论已过时。
+  Dart AOT 符号仍未混淆（构建没传 `--obfuscate`），但 GPL 全开源，混淆不用于保护
+  逻辑；R8 的名字压缩顺带减小 dex，去掉反而变大。体积大头是 3 个 ABI 的
+  `libflutter.so` + `libapp.so`（通用包 58.8 MB）；要显著变小应改用
+  `--split-per-abi`（单 ABI 估算约 22 MB）或 AAB，而不是再叠一层 R8。
 - **Release 附件在公开仓库里是公开的**（草稿阶段只对有写权限的人可见）；
   现有 `flutter-build.yml` 仍把 debug/release APK 作为 workflow artifact 上传，
   公共仓库里任何登录账号都能下载（审计 M6），发版前应改成私有或缩短保留期。
