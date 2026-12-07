@@ -254,10 +254,10 @@ jobs:
         working-directory: flutter_app
         run: dart run build_runner build --delete-conflicting-outputs
 
-      # 只让 analyzer 的 error 挡住发布；warning 不拦（构建工作流同样不因 lint 失败）。
+      # 只让 analyzer 的 error 挡住发布；warning/info 不拦（构建工作流同样不因 lint 失败）。
       - name: 静态检查
         working-directory: flutter_app
-        run: flutter analyze --no-fatal-warnings
+        run: flutter analyze --no-fatal-warnings --no-fatal-infos
 
       - name: 单元测试
         working-directory: flutter_app
