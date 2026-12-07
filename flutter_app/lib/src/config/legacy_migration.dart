@@ -87,12 +87,12 @@ class LegacyMigration {
         await prefs.setString(keyLegacyDownloads, jsonEncode(tasks));
       }
 
+      final downloads = rawTasks == null || rawTasks.trim().isEmpty
+          ? '未发现旧版下载记录'
+          : '下载记录 ${tasks.length} 条（$missing 条文件已丢失）';
       await prefs.setString(
         keySummary,
-        rawTasks == null || rawTasks.trim().isEmpty
-            ? 'v$version 完成：未发现旧版下载记录'
-            : 'v$version 完成：下载记录 ${tasks.length} 条（$missing 条文件已丢失）'
-                  '；主题设置 $themeCount 项',
+        'v$version 完成：$downloads；主题设置 $themeCount 项',
       );
       await prefs.setInt(keyVersion, version);
       return LegacyMigrationReport(

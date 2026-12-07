@@ -165,7 +165,8 @@ flutter.legacy_migration_summary=v1 完成：下载记录 4 条（1 条文件已
 
 - 旧 `fengling_settings.xml` / `fengling_downloads.xml` 迁移后仍在，mtime 未变（未写回）。
 - `force-stop` 再启动：`legacy_migration_version=1`、摘要不变，未重跑（幂等）。
-- 恢复原始备份后再启动：无旧文件 → `v1 完成：未发现旧版下载记录`，主题回到用户原值
+- 恢复原始备份后再启动：无旧文件 → `v1 完成：未发现旧版下载记录；主题设置 0 项`，
+  主题回到用户原值
   `amber/light`，不崩、不覆盖。
 - 覆盖安装后第一次启动曾出现 `主题设置 0 项`，原因是旧进程未真正被杀、M2 的
   `importLegacy` 抢先写入主题值；`force-stop` 后标准首次启动为 6 项。真机升级路径
