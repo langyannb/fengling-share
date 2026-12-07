@@ -89,7 +89,7 @@
 |---|---|---|
 | 47864055050 | `a8e0f7c` | analyze 通过、单测全过、debug + release APK 上传 |
 | 47866953174 | `d382abb` | analyze 通过、单测全过、debug + release APK 上传 |
-| 47869920599 | `97ab01e`（左滑像素位移修复） | 见下方结果 |
+| 47869920599 | `97ab01e`（左滑像素位移修复） | `analyze: issues=0 exit=0`、`flutter test` +366 全过、APK 上传 |
 
 `flutter analyze` 是真闸门：第一版报过 `unused_import` 与
 `use_build_context_synchronously`，已修；两处单测失败（星期几算错、气泡测试
@@ -99,6 +99,10 @@
 
 自建测试群「GRP1 测试群」（id 68），造了 12-05 / 12-06 / 12-07 / 12-08 四天的消息，
 未读基线 2（最后两条未读，最后一条 `at_users=1`），验证后删群。
+
+截图取自 `a8e0f7c` / `d382abb` 的 release 包：群列表行来自 `d382abb`，聊天页来自
+`a8e0f7c`（两次之间只改过 `groups_page.dart`）。设备当时与另一个 UI 会话共用，
+装包有交错风险，所以以包内容 sha256 核对过才截图。
 
 截图（`docs/screenshots/`）：
 
