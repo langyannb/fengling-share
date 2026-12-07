@@ -261,7 +261,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
     final landed = _rowKeys[quoteId]?.currentContext;
-    if (landed != null) {
+    if (landed != null && landed.mounted) {
       await Scrollable.ensureVisible(
         landed,
         duration: AppMotion.exit,

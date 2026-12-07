@@ -10,7 +10,6 @@ import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../theme/tokens.dart';
 import 'chat_store.dart';
-import 'chat_timeline.dart';
 
 export 'chat_timeline.dart' show chatNeedsTime;
 
