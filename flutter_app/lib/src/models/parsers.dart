@@ -6,6 +6,8 @@ import 'banner.dart';
 import 'category.dart';
 import 'contributor.dart';
 import 'link_target.dart';
+import 'lottery.dart';
+import 'notification.dart';
 import 'pan_link.dart';
 import 'pm.dart';
 import 'social.dart';
@@ -16,66 +18,66 @@ import 'version_info.dart';
 // 每个歧义字段都走 JsonConvert。模型只负责结构。
 
 Category parseCategory(Map<String, dynamic> json) => Category(
-      id: JsonConvert.intOr(json['id']),
-      parentId: JsonConvert.intOr(json['parent_id']),
-      name: JsonConvert.asString(json['name']),
-      color: JsonConvert.asString(json['color']),
-      icon: JsonConvert.asString(json['icon']),
-      sortOrder: JsonConvert.intOr(json['sort_order']),
-      createdAt: JsonConvert.asString(json['created_at']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  parentId: JsonConvert.intOr(json['parent_id']),
+  name: JsonConvert.asString(json['name']),
+  color: JsonConvert.asString(json['color']),
+  icon: JsonConvert.asString(json['icon']),
+  sortOrder: JsonConvert.intOr(json['sort_order']),
+  createdAt: JsonConvert.asString(json['created_at']),
+);
 
 AppItem parseAppItem(Map<String, dynamic> json) => AppItem(
-      id: JsonConvert.intOr(json['id']),
-      categoryId: JsonConvert.asInt(json['category_id']),
-      name: JsonConvert.asString(json['name']),
-      icon: JsonConvert.asString(json['icon']),
-      version: JsonConvert.asString(json['version']),
-      description: JsonConvert.asStringOrNull(json['description']),
-      screenshots: JsonConvert.asStringList(json['screenshots']),
-      contributorQq: JsonConvert.asStringOrNull(json['contributor_qq']),
-      packageName: JsonConvert.asString(json['package_name']),
-      downloadCount: JsonConvert.intOr(json['download_count']),
-      rating: JsonConvert.asDouble(json['rating']) ?? 0,
-      sortOrder: JsonConvert.intOr(json['sort_order']),
-      isActive: JsonConvert.intOr(json['is_active']),
-      createdAt: JsonConvert.asString(json['created_at']),
-      updatedAt: JsonConvert.asString(json['updated_at']),
-      packId: JsonConvert.asInt(json['pack_id']),
-      isTop: JsonConvert.intOr(json['is_top']),
-      isFeatured: JsonConvert.intOr(json['is_featured']),
-      releaseDate: JsonConvert.asString(json['release_date']),
-      isNew: JsonConvert.intOr(json['is_new']),
-      newUntil: JsonConvert.asStringOrNull(json['new_until']),
-      categoryName: JsonConvert.asStringOrNull(json['category_name']),
-      categoryColor: JsonConvert.asStringOrNull(json['category_color']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  categoryId: JsonConvert.asInt(json['category_id']),
+  name: JsonConvert.asString(json['name']),
+  icon: JsonConvert.asString(json['icon']),
+  version: JsonConvert.asString(json['version']),
+  description: JsonConvert.asStringOrNull(json['description']),
+  screenshots: JsonConvert.asStringList(json['screenshots']),
+  contributorQq: JsonConvert.asStringOrNull(json['contributor_qq']),
+  packageName: JsonConvert.asString(json['package_name']),
+  downloadCount: JsonConvert.intOr(json['download_count']),
+  rating: JsonConvert.asDouble(json['rating']) ?? 0,
+  sortOrder: JsonConvert.intOr(json['sort_order']),
+  isActive: JsonConvert.intOr(json['is_active']),
+  createdAt: JsonConvert.asString(json['created_at']),
+  updatedAt: JsonConvert.asString(json['updated_at']),
+  packId: JsonConvert.asInt(json['pack_id']),
+  isTop: JsonConvert.intOr(json['is_top']),
+  isFeatured: JsonConvert.intOr(json['is_featured']),
+  releaseDate: JsonConvert.asString(json['release_date']),
+  isNew: JsonConvert.intOr(json['is_new']),
+  newUntil: JsonConvert.asStringOrNull(json['new_until']),
+  categoryName: JsonConvert.asStringOrNull(json['category_name']),
+  categoryColor: JsonConvert.asStringOrNull(json['category_color']),
+);
 
 Banner parseBanner(Map<String, dynamic> json) => Banner(
-      id: JsonConvert.intOr(json['id']),
-      image: JsonConvert.asString(json['image']),
-      title: JsonConvert.asString(json['title']),
-      appId: JsonConvert.asInt(json['app_id']),
-      url: JsonConvert.asString(json['url']),
-      sortOrder: JsonConvert.intOr(json['sort_order']),
-      isActive: JsonConvert.intOr(json['is_active']),
-      createdAt: JsonConvert.asString(json['created_at']),
-      appName: JsonConvert.asStringOrNull(json['app_name']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  image: JsonConvert.asString(json['image']),
+  title: JsonConvert.asString(json['title']),
+  appId: JsonConvert.asInt(json['app_id']),
+  url: JsonConvert.asString(json['url']),
+  sortOrder: JsonConvert.intOr(json['sort_order']),
+  isActive: JsonConvert.intOr(json['is_active']),
+  createdAt: JsonConvert.asString(json['created_at']),
+  appName: JsonConvert.asStringOrNull(json['app_name']),
+);
 
 PanLink parsePanLink(Map<String, dynamic> json) => PanLink(
-      id: JsonConvert.intOr(json['id']),
-      panType: JsonConvert.asString(json['pan_type']),
-      label: JsonConvert.asString(json['label']),
-      url: JsonConvert.asString(json['url']),
-      password: JsonConvert.asString(json['password']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  panType: JsonConvert.asString(json['pan_type']),
+  label: JsonConvert.asString(json['label']),
+  url: JsonConvert.asString(json['url']),
+  password: JsonConvert.asString(json['password']),
+);
 
 /// `id` 在契约里是 [int, string]；password 可能是 ""，也可能是数字。
 LinkTarget parseLinkTarget(Map<String, dynamic> json) => LinkTarget(
-      url: JsonConvert.asString(json['url']),
-      password: JsonConvert.asString(json['password']),
-    );
+  url: JsonConvert.asString(json['url']),
+  password: JsonConvert.asString(json['password']),
+);
 
 /// `app_detail`：对象里再嵌 pan_links / pack_items / parent_pack。三者缺失或
 /// 类型不对一律当空（契约 §3.2 说它们是数组/对象，但线上老数据不保证）。
@@ -83,7 +85,9 @@ AppDetail parseAppDetail(Map<String, dynamic> json) {
   final parent = JsonConvert.asMap(json['parent_pack']);
   return AppDetail(
     app: parseAppItem(json),
-    panLinks: [for (final item in _objectList(json['pan_links'])) parsePanLink(item)],
+    panLinks: [
+      for (final item in _objectList(json['pan_links'])) parsePanLink(item),
+    ],
     packItems: [
       for (final item in _objectList(json['pack_items'])) parsePackItem(item),
     ],
@@ -92,49 +96,50 @@ AppDetail parseAppDetail(Map<String, dynamic> json) {
 }
 
 PackItem parsePackItem(Map<String, dynamic> json) => PackItem(
-      id: JsonConvert.intOr(json['id']),
-      name: JsonConvert.asString(json['name']),
-      icon: JsonConvert.asString(json['icon']),
-      version: JsonConvert.asString(json['version']),
-      downloadCount: JsonConvert.intOr(json['download_count']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  name: JsonConvert.asString(json['name']),
+  icon: JsonConvert.asString(json['icon']),
+  version: JsonConvert.asString(json['version']),
+  downloadCount: JsonConvert.intOr(json['download_count']),
+);
 
 ParentPack parseParentPack(Map<String, dynamic> json) => ParentPack(
-      id: JsonConvert.intOr(json['id']),
-      name: JsonConvert.asString(json['name']),
-      icon: JsonConvert.asString(json['icon']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  name: JsonConvert.asString(json['name']),
+  icon: JsonConvert.asString(json['icon']),
+);
 
 List<Map<String, dynamic>> _objectList(Object? value) {
   if (value is! List) return const [];
   return [
-    for (final item in value) JsonConvert.asMap(item) ?? const <String, dynamic>{},
+    for (final item in value)
+      JsonConvert.asMap(item) ?? const <String, dynamic>{},
   ];
 }
 
 VersionInfo parseVersionInfo(Map<String, dynamic> json) => VersionInfo(
-      version: JsonConvert.asString(json['version']),
-      url: JsonConvert.asString(json['url']),
-      updateLog: JsonConvert.asString(json['update_log']),
-      updateMode: JsonConvert.asString(json['update_mode']),
-      forceUpdate: JsonConvert.asInt(json['force_update']),
-      sizeMb: JsonConvert.asDouble(json['size_mb']),
-      releaseDate: JsonConvert.asStringOrNull(json['release_date']),
-    );
+  version: JsonConvert.asString(json['version']),
+  url: JsonConvert.asString(json['url']),
+  updateLog: JsonConvert.asString(json['update_log']),
+  updateMode: JsonConvert.asString(json['update_mode']),
+  forceUpdate: JsonConvert.asInt(json['force_update']),
+  sizeMb: JsonConvert.asDouble(json['size_mb']),
+  releaseDate: JsonConvert.asStringOrNull(json['release_date']),
+);
 
 User parseUser(Map<String, dynamic> json) => User(
-      id: JsonConvert.intOr(json['id']),
-      username: JsonConvert.asString(json['username']),
-      nickname: JsonConvert.asString(json['nickname']),
-      email: JsonConvert.asString(json['email']),
-      emailVerified: JsonConvert.intOr(json['email_verified']),
-      avatar: JsonConvert.asString(json['avatar']),
-      bio: JsonConvert.asString(json['bio']),
-      role: _roleOrUser(json['role']),
-      isActive: JsonConvert.intOr(json['is_active'], 1),
-      createdAt: JsonConvert.asString(json['created_at']),
-      tags: JsonConvert.asStringList(json['tags']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  username: JsonConvert.asString(json['username']),
+  nickname: JsonConvert.asString(json['nickname']),
+  email: JsonConvert.asString(json['email']),
+  emailVerified: JsonConvert.intOr(json['email_verified']),
+  avatar: JsonConvert.asString(json['avatar']),
+  bio: JsonConvert.asString(json['bio']),
+  role: _roleOrUser(json['role']),
+  isActive: JsonConvert.intOr(json['is_active'], 1),
+  createdAt: JsonConvert.asString(json['created_at']),
+  tags: JsonConvert.asStringList(json['tags']),
+);
 
 String _roleOrUser(Object? value) {
   final role = JsonConvert.asString(value).trim();
@@ -142,47 +147,47 @@ String _roleOrUser(Object? value) {
 }
 
 Contributor parseContributor(Map<String, dynamic> json) => Contributor(
-      id: JsonConvert.intOr(json['id']),
-      avatar: JsonConvert.asString(json['avatar']),
-      name: JsonConvert.asString(json['name']),
-      bio: JsonConvert.asString(json['bio']),
-      appNames: JsonConvert.asStringList(json['app_names']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  avatar: JsonConvert.asString(json['avatar']),
+  name: JsonConvert.asString(json['name']),
+  bio: JsonConvert.asString(json['bio']),
+  appNames: JsonConvert.asStringList(json['app_names']),
+);
 
 /// login / register：`data = {token, user}`。
 AuthResult parseAuthResult(Map<String, dynamic> json) => AuthResult(
-      token: JsonConvert.asString(json['token']),
-      user: parseUser(JsonConvert.asMap(json['user']) ?? const {}),
-    );
+  token: JsonConvert.asString(json['token']),
+  user: parseUser(JsonConvert.asMap(json['user']) ?? const {}),
+);
 
 /// `captcha`：image 可以是 data URI 或裸 base64。
 Captcha parseCaptcha(Map<String, dynamic> json) => Captcha(
-      token: JsonConvert.asString(json['token']),
-      image: JsonConvert.asString(json['image']),
-    );
+  token: JsonConvert.asString(json['token']),
+  image: JsonConvert.asString(json['image']),
+);
 
 /// `email_verify`：`data = {user}`。
 User parseWrappedUser(Map<String, dynamic> json) =>
     parseUser(JsonConvert.asMap(json['user']) ?? const {});
 
 NoticeConfig parseNoticeConfig(Map<String, dynamic> json) => NoticeConfig(
-      content: JsonConvert.asString(json['content']),
-      mode: JsonConvert.asString(json['mode'], 'daily'),
-      enabled: JsonConvert.intOr(json['enabled']),
-    );
+  content: JsonConvert.asString(json['content']),
+  mode: JsonConvert.asString(json['mode'], 'daily'),
+  enabled: JsonConvert.intOr(json['enabled']),
+);
 
 AboutConfig parseAboutConfig(Map<String, dynamic> json) => AboutConfig(
-      qqGroup: JsonConvert.asString(json['qq_group']),
-      qqKey: JsonConvert.asString(json['qq_key']),
-      qqUrl: JsonConvert.asString(json['qq_url']),
-      qqChannel: JsonConvert.asString(json['qq_channel']),
-      website: JsonConvert.asString(json['website']),
-      github: JsonConvert.asString(json['github']),
-      feedback: JsonConvert.asString(json['feedback']),
-      donate: JsonConvert.asString(json['donate']),
-      bannerText: JsonConvert.asString(json['banner_text']),
-      bannerSub: JsonConvert.asString(json['banner_sub']),
-    );
+  qqGroup: JsonConvert.asString(json['qq_group']),
+  qqKey: JsonConvert.asString(json['qq_key']),
+  qqUrl: JsonConvert.asString(json['qq_url']),
+  qqChannel: JsonConvert.asString(json['qq_channel']),
+  website: JsonConvert.asString(json['website']),
+  github: JsonConvert.asString(json['github']),
+  feedback: JsonConvert.asString(json['feedback']),
+  donate: JsonConvert.asString(json['donate']),
+  bannerText: JsonConvert.asString(json['banner_text']),
+  bannerSub: JsonConvert.asString(json['banner_sub']),
+);
 
 SocialLastMessage parseSocialLastMessage(Map<String, dynamic> json) =>
     SocialLastMessage(
@@ -220,31 +225,31 @@ SocialGroup parseSocialGroup(Map<String, dynamic> json) {
 }
 
 SocialMessage parseSocialMessage(Map<String, dynamic> json) => SocialMessage(
-      id: JsonConvert.intOr(json['id']),
-      groupId: JsonConvert.intOr(json['group_id']),
-      userId: JsonConvert.intOr(json['user_id']),
-      nickname: JsonConvert.asString(json['nickname']),
-      avatar: JsonConvert.asString(json['avatar']),
-      msgType: JsonConvert.asString(json['msg_type']),
-      content: JsonConvert.asString(json['content']),
-      image: JsonConvert.asString(json['image']),
-      imageW: JsonConvert.intOr(json['image_w']),
-      imageH: JsonConvert.intOr(json['image_h']),
-      video: JsonConvert.asString(json['video']),
-      videoW: JsonConvert.intOr(json['video_w']),
-      videoH: JsonConvert.intOr(json['video_h']),
-      videoDuration: JsonConvert.intOr(json['video_duration']),
-      at: [
-        if (json['at'] is List)
-          for (final item in json['at'] as List) JsonConvert.intOr(item),
-      ],
-      quoteId: JsonConvert.intOr(json['quote_id']),
-      quoteNickname: JsonConvert.asString(json['quote_nickname']),
-      quoteContent: JsonConvert.asString(json['quote_content']),
-      isRecalled: JsonConvert.intOr(json['is_recalled']) == 1,
-      createdAt: JsonConvert.asString(json['created_at']),
-      timeText: JsonConvert.asString(json['time_text']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  groupId: JsonConvert.intOr(json['group_id']),
+  userId: JsonConvert.intOr(json['user_id']),
+  nickname: JsonConvert.asString(json['nickname']),
+  avatar: JsonConvert.asString(json['avatar']),
+  msgType: JsonConvert.asString(json['msg_type']),
+  content: JsonConvert.asString(json['content']),
+  image: JsonConvert.asString(json['image']),
+  imageW: JsonConvert.intOr(json['image_w']),
+  imageH: JsonConvert.intOr(json['image_h']),
+  video: JsonConvert.asString(json['video']),
+  videoW: JsonConvert.intOr(json['video_w']),
+  videoH: JsonConvert.intOr(json['video_h']),
+  videoDuration: JsonConvert.intOr(json['video_duration']),
+  at: [
+    if (json['at'] is List)
+      for (final item in json['at'] as List) JsonConvert.intOr(item),
+  ],
+  quoteId: JsonConvert.intOr(json['quote_id']),
+  quoteNickname: JsonConvert.asString(json['quote_nickname']),
+  quoteContent: JsonConvert.asString(json['quote_content']),
+  isRecalled: JsonConvert.intOr(json['is_recalled']) == 1,
+  createdAt: JsonConvert.asString(json['created_at']),
+  timeText: JsonConvert.asString(json['time_text']),
+);
 
 /// `social_messages`：`data = {list, has_more, has_more_before, unread,
 /// first_unread_id, my_id}`。
@@ -261,17 +266,17 @@ SocialMessagesPage parseSocialMessagesPage(Map<String, dynamic> json) =>
     );
 
 SentMessage parseSentMessage(Map<String, dynamic> json) => SentMessage(
-      id: JsonConvert.intOr(json['id']),
-      createdAt: JsonConvert.asString(json['created_at']),
-      atAll: JsonConvert.intOr(json['at_all']),
-      quoteId: JsonConvert.intOr(json['quote_id']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  createdAt: JsonConvert.asString(json['created_at']),
+  atAll: JsonConvert.intOr(json['at_all']),
+  quoteId: JsonConvert.intOr(json['quote_id']),
+);
 
 UploadedImage parseUploadedImage(Map<String, dynamic> json) => UploadedImage(
-      url: JsonConvert.asString(json['url']),
-      width: JsonConvert.intOr(json['width']),
-      height: JsonConvert.intOr(json['height']),
-    );
+  url: JsonConvert.asString(json['url']),
+  width: JsonConvert.intOr(json['width']),
+  height: JsonConvert.intOr(json['height']),
+);
 
 SocialGroupMember parseSocialGroupMember(Map<String, dynamic> json) =>
     SocialGroupMember(
@@ -304,16 +309,16 @@ SocialGroupMembersPage parseSocialGroupMembersPage(Map<String, dynamic> json) =>
     );
 
 GroupImage parseGroupImage(Map<String, dynamic> json) => GroupImage(
-      id: JsonConvert.intOr(json['id']),
-      userId: JsonConvert.intOr(json['user_id']),
-      nickname: JsonConvert.asString(json['nickname']),
-      username: JsonConvert.asString(json['username']),
-      avatar: JsonConvert.asString(json['avatar']),
-      image: JsonConvert.asString(json['image']),
-      imageW: JsonConvert.intOr(json['image_w']),
-      imageH: JsonConvert.intOr(json['image_h']),
-      createdAt: JsonConvert.asString(json['created_at']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  userId: JsonConvert.intOr(json['user_id']),
+  nickname: JsonConvert.asString(json['nickname']),
+  username: JsonConvert.asString(json['username']),
+  avatar: JsonConvert.asString(json['avatar']),
+  image: JsonConvert.asString(json['image']),
+  imageW: JsonConvert.intOr(json['image_w']),
+  imageH: JsonConvert.intOr(json['image_h']),
+  createdAt: JsonConvert.asString(json['created_at']),
+);
 
 /// `social_group_images`：`data = {list, page, page_size, total, has_more}`。
 GroupImagesPage parseGroupImagesPage(Map<String, dynamic> json) =>
@@ -329,31 +334,31 @@ GroupImagesPage parseGroupImagesPage(Map<String, dynamic> json) =>
 
 /// `pm_conversations.list[].user` / `pm_messages.other`。
 PmPeer parsePmPeer(Map<String, dynamic> json) => PmPeer(
-      id: JsonConvert.intOr(json['id']),
-      username: JsonConvert.asString(json['username']),
-      nickname: JsonConvert.asString(json['nickname']),
-      avatar: JsonConvert.asString(json['avatar']),
-      tags: JsonConvert.asStringList(json['tags']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  username: JsonConvert.asString(json['username']),
+  nickname: JsonConvert.asString(json['nickname']),
+  avatar: JsonConvert.asString(json['avatar']),
+  tags: JsonConvert.asStringList(json['tags']),
+);
 
 PmMessage parsePmMessage(Map<String, dynamic> json) => PmMessage(
-      id: JsonConvert.intOr(json['id']),
-      convId: JsonConvert.intOr(json['conv_id']),
-      userId: JsonConvert.intOr(json['user_id']),
-      toUser: JsonConvert.intOr(json['to_user']),
-      content: JsonConvert.asString(json['content']),
-      image: JsonConvert.asString(json['image']),
-      imageW: JsonConvert.intOr(json['image_w']),
-      imageH: JsonConvert.intOr(json['image_h']),
-      video: JsonConvert.asString(json['video']),
-      videoW: JsonConvert.intOr(json['video_w']),
-      videoH: JsonConvert.intOr(json['video_h']),
-      videoDuration: JsonConvert.intOr(json['video_duration']),
-      msgType: JsonConvert.asString(json['msg_type']),
-      isRecalled: JsonConvert.asBool(json['is_recalled']),
-      mine: JsonConvert.asBool(json['mine']),
-      createdAt: JsonConvert.asString(json['created_at']),
-    );
+  id: JsonConvert.intOr(json['id']),
+  convId: JsonConvert.intOr(json['conv_id']),
+  userId: JsonConvert.intOr(json['user_id']),
+  toUser: JsonConvert.intOr(json['to_user']),
+  content: JsonConvert.asString(json['content']),
+  image: JsonConvert.asString(json['image']),
+  imageW: JsonConvert.intOr(json['image_w']),
+  imageH: JsonConvert.intOr(json['image_h']),
+  video: JsonConvert.asString(json['video']),
+  videoW: JsonConvert.intOr(json['video_w']),
+  videoH: JsonConvert.intOr(json['video_h']),
+  videoDuration: JsonConvert.intOr(json['video_duration']),
+  msgType: JsonConvert.asString(json['msg_type']),
+  isRecalled: JsonConvert.asBool(json['is_recalled']),
+  mine: JsonConvert.asBool(json['mine']),
+  createdAt: JsonConvert.asString(json['created_at']),
+);
 
 PmConversation parsePmConversation(Map<String, dynamic> json) {
   final user = JsonConvert.asMap(json['user']);
@@ -372,8 +377,7 @@ PmConversation parsePmConversation(Map<String, dynamic> json) {
 PmConversationPage parsePmConversationPage(Map<String, dynamic> json) =>
     PmConversationPage(
       list: [
-        for (final item in _objectList(json['list']))
-          parsePmConversation(item),
+        for (final item in _objectList(json['list'])) parsePmConversation(item),
       ],
       totalUnread: JsonConvert.intOr(json['total_unread']),
     );
@@ -394,15 +398,112 @@ PmMessagesPage parsePmMessagesPage(Map<String, dynamic> json) {
 }
 
 VideoConfig parseVideoConfig(Map<String, dynamic> json) => VideoConfig(
-      enabled: JsonConvert.intOr(json['enabled']),
-      maxMb: JsonConvert.intOr(json['max_mb']),
-    );
+  enabled: JsonConvert.intOr(json['enabled']),
+  maxMb: JsonConvert.intOr(json['max_mb']),
+);
 
 UploadedVideo parseUploadedVideo(Map<String, dynamic> json) => UploadedVideo(
-      url: JsonConvert.asString(json['url']),
-      size: JsonConvert.intOr(json['size']),
-      width: JsonConvert.intOr(json['width']),
-      height: JsonConvert.intOr(json['height']),
-      duration: JsonConvert.intOr(json['duration']),
-      cleaned: JsonConvert.intOr(json['cleaned']),
+  url: JsonConvert.asString(json['url']),
+  size: JsonConvert.intOr(json['size']),
+  width: JsonConvert.intOr(json['width']),
+  height: JsonConvert.intOr(json['height']),
+  duration: JsonConvert.intOr(json['duration']),
+  cleaned: JsonConvert.intOr(json['cleaned']),
+);
+
+// ---------------- 通知 / 抽奖（M3d-2） ----------------
+
+AppNotification parseNotification(Map<String, dynamic> json) => AppNotification(
+  id: JsonConvert.intOr(json['id']),
+  title: JsonConvert.asString(json['title']),
+  content: JsonConvert.asString(json['content']),
+  type: JsonConvert.asString(json['type']),
+  link: JsonConvert.asString(json['link']),
+  isRead: JsonConvert.asBool(json['is_read']),
+  createdAt: JsonConvert.asString(json['created_at']),
+);
+
+NotificationPage parseNotificationPage(Map<String, dynamic> json) =>
+    NotificationPage(
+      list: [
+        for (final item in _objectList(json['list'])) parseNotification(item),
+      ],
+      total: JsonConvert.intOr(json['total']),
+      unread: JsonConvert.intOr(json['unread']),
+      page: JsonConvert.intOr(json['page'], 1),
+      pageSize: JsonConvert.intOr(json['page_size'], 20),
+    );
+
+LotteryWindowState? parseLotteryWindow(Object? value) {
+  final json = JsonConvert.asMap(value);
+  if (json == null) return null;
+  return LotteryWindowState(
+    open: JsonConvert.asBool(json['open']),
+    reason: JsonConvert.asString(json['reason']),
+    reasonText: JsonConvert.asString(json['reason_text']),
+    text: JsonConvert.asString(json['text']),
+    myAllowed: JsonConvert.asBool(json['my_allowed']),
+  );
+}
+
+LotteryPrize parseLotteryPrize(Map<String, dynamic> json) => LotteryPrize(
+  id: JsonConvert.intOr(json['id']),
+  name: JsonConvert.asString(json['name']),
+  cardType: JsonConvert.asString(json['card_type']),
+  left: JsonConvert.intOr(json['left']),
+  weight: JsonConvert.intOr(json['weight']),
+);
+
+LotteryInfo parseLotteryInfo(Map<String, dynamic> json) => LotteryInfo(
+  enabled: JsonConvert.intOr(json['enabled']),
+  title: JsonConvert.asString(json['title']),
+  content: JsonConvert.asString(json['content']),
+  perUserLimit: JsonConvert.intOr(json['per_user_limit']),
+  myQuota: JsonConvert.intOr(json['my_quota']),
+  myDrawn: JsonConvert.intOr(json['my_drawn']),
+  dailyLimit: JsonConvert.intOr(json['daily_limit']),
+  myTodayLeft: JsonConvert.intOr(json['my_today_left']),
+  weekLimit: JsonConvert.intOr(json['week_limit']),
+  myWeekLeft: JsonConvert.intOr(json['my_week_left']),
+  cooldownSeconds: JsonConvert.intOr(json['cooldown_seconds']),
+  cooldownLeft: JsonConvert.intOr(json['cooldown_left']),
+  successText: JsonConvert.asString(json['success_text']),
+  emptyText: JsonConvert.asString(json['empty_text']),
+  prizes: [
+    for (final item in _objectList(json['prizes'])) parseLotteryPrize(item),
+  ],
+  window: parseLotteryWindow(json['window']),
+);
+
+LotteryResult parseLotteryResult(Map<String, dynamic> json) => LotteryResult(
+  drawId: JsonConvert.intOr(json['draw_id']),
+  prizeId: JsonConvert.intOr(json['prize_id']),
+  prizeName: JsonConvert.asString(json['prize_name']),
+  cardType: JsonConvert.asString(json['card_type']),
+  code: JsonConvert.asString(json['code']),
+  left: JsonConvert.intOr(json['left']),
+  myTodayLeft: JsonConvert.intOr(json['my_today_left']),
+  myWeekLeft: JsonConvert.intOr(json['my_week_left']),
+  cooldownLeft: JsonConvert.intOr(json['cooldown_left']),
+);
+
+LotteryRecord parseLotteryRecord(Map<String, dynamic> json) => LotteryRecord(
+  id: JsonConvert.intOr(json['id']),
+  prizeId: JsonConvert.intOr(json['prize_id']),
+  prizeName: JsonConvert.asString(json['prize_name']),
+  cardType: JsonConvert.asString(json['card_type']),
+  code: JsonConvert.asString(json['code']),
+  createdAt: JsonConvert.asString(json['created_at']),
+  // 契约暂未返回；有就显示「已使用 / 未使用」。
+  status: JsonConvert.asString(json['status']),
+);
+
+LotteryRecordPage parseLotteryRecordPage(Map<String, dynamic> json) =>
+    LotteryRecordPage(
+      list: [
+        for (final item in _objectList(json['list'])) parseLotteryRecord(item),
+      ],
+      total: JsonConvert.intOr(json['total']),
+      page: JsonConvert.intOr(json['page'], 1),
+      pageSize: JsonConvert.intOr(json['page_size'], 20),
     );

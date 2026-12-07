@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,10 +13,16 @@ import '../browse/browse_providers.dart';
 import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
+import '../design/components/app_card.dart';
+import '../design/components/content_list_row.dart';
+import '../design/components/unread_badge.dart';
 import '../models/user.dart';
+import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
 import 'edit_profile_page.dart';
+import 'lottery_page.dart';
+import 'notifications_page.dart';
 import 'page_bar.dart';
 import 'settings_page.dart';
 
@@ -71,10 +78,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     SettingsPage(controller: widget.controller),
   );
 
+  void _openNotifications() =>
+      prism.BaseNavigator.push(context, const NotificationsPage());
+
+  void _openLottery() => prism.BaseNavigator.push(context, const LotteryPage());
+
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final user = ref.watch(authSessionProvider).user;
+    final notificationUnread = ref.watch(notificationsProvider).unread;
     if (user == null) {
       return PageBody(
         child: Center(
@@ -116,6 +129,39 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 child: const Text('设置'),
               ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const SectionTitle('消息'),
+          AppCard(
+            padding: EdgeInsets.zero,
+            onTap: _openNotifications,
+            child: ContentListRow(
+              leading: _MenuIcon(
+                icon: CupertinoIcons.bell,
+                color: scheme.primary,
+              ),
+              title: '通知中心',
+              subtitle: notificationUnread > 0
+                  ? '有 $notificationUnread 条未读通知'
+                  : '系统、群聊、私聊与中奖通知',
+              trailing: notificationUnread > 0
+                  ? UnreadBadge(count: notificationUnread)
+                  : null,
+              showChevron: notificationUnread == 0,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.card),
+          AppCard(
+            padding: EdgeInsets.zero,
+            onTap: _openLottery,
+            child: ContentListRow(
+              leading: _MenuIcon(
+                icon: CupertinoIcons.gift,
+                color: scheme.secondary,
+              ),
+              title: '抽奖',
+              subtitle: '用抽奖券抽卡密，中奖记录随时可查',
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           const SectionTitle('简介'),
@@ -263,6 +309,27 @@ class _ProfileHeader extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MenuIcon extends StatelessWidget {
+  const _MenuIcon({required this.icon, required this.color});
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(AppRadii.md),
+      ),
+      child: Icon(icon, size: 18, color: color),
     );
   }
 }

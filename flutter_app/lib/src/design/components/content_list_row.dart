@@ -19,6 +19,7 @@ class ContentListRow extends StatelessWidget {
     this.showDragHandle = false,
     this.showChevron = true,
     this.minHeight,
+    this.subtitleMaxLines = 1,
   });
 
   final Widget? leading;
@@ -36,6 +37,9 @@ class ContentListRow extends StatelessWidget {
   /// 没有 trailing/badge 时补一个 chevron，表示整行可点。
   final bool showChevron;
   final double? minHeight;
+
+  /// 副标题行数。通知正文需要多行，默认仍是一行。
+  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +96,7 @@ class ContentListRow extends StatelessWidget {
             ? null
             : Text(
                 subtitle,
-                maxLines: 1,
+                maxLines: subtitleMaxLines,
                 overflow: TextOverflow.ellipsis,
                 style: prism.AppTextStyle.caption1
                     .of(context)

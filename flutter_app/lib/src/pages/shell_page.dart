@@ -36,8 +36,11 @@ class _ShellPageState extends ConsumerState<ShellPage> {
 
   @override
   Widget build(BuildContext context) {
-    // 私聊总未读：与「群组 → 私聊」列表共用同一个 controller，进会话后立即扣减。
-    final pmUnread = ref.watch(pmConversationsProvider).totalUnread;
+    // 私聊 + 通知的未读合成一个红点，避免「我的」tab 叠两个红点。
+    final unread = combinedUnread(
+      ref.watch(pmConversationsProvider).totalUnread,
+      ref.watch(notificationsProvider).unread,
+    );
     return prism.PrismScaffold(
       bar: PageBar(title: _titles[_index]),
       body: IndexedStack(
@@ -69,7 +72,7 @@ class _ShellPageState extends ConsumerState<ShellPage> {
             prism.NavigationDestination(
               icon: _TabIcon(
                 icon: const Icon(CupertinoIcons.person_crop_circle),
-                unread: pmUnread,
+                unread: unread,
               ),
               label: '我的',
             ),
@@ -94,11 +97,7 @@ class _TabIcon extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         icon,
-        Positioned(
-          top: -6,
-          right: -12,
-          child: UnreadBadge(count: unread),
-        ),
+        Positioned(top: -6, right: -12, child: UnreadBadge(count: unread)),
       ],
     );
   }
