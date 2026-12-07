@@ -125,7 +125,28 @@ VersionInfo parseVersionInfo(Map<String, dynamic> json) => VersionInfo(
   forceUpdate: JsonConvert.asInt(json['force_update']),
   sizeMb: JsonConvert.asDouble(json['size_mb']),
   releaseDate: JsonConvert.asStringOrNull(json['release_date']),
+  apks: _parseApkArtifacts(json['apks']),
 );
+
+/// 缺失返回 null，空数组保留为空列表：两者在选包逻辑里含义不同。
+List<ApkArtifact>? _parseApkArtifacts(Object? value) {
+  if (value is! List) return null;
+  return [
+    for (final map
+        in value.map(JsonConvert.asMap).whereType<Map<String, dynamic>>())
+      ApkArtifact(
+        abi: JsonConvert.asString(map['abi']).trim(),
+        url: JsonConvert.asString(map['url']).trim(),
+        size: JsonConvert.asInt(map['size']),
+        sha256: _nullIfEmpty(JsonConvert.asStringOrNull(map['sha256'])),
+      ),
+  ];
+}
+
+String? _nullIfEmpty(String? value) {
+  final text = value?.trim() ?? '';
+  return text.isEmpty ? null : text;
+}
 
 User parseUser(Map<String, dynamic> json) => User(
   id: JsonConvert.intOr(json['id']),

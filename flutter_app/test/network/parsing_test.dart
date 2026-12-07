@@ -107,4 +107,46 @@ void main() {
     expect(contributor.id, 2);
     expect(contributor.appNames, isEmpty);
   });
+
+  test('VersionInfo：没有 apks 时是 null，有 apks 时逐项解析', () {
+    final without = parseVersionInfo(<String, dynamic>{
+      'version': '1.1.29',
+      'url': 'https://example.test/app.apk',
+    });
+    expect(without.apks, isNull);
+
+    final withApks = parseVersionInfo(<String, dynamic>{
+      'version': '1.1.30',
+      'url': 'https://example.test/arm64.apk',
+      'apks': [
+        {
+          'abi': 'arm64-v8a',
+          'url': 'https://example.test/arm64.apk',
+          'size': 21533495,
+          'sha256': 'ABC',
+        },
+        {
+          'abi': 'armeabi-v7a',
+          'url': 'https://example.test/armv7.apk',
+          'size': '19415603',
+        },
+      ],
+    });
+    expect(withApks.apks, hasLength(2));
+    expect(withApks.apks![0].abi, 'arm64-v8a');
+    expect(withApks.apks![0].size, 21533495);
+    expect(withApks.apks![0].sha256, 'ABC');
+    expect(withApks.apks![1].size, 19415603);
+    expect(withApks.apks![1].sha256, isNull);
+  });
+
+  test('VersionInfo：空 apks 保留为空列表，不是 null', () {
+    final info = parseVersionInfo(<String, dynamic>{
+      'version': '1.1.30',
+      'url': 'https://example.test/app.apk',
+      'apks': <dynamic>[],
+    });
+    expect(info.apks, isEmpty);
+    expect(info.apks, isNotNull);
+  });
 }
