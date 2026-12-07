@@ -11,7 +11,6 @@ import 'package:video_player/video_player.dart';
 
 import '../browse/browse_providers.dart';
 import '../browse/widgets/browse_states.dart';
-import '../auth/auth_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
 import '../browse/widgets/remote_image.dart';
