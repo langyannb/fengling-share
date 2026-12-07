@@ -6,9 +6,9 @@
 // 与上游的差异只有三处，都写在注释里：图标 widget、未读角标、
 // 以及 shader 不可用时给三档做的静态降级分级。
 import 'dart:math' as math;
-import 'dart:ui' show BackdropFilter, ImageFilter, Tolerance;
+import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -471,17 +471,16 @@ class _Lens extends StatelessWidget {
 
 /// 一段会朝目标弹簧逼近的值；照抄 navigation_dock.dart 的 [_Spring]。
 class _Spring extends ChangeNotifier implements ValueListenable<double> {
-  _Spring(TickerProvider vsync, this._value, {this.rest = 1e-3}) {
+  _Spring(TickerProvider vsync, this._value) {
     _ticker = vsync.createTicker(_tick);
   }
 
-  final double rest;
+  static const double _rest = 1e-3;
 
   late final Ticker _ticker;
   double _value;
   double _target = 0;
   SpringSimulation? _simulation;
-  SpringDescription? _spring;
   double _now = 0;
   double _start = 0;
 
@@ -495,11 +494,10 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
       target,
       _simulation?.dx(_now - _start) ?? 0,
       tolerance: Tolerance(
-        distance: rest,
-        velocity: rest * math.sqrt(spring.stiffness / spring.mass),
+        distance: _rest,
+        velocity: _rest * math.sqrt(spring.stiffness / spring.mass),
       ),
     );
-    _spring = spring;
     _target = target;
     if (_ticker.isActive) {
       _start = _now;
