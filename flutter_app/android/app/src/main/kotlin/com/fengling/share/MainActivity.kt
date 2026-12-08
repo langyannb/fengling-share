@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private var downloadBridge: DownloadBridge? = null
     private var realtimeBridge: RealtimeBridge? = null
+    private var mediaBridge: MediaBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -26,6 +27,9 @@ class MainActivity : FlutterActivity() {
 
         // M4-1 实时通道：EventChannel 透传服务端原始帧 + MethodChannel `fengling/transport`。
         realtimeBridge = RealtimeBridge(this).also { it.register(flutterEngine) }
+
+        // 群聊视频首帧封面：MediaMetadataRetriever 抽帧 + 磁盘缓存。
+        mediaBridge = MediaBridge(this).also { it.register(flutterEngine) }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fengling/capability")
             .setMethodCallHandler { call, result ->
@@ -94,6 +98,8 @@ class MainActivity : FlutterActivity() {
         downloadBridge = null
         realtimeBridge?.dispose()
         realtimeBridge = null
+        mediaBridge?.dispose()
+        mediaBridge = null
         super.onDestroy()
     }
 
