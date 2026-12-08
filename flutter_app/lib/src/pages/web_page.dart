@@ -80,14 +80,18 @@ class _WebPageState extends ConsumerState<WebPage> {
             });
           },
           onPageFinished: (url) async {
-            final title = await _controller.getTitle();
             if (!mounted) return;
             setState(() {
+              // 新文档已经画出来，这才撤重试遮罩；getTitle 挂了也不能卡住。
               _retrying = false;
               _url = url;
               _chrome = _chrome.restarted().copyWith(progress: 100);
-              if (title != null && title.trim().isNotEmpty) _pageTitle = title;
             });
+            final title = await _controller.getTitle();
+            if (!mounted) return;
+            if (title != null && title.trim().isNotEmpty) {
+              setState(() => _pageTitle = title);
+            }
             await _syncChrome();
           },
           onUrlChange: (change) {
