@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../../core/tapdbg.dart';
 import '../../theme/glass.dart';
 import '../../theme/tokens.dart';
 import '../motion/press_scale.dart';
@@ -36,6 +37,8 @@ class AppCard extends StatelessWidget {
     final mode = GlassModeScope.modeOf(context);
     final degrade =
         glass == AppGlassLayer.flat || ScrollGlassScope.scrollingOf(context);
+    tapdbg('CARD e=${identityHashCode(context)} degrade=$degrade '
+        'mode=$mode glass=$glass onTap=${onTap != null}');
     if (degrade || mode == GlassMode.off) {
       return PressScale(
         child: prism.Card(
