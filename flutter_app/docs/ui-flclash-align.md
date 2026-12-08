@@ -145,6 +145,32 @@ FRUIT_SALAD→氛围、NEUTRAL→柔和、MONOCHROME→单色 迁移。
 （`slide`/`fade`，默认 `fade` = 原来的行为）。选项卡动画的设置由根节点的
 `TabSwitchScope` 下发，外壳页的 tab 结构不用拿控制器。
 
+### 真机实测（华为 SEA-AL00，Android 10 / SDK 29，1080×2340 @480）
+
+这台是测试机（不是主力机 PHK110），装的是 CI 出的 release 包
+（commit `0150486`，sha256 `2e072df7…dd4397`），安装后与设备上 `base.apk` 的
+sha 一致。玻璃在这台也报 shader 可用（`当前为真实 shader 玻璃（极致）`），
+但 Android 10 没有预测返回，观感不代表主力机。
+
+| 项 | 截图 | 读到的值 |
+|---|---|---|
+| 主题模式缩略图 | `look-p1-light.png` / `look-p1-dark.png` / `look-p1-black.png` | 浅色下「深色」缩略图是黑底，「自动」左浅右深；深色下同样成立 |
+| 纯黑模式 | `look-p1-dark.png` vs `look-p1-black.png`、`look-home-dark.png` vs `look-home-black.png` | 页面底 `#15130F` → `#000000`；卡片 `#211E1A` → `#1C1915`、底栏一并压暗；浅色下切纯黑**无变化** |
+| 主题色彩 | `look-custom-pink.png` | 自定义 + 色相条拖到洋红：整页主色/对勾/缩略图跟着变，`custom_color` 落盘 |
+| 配色风格 | `look-style-vivid.png` / `-tinted` / `-soft` / `-mono` | 鲜明=种子橙、氛围=暖陶土中性、柔和=发闷的 M3 tone40、单色=全灰黑 |
+| 选项卡动画 | `look-anim-slide.png` / `look-anim-fade.png` | 滑动：中间帧两页横向并排；淡入：中间帧首页不动、分类透出来（同机同页连拍） |
+| 液态玻璃 | `look-glass-off.png`、`look-home-glassoff.png` vs `look-home-dark.png` | 「无」= 底栏整块不透明纯色（底下列表完全看不见），状态文字「玻璃已关闭，浮层改用纯色。」 |
+
+持久化：改完设置后 `am force-stop` 再冷启动，界面仍是原设置 ——
+`look-p1-black.png`（纯黑 + 深色 + 洋红自定义）、`look-persist-slide.png`
+（选项卡动画=滑动）、`look-custom-persist.png`（浅色 + 自定义色）。迁移也在这台
+生效：旧的 `theme_color=amber` 保留，`palette_style=TONAL_SPOT` 变「鲜明」。
+
+连拍方法（这台没有 `screenrecord`）：设备上 `screencap` 原始 RGBA 约 110ms
+一张，切 tab 前后连拍 16 张、按 md5 找中间帧，再用截图里的像素差确认它既不是
+起点也不是终点。淡入那次连拍里中间帧整页亮度 52.8（起点 55.9、终点 39.5），
+且位置没动；滑动中间帧里两页各占半屏。
+
 ## 真机实测（PHK110，1240×2772 / 560dpi）
 
 底栏每次渲染打一行日志，装的是 `6727ad3c` 这个包：
