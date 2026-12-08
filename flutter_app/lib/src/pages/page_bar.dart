@@ -2,18 +2,25 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../nav/predictive_back.dart';
+
 /// 页面内容的起点：`PrismScaffold` 把 bar 的高度写进 body 的 MediaQuery
 /// top padding，页面得在 body 里让开这一段；在页面自己的 build 里读
 /// MediaQuery 拿不到它（那时还在 scaffold 外面），所以要包一层 widget。
+///
+/// 顺带在这里挂 [PredictiveBackScope]：每页一份，手势进来只有当前路由那份
+/// 应答，页面自己的转场就能跟手。
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-    child: child,
+  Widget build(BuildContext context) => PredictiveBackScope(
+    child: Padding(
+      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+      child: child,
+    ),
   );
 }
 

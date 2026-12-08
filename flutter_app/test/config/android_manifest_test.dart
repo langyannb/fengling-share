@@ -23,6 +23,16 @@ void main() {
     expect(manifest, contains('@xml/file_paths'));
   });
 
+  test('开预测返回：Android 13+ 的手势才有预览', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    expect(
+      manifest,
+      contains('android:enableOnBackInvokedCallback="true"'),
+      reason: '不开这个，系统不会把返回手势的进度交给 Flutter，没有跟手预览',
+    );
+  });
+
   test('file_paths 暴露 DownloadManager 的落地目录', () {
     final paths = File('android/app/src/main/res/xml/file_paths.xml')
         .readAsStringSync();

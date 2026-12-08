@@ -102,20 +102,24 @@ void main() {
   });
 
   group('返回', () {
-    test('能后退时系统返回仍然关闭浏览器', () {
+    test('有网页历史时系统返回退网页', () {
+      expect(
+        backActionOf(canGoBack: true, failed: false),
+        BrowserBackAction.goBackInPage,
+      );
+      // 工具栏的后退按钮看的是同一份历史。
       const chrome = BrowserChrome(progress: 100, canGoBack: true);
-      expect(chrome.backAction, BrowserBackAction.closeBrowser);
-      // 网页内后退只在工具栏里，不占系统返回。
       expect(chrome.canGoBackInPage, isTrue);
     });
 
-    test('没有历史、失败时也是关闭', () {
+    test('没有历史、失败时返回关浏览器', () {
       expect(
-        const BrowserChrome(progress: 100).backAction,
+        backActionOf(canGoBack: false, failed: false),
         BrowserBackAction.closeBrowser,
       );
+      // 错误页还能后退时也不退网页：退回去是上一张错误页，不如直接关。
       expect(
-        const BrowserChrome(error: '打不开').backAction,
+        backActionOf(canGoBack: true, failed: true),
         BrowserBackAction.closeBrowser,
       );
     });
