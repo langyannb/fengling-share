@@ -53,6 +53,10 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 英文错误页露出来（`onPageStarted` 时就换，WebView 还没画新页面）。
   bool _retrying = false;
 
+  /// 本次主文档加载是否报过错。WebView 的错误页也会触发 `onPageFinished`，
+  /// 靠它区分「加载成功」和「画完的是错误页」，别把错误态清掉。
+  bool _loadFailed = false;
+
   /// WebView 自己的底色，跟着主题走，换页空档不闪白。
   Color? _background;
 
@@ -83,9 +87,12 @@ class _WebPageState extends ConsumerState<WebPage> {
             if (!mounted) return;
             setState(() {
               // 新文档已经画出来，这才撤重试遮罩；getTitle 挂了也不能卡住。
+              // 错误页也会走到这里，那种情况保留 error 让 ErrorState 继续盖着。
               _retrying = false;
               _url = url;
-              _chrome = _chrome.restarted().copyWith(progress: 100);
+              if (!_loadFailed) {
+                _chrome = _chrome.restarted().copyWith(progress: 100);
+              }
             });
             final title = await _controller.getTitle();
             if (!mounted) return;
@@ -154,6 +161,7 @@ class _WebPageState extends ConsumerState<WebPage> {
     if (!mounted) return;
     setState(() {
       _retrying = false;
+      _loadFailed = true;
       _chrome = _chrome.withError(message);
     });
   }
@@ -292,6 +300,7 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 的英文错误页，直到新文档真正画出来（`onPageFinished`）才该撤。
   void _reload() {
     setState(() {
+      _loadFailed = false;
       if (_chrome.failed) {
         _retrying = true;
       } else {
