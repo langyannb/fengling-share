@@ -131,6 +131,18 @@ BrowserLink classifyLink(String url) {
 /// 退到没有上一级才关页面回分享库。左上角 × 不是返回，仍然直接关。
 enum BrowserBackAction { goBackInPage, closeBrowser }
 
+/// 系统返回该做什么：网页还有历史就退网页，失败页与没有历史时关掉回原页。
+///
+/// 历史要现问 WebView（`canGoBack()`），不能用缓存值：`onPageFinished` 只在
+/// 文档加载完成时同步一次，网盘页在页面内跳转（pushState，不换文档）时缓存还
+/// 是加载时的旧值，按它判断会把「还有上一级」的网页当成到头，直接关掉浏览器。
+BrowserBackAction backActionOf({
+  required bool canGoBack,
+  required bool failed,
+}) => canGoBack && !failed
+    ? BrowserBackAction.goBackInPage
+    : BrowserBackAction.closeBrowser;
+
 /// 浏览器外壳状态。页面持有一份，测试直接构造。
 class BrowserChrome {
   const BrowserChrome({
@@ -163,13 +175,8 @@ class BrowserChrome {
   /// 底部工具栏只在用得上时出现：能后退/前进，或者页面比屏幕长。
   bool get showToolbar => !failed && (canGoBack || canGoForward || scrollable);
 
-  /// 网页内后退：底部工具栏按钮与系统返回都用它。
+  /// 网页内后退：底部工具栏按钮用它。
   bool get canGoBackInPage => canGoBack && !failed;
-
-  /// 系统返回：有网页历史就退网页，没有才关浏览器回原页。
-  BrowserBackAction get backAction => canGoBackInPage
-      ? BrowserBackAction.goBackInPage
-      : BrowserBackAction.closeBrowser;
 
   BrowserChrome copyWith({
     int? progress,

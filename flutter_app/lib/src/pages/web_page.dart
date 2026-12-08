@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -17,8 +19,8 @@ import 'page_bar.dart';
 
 /// 内置浏览器：网盘地址在 App 内打开，非 http(s) 与下载意图先确认再交给系统。
 ///
-/// 系统返回（[BrowserChrome.backAction]）：网页还有上一级就退网页，没有才关掉
-/// 浏览器回原页；左上角 × 是关闭按钮，直接关，不参与网页历史。
+/// 系统返回（[backActionOf]）：网页还有上一级就退网页，没有才关掉浏览器回原页；
+/// 左上角 × 是关闭按钮，直接关，不参与网页历史。
 ///
 /// shortcut: webview_flutter 没有 DownloadListener，`Content-Disposition` 看不到，
 /// 下载意图只能按 URL 后缀判断；网盘二次跳转后的真实下载仍由系统浏览器接手。
@@ -314,6 +316,26 @@ class _WebPageState extends ConsumerState<WebPage> {
 
   void _goForwardInPage() => _controller.goForward();
 
+  /// 系统返回：WebView 还有历史就退网页，没有才关掉回原页。
+  ///
+  /// 历史每次现问，不看 [_chrome] 的缓存值——网盘页在页面内跳转不换文档，
+  /// 缓存值停在加载完成那一刻。
+  Future<void> _handleBack() async {
+    var canGoBack = false;
+    try {
+      canGoBack = await _controller.canGoBack();
+    } catch (_) {
+      canGoBack = false;
+    }
+    if (backActionOf(canGoBack: canGoBack, failed: _chrome.failed) ==
+        BrowserBackAction.goBackInPage) {
+      await _controller.goBack();
+      return;
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
+
   /// 左上角关闭：直接关页面，不走网页历史，也不受 [PopScope] 拦截
   /// （`maybePop` 会被拦成「网页后退」）。
   void _close() => Navigator.of(context).pop();
@@ -451,13 +473,13 @@ class _WebPageState extends ConsumerState<WebPage> {
       ),
     );
     return PopScope(
-      // 有网页历史就退网页；没有才让路由 pop，回分享库。
-      // 这里有历史时 `canPop` 是 false，预测返回那一段没有预览：返回被本页
-      // 消费成网页后退，不是路由转场，没有可以跟手的动画。
-      canPop: _chrome.backAction == BrowserBackAction.closeBrowser,
+      // 返回一律先问本页：WebView 有历史就退网页，没有才关掉回原页。
+      // 所以这里是常拦（`canPop: false`），浏览器这一段没有预测返回预览：
+      // 返回被本页消费成网页后退，不是路由转场，没有可跟手的动画。
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
-        _goBackInPage();
+        unawaited(_handleBack());
       },
       child: page,
     );
