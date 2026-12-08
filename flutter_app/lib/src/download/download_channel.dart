@@ -56,6 +56,10 @@ abstract class DownloadPlatform {
 
   Future<bool> canInstall();
 
+  /// 这些包名里装了任意一个就返回 true。原生层不在（桌面 / 单测）时按已安装处理，
+  /// 免得误弹「去下载」引导。
+  Future<bool> isInstalled(List<String> packages);
+
   Future<void> openInstallSettings();
 
   Future<StorageUsage> storage();
@@ -128,6 +132,15 @@ class MethodChannelDownloadPlatform implements DownloadPlatform {
 
   @override
   Future<bool> canInstall() async => await _invoke('canInstall') == true;
+
+  @override
+  Future<bool> isInstalled(List<String> packages) async {
+    try {
+      return await _invoke('isInstalled', {'packages': packages}) == true;
+    } on DownloadException {
+      return true;
+    }
+  }
 
   @override
   Future<void> openInstallSettings() async {

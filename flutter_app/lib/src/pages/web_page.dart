@@ -235,24 +235,91 @@ class _WebPageState extends ConsumerState<WebPage> {
 
       case BrowserLinkKind.externalApp:
         final app = link.appName;
-        final ok = await confirmDialog(
-          context,
+        // 网盘（UC）分享页会强制唤起 App，没装就先引导下载，否则点了只会「打不开」。
+        final guide = installGuideFor(request.url);
+        if (guide != null && !await _isInstalled(guide)) {
+          await _guideInstall(guide);
+          return NavigationDecision.prevent;
+        }
+        final ok = await _confirmExternal(
           title: '打开 $app？',
-          message: '要离开风铃分享，用 $app 打开这个链接。\n\n${request.url}',
-          confirmLabel: '打开',
+          message: '要离开风铃分享，用 $app打开这个链接。',
+          url: request.url,
         );
         if (ok) await _launchExternal(request.url);
         return NavigationDecision.prevent;
 
       case BrowserLinkKind.otherScheme:
-        final ok = await confirmDialog(
-          context,
+        final ok = await _confirmExternal(
           title: '用浏览器打开？',
-          message: '这个链接内置浏览器打不开，交给系统处理。\n\n${request.url}',
-          confirmLabel: '打开',
+          message: '这个链接内置浏览器打不开，交给系统浏览器处理。',
+          url: request.url,
         );
         if (ok) await _launchExternal(request.url);
         return NavigationDecision.prevent;
+    }
+  }
+
+  /// 外链确认框：只显示应用名和域名，完整 URL 不铺进对话框（有些 scheme 长到没法看），
+  /// 需要时用「复制链接」拿走。按确认返回 true。
+  Future<bool> _confirmExternal({
+    required String title,
+    required String message,
+    required String url,
+  }) async {
+    final host = externalLinkHost(url);
+    final ok = await prism.showFloatingDialog<bool>(
+      context: context,
+      child: prism.AlertDialog(
+        title: title,
+        actions: [
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('取消'),
+          ),
+          prism.TextButton(
+            onPressed: () async {
+              await _copy(url);
+              if (mounted) Navigator.of(context).pop(false);
+            },
+            child: const Text('复制链接'),
+          ),
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('打开'),
+          ),
+        ],
+        child: Text(host.isEmpty ? message : '$message\n\n$host'),
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<bool> _isInstalled(ExternalAppInstall guide) async {
+    try {
+      return await ref
+          .read(downloadPlatformProvider)
+          .isInstalled(guide.packages);
+    } catch (_) {
+      // 查不到就当装了：宁可让系统报「没有应用能打开」，也不要误弹下载引导。
+      return true;
+    }
+  }
+
+  /// 没装 UC：主按钮把官方安装包丢进下载中心，次按钮用系统浏览器继续。
+  Future<void> _guideInstall(ExternalAppInstall guide) async {
+    final choice = await missingAppDialog(context, guide);
+    if (!mounted) return;
+    if (choice == 2) {
+      await _downloadToCenter(
+        guide.apkUrl,
+        fileName: guide.fileName,
+        mimeType: 'application/vnd.android.package-archive',
+        doneHint: '安装包在后台下载，完成后在下载中心点「安装」；'
+            '装好回网盘页面重新点链接。',
+      );
+    } else if (choice == 1) {
+      await _launchExternal(_url);
     }
   }
 

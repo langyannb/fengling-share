@@ -101,6 +101,65 @@ void main() {
     });
   });
 
+  group('外链应用与安装引导', () {
+    test('UC 的 scheme 全归 UC 浏览器，且都能引导下载', () {
+      for (final url in [
+        'uclink://router?url=x',
+        'uclink2://router?url=x',
+        'ucbrowser://x',
+        'ucweb://x',
+        'uc://x',
+      ]) {
+        expect(classifyLink(url).kind, BrowserLinkKind.externalApp, reason: url);
+        expect(classifyLink(url).appName, 'UC 浏览器', reason: url);
+        expect(
+          installGuideFor(url)?.packages,
+          contains('com.UCMobile'),
+          reason: url,
+        );
+      }
+    });
+
+    test('安装引导用官方 302 入口，跟随到当前最新 APK', () {
+      final guide = installGuideFor('uclink://x');
+      expect(guide, isNotNull);
+      expect(guide!.apkUrl, startsWith('https://download.uc.cn/'));
+      expect(guide.apkUrl, contains('ucbrowser'));
+      expect(guide.fileName, endsWith('.apk'));
+      // 国内版 + 国际版任一装了就算有。
+      expect(guide.packages, containsAll(['com.UCMobile', 'com.UCMobile.intl']));
+    });
+
+    test('没确认过包名的 scheme 不做安装检测', () {
+      expect(installGuideFor('weixin://dl/business'), isNull);
+      expect(installGuideFor('https://example.test/a'), isNull);
+      expect(installGuideFor(''), isNull);
+    });
+
+    test('详情页 pan_type 只对确认过包名的 UC 做安装引导', () {
+      expect(installGuideForPanType('uc'), isNotNull);
+      expect(installGuideForPanType(' UC '), isNotNull);
+      for (final pan in ['quark', 'lanzou', 'baidu', '123pan', '']) {
+        expect(installGuideForPanType(pan), isNull, reason: pan);
+      }
+    });
+
+    test('弹窗地址只显示真域名，自定义 scheme 的 authority 不算', () {
+      expect(externalLinkHost('https://www.pan.example.test/s/x'), 'pan.example.test');
+      expect(externalLinkHost('http://pan.example.test/s/x'), 'pan.example.test');
+      expect(externalLinkHost('uclink://router?url=x'), '');
+      expect(externalLinkHost('weixin://dl/business'), '');
+      expect(externalLinkHost(''), '');
+    });
+
+    test('schemeOf 统一小写，空串不会被本地别名截断', () {
+      expect(schemeOf('UCLink://x'), 'uclink');
+      expect(schemeOf('  weixin://dl  '), 'weixin');
+      expect(schemeOf(''), '');
+      expect(schemeOf('not a url'), '');
+    });
+  });
+
   group('返回', () {
     test('有网页历史时系统返回退网页', () {
       expect(

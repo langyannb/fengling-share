@@ -5,6 +5,7 @@ import 'localization.dart';
 import 'auth/auth_gate.dart';
 import 'design/components/tab_switch.dart';
 import 'legal/privacy_consent.dart';
+import 'pages/permission_check_page.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
 
@@ -55,7 +56,11 @@ class FenglingApp extends StatelessWidget {
               ),
             );
           },
-          home: PrivacyConsentGate(child: AuthGate(controller: controller)),
+          home: PrivacyConsentGate(
+            child: PermissionOnboardingGate(
+              child: AuthGate(controller: controller),
+            ),
+          ),
         );
       },
     );

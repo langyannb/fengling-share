@@ -91,6 +91,11 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 "remove" -> simple(result) { manager?.remove(idOf(call)) }
                 "install" -> install(idOf(call), result)
                 "canInstall" -> result.success(canInstall())
+                // 网盘引导：没装目标 App 就先引导下载它（Android 11+ 要在 manifest 里声明 <queries>）。
+                "isInstalled" -> {
+                    val packages = call.argument<List<String>>("packages") ?: emptyList()
+                    result.success(packages.any { isPackageInstalled(it) })
+                }
                 "openInstallSettings" -> {
                     openInstallSettings()
                     result.success(null)
@@ -155,7 +160,7 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
             text(DownloadManager.COLUMN_LOCAL_URI).substringAfterLast('/').ifBlank { "下载文件" }
         }
         val localUri = text(DownloadManager.COLUMN_LOCAL_URI)
-        val filePath = localUri.removePrefix("file://")
+        val filePath = filePathOf(localUri)
         val status = number(DownloadManager.COLUMN_STATUS).toInt()
         return mapOf(
             "id" to id,
@@ -313,6 +318,11 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
 
+    /** 包是否已安装。Android 11+ 未在 `<queries>` 声明的包一律查不到（会被当成没装）。 */
+    private fun isPackageInstalled(packageName: String): Boolean = runCatching {
+        context.packageManager.getApplicationInfo(packageName, 0)
+    }.isSuccess
+
     private fun install(id: Long, result: MethodChannel.Result) {
         val file = fileOf(id)
         if (file == null || !file.exists()) {
@@ -366,10 +376,19 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
             if (!cursor.moveToFirst()) return null
             val index = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
             val uri = if (index < 0) "" else cursor.getString(index).orEmpty()
-            val path = uri.removePrefix("file://")
+            val path = filePathOf(uri)
             return if (path.isEmpty()) null else File(path)
         }
         return null
+    }
+
+    /**
+     * `COLUMN_LOCAL_URI` 是百分号编码的 URI（文件名带中文时是 `...UC%E6%B5%8F%E8%A7%88%E5%99%A8.apk`），
+     * 直接去掉 `file://` 会得到一个不存在的路径，安装就会报「安装包不存在」。按 URI 解析回真路径。
+     */
+    private fun filePathOf(localUri: String): String {
+        if (!localUri.startsWith("file://")) return ""
+        return runCatching { Uri.parse(localUri).path }.getOrNull().orEmpty()
     }
 
     // ---------------- 存储 ----------------
