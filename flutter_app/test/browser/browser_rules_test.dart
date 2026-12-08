@@ -86,6 +86,19 @@ void main() {
       expect(isDownloadLink('https://example.test/s/abc?file=a.zip'), isFalse);
       expect(isDownloadLink('https://example.test/s/abc'), isFalse);
     });
+
+    test('落盘文件名取 URL 末段并去掉非法字符', () {
+      expect(
+        downloadFileNameOf('https://example.test/dl/%E9%A3%8E.zip?sign=1'),
+        '风.zip',
+      );
+      expect(downloadFileNameOf('https://example.test/'), 'download');
+      expect(downloadFileNameOf(''), 'download');
+      expect(
+        downloadFileNameOf('https://example.test/a.apk', fallback: 'x.apk'),
+        'a.apk',
+      );
+    });
   });
 
   group('返回', () {

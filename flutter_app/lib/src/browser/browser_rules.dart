@@ -99,6 +99,14 @@ bool isDownloadLink(String url) {
   return downloadEndings.any(path.endsWith);
 }
 
+/// 下载落盘用的文件名：取 URL 最后一段，替换掉非法字符；取不到用 [fallback]。
+String downloadFileNameOf(String url, {String fallback = 'download'}) {
+  final segments = Uri.tryParse(url.trim())?.pathSegments ?? const <String>[];
+  if (segments.isEmpty) return fallback;
+  final name = segments.last.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  return name.isEmpty ? fallback : name;
+}
+
 BrowserLink classifyLink(String url) {
   final uri = Uri.tryParse(url.trim());
   final scheme = (uri?.scheme ?? '').toLowerCase();

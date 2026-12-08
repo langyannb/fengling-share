@@ -56,8 +56,8 @@
 | 意图 | 判定 | 处理 |
 |---|---|---|
 | `navigate` | `http(s)` 且 path 不是下载后缀；或 `about/data/blob/javascript` | 页面自己加载 |
-| `apk` | `http(s)` 且 path 以 `.apk` 结尾（忽略 query） | 确认后进下载中心（带 `referer` = 当前页，网盘防盗链） |
-| `download` | `http(s)` 且 path 以 `.apk/.apks/.xapk/.zip/.rar/.7z/.exe/.ipa/.dmg/.torrent` 结尾 | 确认后交系统浏览器 |
+| `apk` | `http(s)` 且 path 以 `.apk` 结尾（忽略 query） | 确认后进下载中心（`application/vnd.android.package-archive`，带 `referer` = 当前页防网盘防盗链） |
+| `download` | `http(s)` 且 path 以 `.apk/.apks/.xapk/.zip/.rar/.7z/.exe/.ipa/.dmg/.torrent` 结尾 | 确认后进下载中心，落盘名取 URL 末段（`downloadFileNameOf`） |
 | `externalApp` | 命中 `externalSchemes`（mqqapi/weixin/alipay/uclink/mailto/tel…） | 沿用旧版确认弹窗，确认后 `launchUrl` |
 | `otherScheme` | 其它 scheme（`intent:`、`ftp:` …） | 确认「用浏览器打开」，确认后交系统 |
 
@@ -72,7 +72,7 @@
 | 1 | 返回键有历史就 `goBack()`，退完才回 App | 返回键/× 一律关浏览器；网页后退只在工具栏 |
 | 2 | 顶栏是标题 + 右上角 ⋯ 菜单（复制/浏览器/刷新/下载管理） | 地址栏（域名 + 锁）+ 刷新 + 关闭，链接操作下到底部工具栏与 URL 面板 |
 | 3 | 底部只有一条提取码浮层 | 底部工具栏按需出现；提取码卡片保留在网页上方 |
-| 4 | 下载走 `setDownloadListener`，能拿 Content-Disposition / MIME / Content-Length，直接进下载中心 | 只能按 URL 后缀判断；APK 进下载中心，其余交系统浏览器（**回归点**） |
+| 4 | 下载走 `setDownloadListener`，能拿 Content-Disposition / MIME / Content-Length | 只能按 URL 后缀判断（**回归点**）；识别到的全部进下载中心，落盘名与 MIME 从 URL 末段推 |
 | 5 | 失败只在整页盖一层文字 + 重试 | `ErrorState`（卡片 + 重试），另接 HTTP 状态码 |
 | 6 | 无骨架/首屏态，空白等加载 | 首屏轻量加载态 + 2dp 进度条 |
 | 7 | 每次进入新建并 `destroy()` WebView，`clearHistory()` | 每个路由一个 `WebViewController`，随路由销毁；不手动 clearHistory（初始历史本来就空） |

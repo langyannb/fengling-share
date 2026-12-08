@@ -11,7 +11,6 @@ import '../browser/browser_rules.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/states.dart';
 import '../design/tokens.dart';
-import '../download/apk_link.dart';
 import '../download/download_providers.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
@@ -170,19 +169,30 @@ class _WebPageState extends ConsumerState<WebPage> {
           message: '这个链接是 APK 直链，将加入下载中心。\n\n${request.url}',
           confirmLabel: '下载',
         );
-        if (ok) await _downloadApk(request.url);
+        if (ok) {
+          await _downloadToCenter(
+            request.url,
+            fileName: downloadFileNameOf(request.url, fallback: 'download.apk'),
+            mimeType: 'application/vnd.android.package-archive',
+            doneHint: '安装包在后台下载，完成后在下载中心点「安装」。',
+          );
+        }
         return NavigationDecision.prevent;
 
       case BrowserLinkKind.download:
         final ok = await confirmDialog(
           context,
           title: '下载文件？',
-          message:
-              '这个链接看起来是要下载文件：\n${request.url}\n\n'
-              '内置浏览器不接管下载，交给系统浏览器。',
-          confirmLabel: '用浏览器打开',
+          message: '这个链接看起来是要下载文件，将加入下载中心。\n\n${request.url}',
+          confirmLabel: '下载',
         );
-        if (ok) await _launchExternal(request.url);
+        if (ok) {
+          await _downloadToCenter(
+            request.url,
+            fileName: downloadFileNameOf(request.url),
+            doneHint: '文件在后台下载，完成后在下载中心查看。',
+          );
+        }
         return NavigationDecision.prevent;
 
       case BrowserLinkKind.externalApp:
@@ -208,25 +218,25 @@ class _WebPageState extends ConsumerState<WebPage> {
     }
   }
 
-  Future<void> _downloadApk(String url) async {
+  Future<void> _downloadToCenter(
+    String url, {
+    required String fileName,
+    String mimeType = '',
+    required String doneHint,
+  }) async {
     try {
-      final name = apkFileNameFromUrl(url);
       await ref
           .read(downloadControllerProvider)
           .enqueue(
             url: url,
-            fileName: name,
-            mimeType: 'application/vnd.android.package-archive',
+            fileName: fileName,
+            mimeType: mimeType,
             title: _pageTitle ?? widget.title ?? '',
             // 网盘防盗链要 Referer，用当前页面地址。
             referer: _url,
           );
       if (!mounted) return;
-      await showMessage(
-        context,
-        title: '已加入下载中心',
-        message: '安装包在后台下载，完成后在下载中心点「安装」。',
-      );
+      await showMessage(context, title: '已加入下载中心', message: doneHint);
       if (!mounted) return;
       await prism.BaseNavigator.push(context, const DownloadCenterPage());
     } catch (error) {
