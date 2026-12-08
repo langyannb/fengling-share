@@ -35,7 +35,7 @@ void main() {
     expect(shouldDismissOnDrag(distance: 130), isTrue);
   });
 
-  test('每张按 16:9、约 78% 宽，且露出下一张边缘', () async {
+  testWidgets('每张按 16:9、约 78% 宽，且露出下一张边缘', (tester) async {
     await tester.pumpWidget(_app(_strip()));
     await tester.pump();
 
