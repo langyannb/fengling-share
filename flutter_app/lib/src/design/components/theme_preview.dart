@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' as fw;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../theme/glass.dart';
+import '../../theme/theme_state.dart';
 import '../../theme/tokens.dart';
 
 /// 外观页顶部的整块预览：一台迷你手机，里面是同款界面的缩样。
@@ -262,23 +263,24 @@ class ThemeMockup extends fw.StatelessWidget {
   }
 }
 
-/// 主题缩略图：44×30dp 的迷你界面，波形卡 + 分段控件 + 底栏三行就够认出来。
+/// 主题缩略图：44×30dp 的迷你界面，画的是**那一档自己的色板**，不是当前页面的。
 ///
-/// [dark] 深色底（纯黑档用纯黑底），[glassDock] 画一条半透明底栏，
+/// [scheme] 是这张缩略图要画的色板（深色行就传深色色板），[split] 画「自动」：
+/// 左半用 [scheme]、右半用 [darkScheme]。[glassDock] 画一条半透明底栏，
 /// [floating] 底栏悬浮（留出边距）还是贴底。
 class ThemeThumbnail extends fw.StatelessWidget {
   const ThemeThumbnail({
     super.key,
-    this.dark = false,
-    this.pureBlack = false,
+    this.scheme,
+    this.darkScheme,
     this.glassDock = false,
     this.floating = true,
     this.wide = false,
     this.split = false,
   });
 
-  final bool dark;
-  final bool pureBlack;
+  final prism.ColorScheme? scheme;
+  final prism.ColorScheme? darkScheme;
   final bool glassDock;
   final bool floating;
 
@@ -290,73 +292,57 @@ class ThemeThumbnail extends fw.StatelessWidget {
 
   @override
   fw.Widget build(fw.BuildContext context) {
-    final body = _ThumbBody(
-      dark: dark,
-      pureBlack: pureBlack,
+    final base = scheme ?? prism.Theme.of(context).colorScheme;
+    fw.Widget bodyOf(prism.ColorScheme scheme) => _ThumbBody(
+      scheme: scheme,
       glassDock: glassDock,
       floating: floating,
       wide: wide,
     );
+    final body = split
+        // 「自动」：左浅右深，像实物那样对半劈开。
+        ? fw.Stack(
+            fit: fw.StackFit.expand,
+            children: [
+              bodyOf(base),
+              fw.Align(
+                alignment: fw.Alignment.centerRight,
+                child: fw.FractionallySizedBox(
+                  widthFactor: 0.5,
+                  heightFactor: 1,
+                  child: fw.ClipRect(child: bodyOf(darkScheme ?? base)),
+                ),
+              ),
+            ],
+          )
+        : bodyOf(base);
     return fw.ClipRRect(
       borderRadius: fw.BorderRadius.circular(8),
-      child: fw.SizedBox(
-        width: 44,
-        height: 30,
-        child: split
-            // 「自动」：左浅右深，像实物那样对半劈开。
-            ? fw.Stack(
-                fit: fw.StackFit.expand,
-                children: [
-                  body,
-                  fw.Align(
-                    alignment: fw.Alignment.centerRight,
-                    child: fw.FractionallySizedBox(
-                      widthFactor: 0.5,
-                      heightFactor: 1,
-                      child: fw.ClipRect(
-                        child: _ThumbBody(
-                          dark: true,
-                          pureBlack: pureBlack,
-                          glassDock: glassDock,
-                          floating: floating,
-                          wide: wide,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : body,
-      ),
+      child: fw.SizedBox(width: 44, height: 30, child: body),
     );
   }
 }
 
 class _ThumbBody extends fw.StatelessWidget {
   const _ThumbBody({
-    required this.dark,
-    required this.pureBlack,
+    required this.scheme,
     required this.glassDock,
     required this.floating,
     required this.wide,
   });
 
-  final bool dark;
-  final bool pureBlack;
+  final prism.ColorScheme scheme;
   final bool glassDock;
   final bool floating;
   final bool wide;
 
   @override
   fw.Widget build(fw.BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    final bright = dark
-        ? (pureBlack ? const fw.Color(0xFF000000) : scheme.surfaceContainerHigh)
-        : prism.SurfaceLevel.card.colorOf(scheme);
-    final tile = dark
-        ? scheme.surfaceContainerHighest
-        : scheme.surfaceContainerLow;
-    final ink = dark ? scheme.onSurface : scheme.onSurfaceVariant;
+    // 底色用页面级、内容块用卡片级：和真机上「页面底 / 白卡」同一个关系，
+    // 深色与纯黑缩略图因此真的变暗（以前两种都画成浅色）。
+    final bright = prism.SurfaceLevel.page.colorOf(scheme);
+    final tile = prism.SurfaceLevel.card.colorOf(scheme);
+    final ink = scheme.onSurfaceVariant;
     return fw.Container(
       color: bright,
       padding: const fw.EdgeInsets.fromLTRB(3, 3, 3, 3),
@@ -397,44 +383,81 @@ class _ThumbBody extends fw.StatelessWidget {
           if (floating)
             fw.Padding(
               padding: const fw.EdgeInsets.symmetric(horizontal: 2),
-              child: _ThumbDock(scheme: scheme, dark: dark, glass: glassDock),
+              child: _ThumbDock(scheme: scheme, glass: glassDock),
             )
           else
-            _ThumbDock(
-              scheme: scheme,
-              dark: dark,
-              glass: glassDock,
-              wide: wide,
-            ),
+            _ThumbDock(scheme: scheme, glass: glassDock, wide: wide),
         ],
       ),
     );
   }
 }
 
+/// 「选项卡动画」两行的缩略图：滑动画两屏左右错开，淡入画一屏半透明。
+class TabAnimationThumbnail extends fw.StatelessWidget {
+  const TabAnimationThumbnail(
+    this.animation, {
+    super.key,
+    this.scheme,
+    this.floating = true,
+    this.glassDock = false,
+  });
+
+  final TabAnimation animation;
+  final prism.ColorScheme? scheme;
+  final bool floating;
+  final bool glassDock;
+
+  @override
+  fw.Widget build(fw.BuildContext context) {
+    final scheme = this.scheme ?? prism.Theme.of(context).colorScheme;
+    final body = _ThumbBody(
+      scheme: scheme,
+      glassDock: glassDock,
+      floating: floating,
+      wide: false,
+    );
+    return fw.ClipRRect(
+      borderRadius: fw.BorderRadius.circular(8),
+      child: fw.SizedBox(
+        width: 44,
+        height: 30,
+        child: switch (animation) {
+          // 两个半屏：左边是上一页的右半、右边是下一页的左半。
+          TabAnimation.slide => fw.Stack(
+            fit: fw.StackFit.expand,
+            children: [
+              fw.Positioned(left: -18, width: 44, height: 30, child: body),
+              fw.Positioned(left: 18, width: 44, height: 30, child: body),
+            ],
+          ),
+          // 交叉淡入到一半：整屏都还是半透明的。
+          TabAnimation.fade => fw.Opacity(opacity: 0.55, child: body),
+        },
+      ),
+    );
+  }
+}
+
+
 class _ThumbDock extends fw.StatelessWidget {
   const _ThumbDock({
     required this.scheme,
-    required this.dark,
     required this.glass,
     this.wide = false,
   });
 
   final prism.ColorScheme scheme;
-  final bool dark;
   final bool glass;
   final bool wide;
 
   @override
   fw.Widget build(fw.BuildContext context) {
+    final tint = prism.SurfaceLevel.card.colorOf(scheme);
     return fw.Container(
       height: 7,
       decoration: fw.BoxDecoration(
-        color: glass
-            ? prism.SurfaceLevel.card.colorOf(scheme).withValues(alpha: .55)
-            : dark
-            ? scheme.surfaceContainerHigh
-            : prism.SurfaceLevel.card.colorOf(scheme),
+        color: glass ? tint.withValues(alpha: .55) : tint,
         borderRadius: fw.BorderRadius.circular(wide ? 0 : 3.5),
       ),
       padding: const fw.EdgeInsets.symmetric(horizontal: 0.5),

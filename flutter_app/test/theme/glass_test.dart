@@ -95,8 +95,8 @@ void main() {
     final scheme = buildColorScheme(
       seedArgb: 0xFF4C8DFF,
       brightness: Brightness.light,
-      style: PaletteStyle.tonalSpot,
-      spec: ColorSpecVersion.v2021,
+      style: prism.ColorStyle.vivid,
+      pureBlack: false,
     );
     await tester.pumpWidget(
       prism.Theme(

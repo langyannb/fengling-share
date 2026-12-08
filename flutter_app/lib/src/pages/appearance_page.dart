@@ -44,6 +44,17 @@ class _AppearancePageState extends State<AppearancePage> {
           builder: (context, _) {
             final state = _controller.state;
             final scheme = prism.Theme.of(context).colorScheme;
+            final light = _controller.schemeFor(Brightness.light);
+            final dark = _controller.schemeFor(Brightness.dark);
+            // 纯黑两行各自画自己的色板，不看当前选择，才好对照。
+            final darkStandard = _controller.schemeFor(
+              Brightness.dark,
+              pureBlack: false,
+            );
+            final darkPure = _controller.schemeFor(
+              Brightness.dark,
+              pureBlack: true,
+            );
             return ListView(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.page,
@@ -63,7 +74,10 @@ class _AppearancePageState extends State<AppearancePage> {
                   padding: EdgeInsets.zero,
                   child: Column(
                     children: [
-                      for (final (index, entry) in _modes.indexed) ...[
+                      for (final (index, entry) in _modes(
+                        light: light,
+                        dark: dark,
+                      ).indexed) ...[
                         if (index > 0) const _RowDivider(inset: 76),
                         _ModeRow(
                           label: entry.label,
@@ -74,6 +88,34 @@ class _AppearancePageState extends State<AppearancePage> {
                           ),
                         ),
                       ],
+                    ],
+                  ),
+                ),
+                const _SectionGap(),
+                const _SectionHeader(
+                  icon: CupertinoIcons.tv,
+                  title: '纯黑模式',
+                ),
+                prism.Card(
+                  radius: AppRadii.xl,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _ModeRow(
+                        label: '标准',
+                        thumbnail: ThemeThumbnail(scheme: darkStandard),
+                        selected: !state.pureBlack,
+                        onTap: () =>
+                            _update((state) => state.copyWith(pureBlack: false)),
+                      ),
+                      const _RowDivider(inset: 76),
+                      _ModeRow(
+                        label: '纯黑',
+                        thumbnail: ThemeThumbnail(scheme: darkPure),
+                        selected: state.pureBlack,
+                        onTap: () =>
+                            _update((state) => state.copyWith(pureBlack: true)),
+                      ),
                     ],
                   ),
                 ),
@@ -161,37 +203,43 @@ class _AppearancePageState extends State<AppearancePage> {
                 prism.Card(
                   radius: AppRadii.xl,
                   padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
                     children: [
-                      Wrap(
-                        spacing: AppSpacing.xs,
-                        runSpacing: AppSpacing.xs,
-                        children: [
-                          for (final style in PaletteStyle.values)
-                            _StyleChip(
-                              label: style.label,
-                              selected: state.style == style,
-                              onTap: () => _update(
-                                (state) => state.copyWith(style: style),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _ValueRow(label: '色彩规范', value: state.spec.label),
-                      const SizedBox(height: AppSpacing.sm),
-                      prism.SegmentedControl<ColorSpecVersion>(
-                        segments: [
-                          for (final spec in ColorSpecVersion.values)
-                            (spec, spec.label),
-                        ],
-                        value: state.spec,
-                        size: prism.TonalButtonSize.compact,
-                        stretches: true,
-                        onChanged: (spec) =>
-                            _update((state) => state.copyWith(spec: spec)),
-                      ),
+                      for (final style in prism.ColorStyle.values)
+                        _StyleChip(
+                          label: style.label,
+                          selected: state.style == style,
+                          onTap: () => _update(
+                            (state) => state.copyWith(style: style),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const _SectionGap(),
+                const _SectionHeader(
+                  icon: CupertinoIcons.rectangle_split_3x1,
+                  title: '选项卡动画',
+                ),
+                prism.Card(
+                  radius: AppRadii.xl,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (final (index, entry) in _tabAnimations.indexed) ...[
+                        if (index > 0) const _RowDivider(inset: 76),
+                        _ModeRow(
+                          label: entry.label,
+                          thumbnail: TabAnimationThumbnail(entry.animation),
+                          selected: state.tabAnimation == entry.animation,
+                          onTap: () => _update(
+                            (state) =>
+                                state.copyWith(tabAnimation: entry.animation),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -245,10 +293,31 @@ class _ModeEntry {
   final Widget thumbnail;
 }
 
-const _modes = [
-  _ModeEntry('自动', prism.ThemeMode.system, ThemeThumbnail(split: true)),
-  _ModeEntry('浅色', prism.ThemeMode.light, ThemeThumbnail()),
-  _ModeEntry('深色', prism.ThemeMode.dark, ThemeThumbnail(dark: true)),
+/// 三行各自画自己的色板：深色缩略图传深色色板，才是真的深色（以前都画当前色板）。
+List<_ModeEntry> _modes({
+  required prism.ColorScheme light,
+  required prism.ColorScheme dark,
+}) => [
+  _ModeEntry(
+    '自动',
+    prism.ThemeMode.system,
+    ThemeThumbnail(scheme: light, darkScheme: dark, split: true),
+  ),
+  _ModeEntry('浅色', prism.ThemeMode.light, ThemeThumbnail(scheme: light)),
+  _ModeEntry('深色', prism.ThemeMode.dark, ThemeThumbnail(scheme: dark)),
+];
+
+class _TabEntry {
+  const _TabEntry(this.animation);
+
+  final TabAnimation animation;
+
+  String get label => animation.label;
+}
+
+const _tabAnimations = [
+  _TabEntry(TabAnimation.slide),
+  _TabEntry(TabAnimation.fade),
 ];
 
 class _GlassEntry {
@@ -287,7 +356,7 @@ List<_GlassEntry> _glassRows(ThemeController controller) {
     ),
     _GlassEntry(
       label: '极致',
-      thumbnail: const ThemeThumbnail(glassDock: true, dark: true),
+      thumbnail: const ThemeThumbnail(glassDock: true),
       selected: state.enableBlur && ultra,
       enableBlur: true,
       quality: prism.LiquidGlassQuality.ultra,
@@ -418,36 +487,6 @@ class _ModeRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _ValueRow extends StatelessWidget {
-  const _ValueRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: prism.AppTextStyle.body
-                .of(context)
-                .copyWith(color: scheme.onSurface),
-          ),
-        ),
-        Text(
-          value,
-          style: prism.AppTextStyle.body
-              .of(context)
-              .copyWith(color: scheme.onSurfaceVariant),
-        ),
-      ],
     );
   }
 }

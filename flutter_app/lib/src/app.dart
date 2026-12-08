@@ -3,6 +3,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'localization.dart';
 import 'auth/auth_gate.dart';
+import 'design/components/tab_switch.dart';
 import 'legal/privacy_consent.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
@@ -42,11 +43,14 @@ class FenglingApp extends StatelessWidget {
               child: prism.LiquidGlassScope(
                 enabled: mode == GlassMode.shader,
                 quality: controller.state.glassQuality,
-                child: GlassModeScope(
-                  mode: mode,
-                  capability: controller.glassCapability,
-                  forced: controller.forceFallback,
-                  child: child!,
+                child: TabSwitchScope(
+                  animation: controller.state.tabAnimation,
+                  child: GlassModeScope(
+                    mode: mode,
+                    capability: controller.glassCapability,
+                    forced: controller.forceFallback,
+                    child: child!,
+                  ),
                 ),
               ),
             );

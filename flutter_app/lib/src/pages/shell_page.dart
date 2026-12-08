@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../design/components/app_dock.dart';
-import '../design/tokens.dart';
+import '../design/components/tab_switch.dart';
 import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import 'explore_page.dart';
@@ -111,7 +111,7 @@ class _ShellPageState extends ConsumerState<ShellPage> {
   }
 }
 
-/// 四个 tab 都保活，只交叉淡入当前页：切换时不是硬替换，
+/// 四个 tab 都保活，只按「选项卡动画」设置换场（滑动/淡入），
 /// 离屏页停 ticker、不参与焦点与读屏。
 class _TabStack extends StatelessWidget {
   const _TabStack({required this.index, required this.children});
@@ -120,29 +120,6 @@ class _TabStack extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      for (final (i, child) in children.indexed)
-        IgnorePointer(
-          ignoring: i != index,
-          child: ExcludeFocus(
-            excluding: i != index,
-            child: ExcludeSemantics(
-              excluding: i != index,
-              child: AnimatedOpacity(
-                opacity: i == index ? 1 : 0,
-                duration: disableAnimationsOf(context)
-                    ? Duration.zero
-                    : AppMotion.enter,
-                curve: AppMotion.fade,
-                // 淡出动画必须在 TickerMode 外面：包在里面的话，切走的那一页
-                // ticker 立刻被停，淡出冻在 1，两页会一直叠着画。
-                child: TickerMode(enabled: i == index, child: child),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
+  Widget build(BuildContext context) =>
+      TabSwitch(index: index, children: children);
 }

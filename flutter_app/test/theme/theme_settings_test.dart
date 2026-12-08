@@ -2,7 +2,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:fengling_share/src/theme/color_scheme.dart';
 import 'package:fengling_share/src/theme/theme_settings.dart';
 import 'package:fengling_share/src/theme/theme_state.dart';
 
@@ -32,20 +31,22 @@ void main() {
     final state = store.load();
     expect(state.mode, prism.ThemeMode.system);
     expect(state.color, PresetColor.blue);
-    expect(state.style, PaletteStyle.tonalSpot);
-    expect(state.spec, ColorSpecVersion.v2021);
+    expect(state.style, prism.ColorStyle.vivid);
+    expect(state.pureBlack, isFalse);
+    expect(state.tabAnimation, TabAnimation.fade);
     expect(state.enableBlur, isTrue);
     expect(state.useDynamicColor, isFalse);
   });
 
-  test('保存后能完整读回', () async {
+  test('保存后能完整读回（含纯黑与选项卡动画）', () async {
     final store = await _store(<String, Object>{});
     final next = ThemeState.defaults.copyWith(
       mode: prism.ThemeMode.dark,
       color: PresetColor.custom,
       customColor: 0xFF112233,
-      style: PaletteStyle.expressive,
-      spec: ColorSpecVersion.v2025,
+      style: prism.ColorStyle.tinted,
+      pureBlack: true,
+      tabAnimation: TabAnimation.slide,
       enableBlur: false,
       useDynamicColor: true,
       glassQuality: prism.LiquidGlassQuality.standard,
@@ -61,7 +62,6 @@ void main() {
       'theme_color': 'custom',
       'custom_color': 0xFF445566,
       'palette_style': 'RAINBOW',
-      'color_spec': 'V2025',
       'enable_blur': false,
     });
 
@@ -70,8 +70,7 @@ void main() {
     expect(state.mode, prism.ThemeMode.dark);
     expect(state.color, PresetColor.custom);
     expect(state.customColor, 0xFF445566);
-    expect(state.style, PaletteStyle.rainbow);
-    expect(state.spec, ColorSpecVersion.v2025);
+    expect(state.style, prism.ColorStyle.tinted);
     expect(state.enableBlur, isFalse);
     expect(source.calls, 1);
   });
@@ -102,14 +101,12 @@ void main() {
         'theme_mode': 'weird',
         'theme_color': 'no-such-color',
         'palette_style': 'NOPE',
-        'color_spec': 'V1999',
       }),
     );
     final state = store.load();
     expect(state.mode, prism.ThemeMode.system);
     expect(state.color, PresetColor.blue);
-    expect(state.style, PaletteStyle.tonalSpot);
-    expect(state.spec, ColorSpecVersion.v2021);
+    expect(state.style, prism.ColorStyle.vivid);
   });
 
   test('通道缺失时迁移安静失败', () async {
