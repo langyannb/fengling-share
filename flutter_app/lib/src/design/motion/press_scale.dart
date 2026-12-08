@@ -5,8 +5,9 @@ import '../tokens.dart';
 
 /// 按压回弹：按下缩到 0.97，松手用 dropletSpring 弹回 1。
 ///
-/// 只改 transform，不触发布局；[onTap] 为空时只做视觉，点击交给里面已有的
-/// 按钮（如 prism.Card）。
+/// 只改 transform，不触发布局。命中用 [HitTestBehavior.opaque]：玻璃路径的
+/// 卡片表面是 shader 画的，本身不在命中里，deferToChild 会把卡片的空白边
+/// 变成点不到的洞。
 class PressScale extends StatefulWidget {
   const PressScale({
     super.key,
@@ -70,6 +71,7 @@ class _PressScaleState extends State<PressScale>
   @override
   Widget build(BuildContext context) {
     final pressed = Listener(
+      behavior: HitTestBehavior.opaque,
       onPointerDown: _down,
       onPointerUp: (_) => _up(),
       onPointerCancel: (_) => _up(),
@@ -83,6 +85,7 @@ class _PressScaleState extends State<PressScale>
     final onTap = widget.onTap;
     if (onTap == null) return pressed;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTapDown: (_) => tapdbg('PS id=$_id tapDown'),
       onTapCancel: () => tapdbg('PS id=$_id tapCancel'),
       onTap: () {
