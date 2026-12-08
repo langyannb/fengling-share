@@ -47,7 +47,11 @@ class _ShellPageState extends ConsumerState<ShellPage> {
     return PopScope(
       // 根页面拦一层返回，逐级回收而不是一次退出：
       // 键盘弹着 → 只收键盘（焦点留着）；搜索框还聚焦 → 只失焦；
-      // 都没东西可收 → 交给系统退 App。二级页面在 Navigator 里，本来就会先 pop。
+      // 分类停在二级列表 → 退回顶级网格；都没东西可收 → 交给系统退 App。
+      //
+      // 二级分类不是路由，是分类页自己的状态，Navigator 里看不到它，
+      // 所以得在这里显式问一次，否则返回会直接被当成「到根了」退出 App。
+      // 根路由是首个路由，本来就没有预测返回预览，这段不影响第 3 条。
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -58,6 +62,10 @@ class _ShellPageState extends ConsumerState<ShellPage> {
         final explore = _exploreKey.currentState;
         if (explore?.searchFocused ?? false) {
           explore?.clearSearchFocus();
+          return;
+        }
+        if (_index == 1 && (explore?.hasCategoryLevel ?? false)) {
+          explore?.backToTopCategories();
           return;
         }
         SystemNavigator.pop();

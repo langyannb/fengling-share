@@ -98,6 +98,12 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
 
   void clearSearchFocus() => _focus.unfocus();
 
+  /// 二级列表（某个顶级分类 / 搜索结果之外的分支）还有上一级：外壳的返回键
+  /// 先退回顶级分类网格，而不是退出 App。
+  bool get hasCategoryLevel => _top != 0;
+
+  void backToTopCategories() => _selectTop(0);
+
   /// 首页的分类卡/搜索入口跳过来时用：只传顶级分类（0 = 全部分类），清掉子分类、搜索与页数。
   void selectCategory(int id) {
     _debounce?.cancel();
