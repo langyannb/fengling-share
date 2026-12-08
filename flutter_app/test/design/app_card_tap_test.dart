@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -9,25 +10,29 @@ import 'package:fengling_share/src/models/app_item.dart';
 import 'package:fengling_share/src/theme/glass.dart';
 
 /// 卡片的外观只跟画质档位有关：滚动、惯性、回弹都不得把它换成纯色。
-Widget _app(Widget home, {GlassMode mode = GlassMode.shader}) => prism.PrismApp(
-  locale: const Locale('zh', 'CN'),
-  localizationsDelegates: const [AppUiLocalizations.delegate],
-  supportedLocales: const [Locale('zh', 'CN')],
-  theme: prism.ThemeData(),
-  builder: (context, child) => prism.ViewScope(
-    size: const Size(390, 844),
-    isMobile: true,
-    child: child!,
-  ),
-  home: GlassModeScope(
-    mode: mode,
-    capability: const GlassCapability(
-      shaderSupported: true,
-      shaderLoaded: true,
-      reason: 'test',
+///
+/// 行尾按钮是 Consumer，整棵树要一个 ProviderScope。
+Widget _app(Widget home, {GlassMode mode = GlassMode.shader}) => ProviderScope(
+  child: prism.PrismApp(
+    locale: const Locale('zh', 'CN'),
+    localizationsDelegates: const [AppUiLocalizations.delegate],
+    supportedLocales: const [Locale('zh', 'CN')],
+    theme: prism.ThemeData(),
+    builder: (context, child) => prism.ViewScope(
+      size: const Size(390, 844),
+      isMobile: true,
+      child: child!,
     ),
-    forced: false,
-    child: home,
+    home: GlassModeScope(
+      mode: mode,
+      capability: const GlassCapability(
+        shaderSupported: true,
+        shaderLoaded: true,
+        reason: 'test',
+      ),
+      forced: false,
+      child: home,
+    ),
   ),
 );
 
@@ -41,6 +46,7 @@ AppItem _item(int id) => AppItem(
   screenshots: const [],
   contributorQq: null,
   packageName: 'com.test.app$id',
+  apkUrl: null,
   downloadCount: 0,
   rating: 0,
   sortOrder: 0,

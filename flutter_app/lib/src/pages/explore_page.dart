@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart' show CupertinoSliverRefreshControl;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
@@ -25,12 +24,12 @@ import '../theme/tokens.dart';
 import 'detail_page.dart';
 import 'page_bar.dart';
 
-/// 分类 / 搜索（商店式）：
-/// 顶级分类网格 → 该分类的标题 + 子分类胶囊 + 软件列表；关键词走后端 `apps?keyword=`。
+/// 分类 / 搜索（商店式，左右分栏）：
+/// 左栏常驻顶级分类（可滚动，最下面钉住「全部」），右栏是选中分类的内容
+/// （标题 + 子分类胶囊 + 软件列表；「全部」直接是全部软件）。
+/// 关键词走后端 `apps?keyword=`，结果也在右栏，左栏仍可换分类（换分类会清掉搜索）。
 ///
-/// 两级分类共用同一个 [ScrollController]，切换只有标题区换内容、列表走
-/// [CrossFadeAsync]，不重建整页。搜索历史存在本机（最近 10 条，可清空）；
-/// 服务端没有热门搜索接口，所以不做热词。
+/// 搜索历史存在本机（最近 10 条，可清空）；服务端没有热门搜索接口，所以不做热词。
 class ExplorePage extends ConsumerStatefulWidget {
   const ExplorePage({super.key});
 
@@ -40,6 +39,9 @@ class ExplorePage extends ConsumerStatefulWidget {
 
 class ExplorePageState extends ConsumerState<ExplorePage> {
   static const _pageSize = 20;
+
+  /// 左栏宽度：两字分类名一行放得下，三字换行也不挤右栏。
+  static const _railWidth = 96.0;
 
   /// Hero 来源维度，避免和首页同时挂着的同名 tag 撞车。
   static const _heroScope = 'explore';
@@ -97,11 +99,19 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
 
   void clearSearchFocus() => _focus.unfocus();
 
-  /// 二级列表（某个顶级分类 / 搜索结果之外的分支）还有上一级：外壳的返回键
-  /// 先退回顶级分类网格，而不是退出 App。
+  /// 选了某个分类（左栏）或停在「全部」之外：外壳的返回键先退回「全部」，
+  /// 而不是退出 App。左栏一直在，所以退回后看到的是全部软件列表。
+  /// 搜索词不动：返回只退分类层级，和以前一样。
   bool get hasCategoryLevel => _top != 0;
 
-  void backToTopCategories() => _selectTop(0);
+  void backToTopCategories() {
+    setState(() {
+      _top = 0;
+      _child = 0;
+      _shown = _pageSize;
+    });
+    _scrollToTop();
+  }
 
   /// 首页的分类卡/搜索入口跳过来时用：只传顶级分类（0 = 全部分类），清掉子分类、搜索与页数。
   void selectCategory(int id) {
@@ -189,10 +199,14 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     setState(() => _history = const []);
   }
 
+  /// 左栏换分类：搜索词一起清掉，否则右栏还是旧关键词的结果。
   void _selectTop(int id) {
+    _debounce?.cancel();
+    _search.clear();
     setState(() {
       _top = id;
       _child = 0;
+      _keyword = '';
       _shown = _pageSize;
     });
     _scrollToTop();
@@ -240,17 +254,11 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
             ),
           ),
           Expanded(
-            child: CustomScrollView(
-              controller: _scroll,
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              slivers: [
-                CupertinoSliverRefreshControl(onRefresh: _refresh),
-                SliverToBoxAdapter(child: _historyArea()),
-                SliverToBoxAdapter(
-                  child: _levelArea(categories, apps),
-                ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _rail(categories),
+                Expanded(child: _pane(categories, apps)),
               ],
             ),
           ),
@@ -259,6 +267,118 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     );
   }
 
+  /// 左栏：顶级分类竖排，可滚动；「全部」钉在最下面，不跟着滚走。
+  Widget _rail(AsyncValue<List<Category>> categories) {
+    final tops = topCategories(categories.asData?.value ?? const <Category>[]);
+    final Widget items;
+    if (tops.isEmpty && categories.hasError) {
+      items = Center(
+        child: prism.TonalButton(
+          label: '重试',
+          size: prism.TonalButtonSize.compact,
+          onPressed: () => ref.invalidate(categoriesProvider),
+        ),
+      );
+    } else if (tops.isEmpty) {
+      items = ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xs,
+          AppSpacing.xs,
+          0,
+          AppSpacing.xs,
+        ),
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (var i = 0; i < 6; i++)
+            const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.xxs),
+              child: prism.SkeletonPill(width: 80, height: 36),
+            ),
+        ],
+      );
+    } else {
+      items = ListView.builder(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xs,
+          AppSpacing.xs,
+          0,
+          AppSpacing.xs,
+        ),
+        itemCount: tops.length,
+        itemBuilder: (context, index) {
+          final category = tops[index];
+          return _RailItem(
+            label: category.name,
+            selected: _top == category.id,
+            onTap: () => _selectTop(category.id),
+          );
+        },
+      );
+    }
+    return SizedBox(
+      width: _railWidth,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: items),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpacing.xs, 0, 0, 0),
+            child: _RailItem(
+              label: '全部',
+              selected: _top == 0,
+              onTap: () => _selectTop(0),
+            ),
+          ),
+          SizedBox(height: AppDock.insetOf(context) - AppSpacing.md),
+        ],
+      ),
+    );
+  }
+
+  /// 右栏：搜索历史 / 选中分类的标题 / 软件列表，共用同一个 ScrollController。
+  Widget _pane(
+    AsyncValue<List<Category>> categories,
+    AsyncValue<List<AppItem>> apps,
+  ) {
+    final all = categories.asData?.value ?? const <Category>[];
+    final count = apps.asData?.value.length;
+    return CustomScrollView(
+      controller: _scroll,
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      slivers: [
+        CupertinoSliverRefreshControl(onRefresh: _refresh),
+        SliverToBoxAdapter(child: _historyArea()),
+        if (_searching)
+          SliverToBoxAdapter(
+            child: _paneTitle('「$_keyword」的结果', count),
+          )
+        else if (_top == 0)
+          SliverToBoxAdapter(child: _paneTitle('全部软件', count))
+        else
+          SliverToBoxAdapter(
+            child: _categoryHeader(
+              all,
+              // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
+              _child == 0 ? count : null,
+            ),
+          ),
+        SliverToBoxAdapter(child: _results(apps, categories)),
+      ],
+    );
+  }
+
+  Widget _paneTitle(String title, int? count) => Padding(
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.sm,
+      0,
+      AppSpacing.page,
+      AppSpacing.xs,
+    ),
+    child: SectionTitle(title, trailing: count == null ? null : '$count 个'),
+  );
+
   Widget _historyArea() {
     if (!_searchFocused || _searching || _history.isEmpty) {
       return const SizedBox.shrink();
@@ -266,7 +386,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     final scheme = prism.Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
+        AppSpacing.sm,
         0,
         AppSpacing.page,
         AppSpacing.sm,
@@ -308,131 +428,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     );
   }
 
-  Widget _levelArea(
-    AsyncValue<List<Category>> categories,
-    AsyncValue<List<AppItem>> apps,
-  ) {
-    final Widget content;
-    if (_searching) {
-      content = _results(apps, categories);
-    } else {
-      final all = categories.asData?.value ?? const <Category>[];
-      final tops = topCategories(all);
-      final header = _top == 0
-          ? _categoryGrid(categories, tops, apps.asData?.value)
-          : _categoryHeader(
-              all,
-              // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
-              _child == 0 ? apps.asData?.value.length : null,
-            );
-      content = Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          header,
-          // 顶级分类页只放网格：软件列表在选定分类之后出现，不把两件事叠在一屏。
-          if (_top > 0) _results(apps, categories),
-        ],
-      );
-    }
-    // 层级/搜索切换：旧内容立刻让位，新内容淡入 + 2% 上浮；两个高矮悬殊的块
-    // 不叠在一起，滚动位置也就不会先被旧内容撑住再缩回去。
-    return AnimatedSwitcher(
-      duration: AppMotion.enter,
-      switchInCurve: AppMotion.fade,
-      switchOutCurve: AppMotion.fade,
-      layoutBuilder: (current, _) => current ?? const SizedBox.shrink(),
-      transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
-        child: SlideTransition(
-          position: Tween(
-            begin: const Offset(0, 0.02),
-            end: Offset.zero,
-          ).animate(animation),
-          child: child,
-        ),
-      ),
-      child: KeyedSubtree(
-        key: ValueKey(_searching ? 'search' : 'level-$_top'),
-        child: content,
-      ),
-    );
-  }
-
-  Widget _categoryGrid(
-    AsyncValue<List<Category>> categories,
-    List<Category> tops,
-    List<AppItem>? allApps,
-  ) {
-    return categories.when(
-      loading: () => const _GridSkeleton(),
-      error: (error, _) => Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          0,
-          AppSpacing.page,
-          AppSpacing.md,
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '分类加载失败：${messageOf(error)}',
-                style: prism.AppTextStyle.caption1.of(context).copyWith(
-                  color: prism.Theme.of(context).colorScheme.error,
-                ),
-              ),
-            ),
-            prism.TonalButton(
-              label: '重试',
-              size: prism.TonalButtonSize.compact,
-              onPressed: () => ref.invalidate(categoriesProvider),
-            ),
-          ],
-        ),
-      ),
-      data: (all) {
-        final counts = categoryAppCounts(allApps ?? const [], all);
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            0,
-            AppSpacing.page,
-            0,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SectionTitle('全部分类', trailing: '${tops.length} 个'),
-              GridView.builder(
-                shrinkWrap: true,
-                // 不挂 PrimaryScrollController，也不吃页面的 MediaQuery padding：
-                // 之前默认 primary=true，把 body 的 bar 高度当内边距，标题下多出一大块空白。
-                primary: false,
-                padding: EdgeInsets.zero,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: AppSpacing.card,
-                  crossAxisSpacing: AppSpacing.card,
-                  mainAxisExtent: 76,
-                ),
-                itemCount: tops.length,
-                itemBuilder: (context, index) {
-                  final category = tops[index];
-                  return _CategoryCard(
-                    category: category,
-                    count: counts[category.id],
-                    onTap: () => _selectTop(category.id),
-                  );
-                },
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   Widget _categoryHeader(List<Category> all, int? appCount) {
     final top = _findCategory(all, _top);
     final children = childrenOf(all, _top);
@@ -440,7 +435,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     final tint = categoryColor(top?.color ?? '', scheme.primary);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
+        AppSpacing.sm,
         0,
         AppSpacing.page,
         AppSpacing.sm,
@@ -448,16 +443,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: prism.TonalButton(
-              label: '全部分类',
-              glyph: Glyphs.chevronBack,
-              size: prism.TonalButtonSize.compact,
-              onPressed: () => _selectTop(0),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Container(
@@ -561,7 +546,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       value: apps,
       loading: Padding(
         padding: EdgeInsets.fromLTRB(
-          AppSpacing.page,
+          AppSpacing.sm,
           AppSpacing.xs,
           AppSpacing.page,
           AppDock.insetOf(context),
@@ -585,20 +570,15 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
         }
         final shown = revealedPage(all, _shown);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.sm,
             AppSpacing.xs,
             AppSpacing.page,
-            120,
+            AppDock.insetOf(context),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_searching)
-                SectionTitle(
-                  '「$_keyword」的结果',
-                  trailing: '${all.length} 个',
-                ),
               StaggerList(
                 children: [
                   for (final item in shown)
@@ -642,11 +622,11 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     if (_searching) {
       final suggestions = searchSuggestions(categories, _keyword);
       return Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.sm,
           AppSpacing.xxl,
           AppSpacing.page,
-          120,
+          AppDock.insetOf(context),
         ),
         child: Column(
           children: [
@@ -687,13 +667,14 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
         ),
       );
     }
+    final all = _top == 0 && _child == 0;
     return Padding(
       padding: EdgeInsets.only(bottom: AppDock.insetOf(context)),
-      child: const SizedBox(
+      child: SizedBox(
         height: 300,
         child: BrowseEmptyView(
-          label: '这个分类还没有软件',
-          description: '换个分类看看，或者回首页逛逛。',
+          label: all ? '还没有软件' : '这个分类还没有软件',
+          description: all ? '管理员上架后会出现在这里，下拉可以刷新。' : '换个分类看看，或者回首页逛逛。',
         ),
       ),
     );
@@ -707,116 +688,44 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   }
 }
 
-class _CategoryCard extends StatelessWidget {
-  const _CategoryCard({
-    required this.category,
-    required this.count,
+/// 左栏的一项：选中项用主色容器填底，未选中透明，只用文字色区分。
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.label,
+    required this.selected,
     required this.onTap,
   });
 
-  final Category category;
-
-  /// 全量列表算出来的软件数；列表还没回来时是 null，不显示 0。
-  final int? count;
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final tint = categoryColor(category.color, scheme.primary);
-    return design.AppCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            padding: const EdgeInsets.all(AppSpacing.xs),
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(AppRadii.md),
-            ),
-            child: FadeInImageBox(
-              url: category.icon,
-              radius: AppRadii.small,
-              fallback: Center(
-                child: Text(
-                  category.name.isEmpty
-                      ? '?'
-                      : String.fromCharCode(category.name.runes.first),
-                  style: prism.AppTextStyle.headline
-                      .of(context, emphasized: true)
-                      .copyWith(color: tint),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs + 2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  category.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.subheadline
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.onSurface),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  count == null ? '　' : '$count 个软件',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// 分类网格的骨架：两列、与真实卡片同高，数据回来时不跳。
-class _GridSkeleton extends StatelessWidget {
-  const _GridSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.page,
-        0,
-        AppSpacing.page,
-        AppSpacing.md,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          prism.SkeletonText(
-            width: 80,
-            style: prism.AppTextStyle.headline.of(context),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          for (var row = 0; row < 4; row++)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.card),
-              child: Row(
-                spacing: AppSpacing.card,
-                children: const [
-                  Expanded(child: prism.SkeletonPill(width: 156, height: 76)),
-                  Expanded(child: prism.SkeletonPill(width: 156, height: 76)),
-                ],
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+      child: design.AppCard(
+        glass: AppGlassLayer.flat,
+        radius: AppRadii.md,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xs,
+          vertical: AppSpacing.sm,
+        ),
+        fill: selected ? scheme.primaryContainer : const Color(0x00000000),
+        onTap: onTap,
+        child: Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: prism.AppTextStyle.footnote
+              .of(context, emphasized: selected)
+              .copyWith(
+                color: selected
+                    ? scheme.onPrimaryContainer
+                    : scheme.onSurfaceVariant,
               ),
-            ),
-        ],
+        ),
       ),
     );
   }

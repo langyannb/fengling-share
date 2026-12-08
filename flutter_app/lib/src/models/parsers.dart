@@ -38,6 +38,7 @@ AppItem parseAppItem(Map<String, dynamic> json) => AppItem(
   screenshots: JsonConvert.asStringList(json['screenshots']),
   contributorQq: JsonConvert.asStringOrNull(json['contributor_qq']),
   packageName: JsonConvert.asString(json['package_name']),
+  apkUrl: JsonConvert.asStringOrNull(json['apk_url']),
   downloadCount: JsonConvert.intOr(json['download_count']),
   rating: JsonConvert.asDouble(json['rating']) ?? 0,
   sortOrder: JsonConvert.intOr(json['sort_order']),

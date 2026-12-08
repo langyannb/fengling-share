@@ -34,7 +34,6 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
     this.leading,
     this.actions = const [],
     this.titleStyle,
-    this.height = prism.pageToolbarHeight,
   });
 
   final String? title;
@@ -47,16 +46,11 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   /// 页面级标题的字号；不传就用 AppBar 默认的 title3。
   final prism.AppTextStyle? titleStyle;
 
-  /// 栏的高度；0 表示这一页不要固定栏（首页把标题交给会滚走的 masthead），
-  /// body 的顶部内边距就只剩状态栏。
-  final double height;
-
   @override
-  Size get preferredSize => Size.fromHeight(height);
+  Size get preferredSize => const Size.fromHeight(prism.pageToolbarHeight);
 
   @override
   Widget build(BuildContext context) {
-    if (height <= 0) return const SizedBox.shrink();
     final title = this.title;
     final titleWidget = this.titleWidget;
     final titleStyle = this.titleStyle;

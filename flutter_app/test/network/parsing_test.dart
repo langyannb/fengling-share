@@ -55,6 +55,14 @@ void main() {
     expect(app.description, isNull);
     expect(app.categoryName, isNull);
     expect(app.packId, isNull);
+    expect(app.apkUrl, isNull);
+
+    // 后端补上 apk_url 后，列表行会自动拿到直链、按钮从「获取」变回「安装」。
+    final withApk = parseAppItem(<String, dynamic>{
+      'id': 9,
+      'apk_url': 'https://cdn.example.test/app.apk',
+    });
+    expect(withApk.apkUrl, 'https://cdn.example.test/app.apk');
 
     final uncategorized = parseAppItem(<String, dynamic>{
       'id': '8',
