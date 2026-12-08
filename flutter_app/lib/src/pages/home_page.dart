@@ -7,7 +7,6 @@ import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
-import '../core/tapdbg.dart';
 import '../browse/catalog.dart';
 import '../browse/paging.dart';
 import '../browse/widgets/app_card.dart' show StoreAppRow, StoreAppTile;
@@ -65,13 +64,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (mounted) setState(() => _shown = _pageSize);
   }
 
-  void _openApp(int id) {
-    tapdbg('NAV _openApp id=$id');
-    prism.BaseNavigator.push(
-      context,
-      AppDetailPage(appId: id, heroScope: _heroScope),
-    );
-  }
+  void _openApp(int id) => prism.BaseNavigator.push(
+    context,
+    AppDetailPage(appId: id, heroScope: _heroScope),
+  );
 
   void _openFeaturedApp(int id) => prism.BaseNavigator.push(
     context,

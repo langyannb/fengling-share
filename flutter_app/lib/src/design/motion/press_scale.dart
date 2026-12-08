@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart';
 
-import '../../core/tapdbg.dart';
 import '../tokens.dart';
 
 /// 按压回弹：按下缩到 0.97，松手用 dropletSpring 弹回 1。
@@ -32,24 +31,13 @@ class _PressScaleState extends State<PressScale>
     value: 1,
   );
 
-  static int _seq = 0;
-  late final int _id = ++_seq;
-
-  @override
-  void initState() {
-    super.initState();
-    tapdbg('PS id=$_id init');
-  }
-
   @override
   void dispose() {
-    tapdbg('PS id=$_id dispose');
     _controller.dispose();
     super.dispose();
   }
 
   void _down(PointerDownEvent event) {
-    tapdbg('PS id=$_id rawDown p=${event.pointer}');
     if (disableAnimationsOf(context)) return;
     _controller.animateTo(
       widget.pressedScale,
@@ -59,7 +47,6 @@ class _PressScaleState extends State<PressScale>
   }
 
   void _up() {
-    tapdbg('PS id=$_id rawUp');
     if (disableAnimationsOf(context)) return;
     _controller.animateTo(
       1,
@@ -86,12 +73,7 @@ class _PressScaleState extends State<PressScale>
     if (onTap == null) return pressed;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => tapdbg('PS id=$_id tapDown'),
-      onTapCancel: () => tapdbg('PS id=$_id tapCancel'),
-      onTap: () {
-        tapdbg('PS id=$_id TAP');
-        onTap();
-      },
+      onTap: onTap,
       child: pressed,
     );
   }

@@ -2,8 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../core/tapdbg.dart';
-
 /// 滚动中给卡片用的信号：列表滚动时玻璃退化为纯色，停手 160ms 后恢复。
 ///
 /// 只包一层 [ScrollGlassWatcher]，组件通过 [scrollingOf] 读，不各自监听滚动。
@@ -51,13 +49,11 @@ class _ScrollGlassWatcherState extends State<ScrollGlassWatcher> {
   }
 
   bool _handle(ScrollNotification notification) {
-    tapdbg('SG notif ${notification.runtimeType} depth=${notification.depth}');
     if (notification is ScrollEndNotification) {
       _scheduleIdle();
       return false;
     }
     if (!_scrolling) {
-      tapdbg('SG scrolling=true');
       setState(() => _scrolling = true);
     }
     _scheduleIdle();
@@ -67,10 +63,7 @@ class _ScrollGlassWatcherState extends State<ScrollGlassWatcher> {
   void _scheduleIdle() {
     _idle?.cancel();
     _idle = Timer(ScrollGlassWatcher.idle, () {
-      if (mounted) {
-        tapdbg('SG scrolling=false');
-        setState(() => _scrolling = false);
-      }
+      if (mounted) setState(() => _scrolling = false);
     });
   }
 
