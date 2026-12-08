@@ -35,13 +35,20 @@ class PredictiveBackScope extends StatefulWidget {
 class _PredictiveBackScopeState extends State<PredictiveBackScope>
     with WidgetsBindingObserver {
   /// 本页所在的路由；对话框 / 弹出层不是页面路由，不参与。
-  PredictiveBackRoute? _route;
+  PageRoute<dynamic>? _route;
+
+  /// 这一次手势是不是本页接住的。
+  ///
+  /// 重复的 start（系统重发、多个观察者）与没有 start 的 update/commit/cancel
+  /// 都不理：把已经走到一半的路由动画再写回原位，就是用户看到的
+  /// 「先回到最前面，顿一下，再退出去」。
+  bool _active = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
-    _route = route is PredictiveBackRoute ? route : null;
+    _route = route is PageRoute ? route : null;
   }
 
   @override
@@ -60,21 +67,40 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
   @override
   bool handleStartBackGesture(PredictiveBackEvent backEvent) {
     final route = _route;
+    if (_active && route != null) return true;
     if (!takesPredictiveBack(route, backEvent)) return false;
+    _active = true;
     route!.handleStartBackGesture(progress: 1 - backEvent.progress);
     return true;
   }
 
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_active) return;
     _route?.handleUpdateBackGestureProgress(progress: 1 - backEvent.progress);
   }
 
   @override
-  void handleCancelBackGesture() => _route?.handleCancelBackGesture();
+  void handleCancelBackGesture() {
+    if (!_active) return;
+    _active = false;
+    _route?.handleCancelBackGesture();
+  }
 
   @override
-  void handleCommitBackGesture() => _route?.handleCommitBackGesture();
+  void handleCommitBackGesture() {
+    if (!_active) return;
+    _active = false;
+    final route = _route;
+    final navigator = route?.navigator;
+    if (route == null || navigator == null) return;
+    // 先从手指停下的位置 pop，让路由自己的关闭转场接着走。框架的
+    // handleCommitBackGesture 还会用自己的曲线 animateBack 一次（最长 800ms、
+    // 先快后慢），把路由的弹簧盖掉，看起来就是「顿一下再退」。先 pop 之后路由
+    // 不再是栈顶，框架那一支自己跳过，只把手势状态收尾。
+    navigator.pop();
+    route.handleCommitBackGesture();
+  }
 
   @override
   Widget build(BuildContext context) => widget.child;
