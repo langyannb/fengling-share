@@ -2,7 +2,7 @@
 
 真机：一加 PHK110（1240×2772，density 2.8125），release 包（同签名，可覆盖升级）。
 APK sha256：`cb6ded902768080863c83cef698aa61d57c385cca8abeb856cdd5cb0338044b9`
-CI：run `47984691665`（`flutter analyze` error=0 / warning=0，`flutter test` 通过，debug + release APK 均成功）。
+CI：run `47986553716`（HEAD `e252ecd`；`flutter analyze` error=0 / warning=0，`flutter test` 407 通过，debug + release APK 均成功）。
 
 截图放在 `flutter_app/docs/screenshots/fix1-*.png`，`-before` 是取证阶段的原始截图（缩放到 720 宽），`-after` 是本分支真机截图。
 
