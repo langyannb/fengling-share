@@ -125,11 +125,11 @@ BrowserLink classifyLink(String url) {
   return const BrowserLink(BrowserLinkKind.otherScheme);
 }
 
-/// 系统返回与左上角返回唯一可能的结果：关浏览器。
+/// 系统返回能做的两件事，按网页有没有历史选。
 ///
-/// 旧 Kotlin 版在 `BackHandler` 里 `goBack()`，结果返回键先退网页、退完才回 App；
-/// 这里不再有第二种结果，网页内后退只走底部工具栏（[BrowserChrome.canGoBackInPage]）。
-enum BrowserBackAction { closeBrowser }
+/// 上一轮做过「返回一律关浏览器」，被用户推翻了：返回键在网页里应该先退网页，
+/// 退到没有上一级才关页面回分享库。左上角 × 不是返回，仍然直接关。
+enum BrowserBackAction { goBackInPage, closeBrowser }
 
 /// 浏览器外壳状态。页面持有一份，测试直接构造。
 class BrowserChrome {
@@ -163,11 +163,13 @@ class BrowserChrome {
   /// 底部工具栏只在用得上时出现：能后退/前进，或者页面比屏幕长。
   bool get showToolbar => !failed && (canGoBack || canGoForward || scrollable);
 
-  /// 网页内后退只由工具栏按钮触发。
+  /// 网页内后退：底部工具栏按钮与系统返回都用它。
   bool get canGoBackInPage => canGoBack && !failed;
 
-  /// 返回键的行为，不随网页历史变化。
-  BrowserBackAction get backAction => BrowserBackAction.closeBrowser;
+  /// 系统返回：有网页历史就退网页，没有才关浏览器回原页。
+  BrowserBackAction get backAction => canGoBackInPage
+      ? BrowserBackAction.goBackInPage
+      : BrowserBackAction.closeBrowser;
 
   BrowserChrome copyWith({
     int? progress,
