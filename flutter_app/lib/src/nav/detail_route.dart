@@ -32,20 +32,15 @@ class DetailPageRoute<T> extends prism.CardPageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final Widget transition;
-    if (isDragBackActive) {
-      // 拖拽返回要跟手：回到 prism 的横向跟随，松手后照旧回弹。
-      transition = prism.dragBackSlide(context, animation, child);
-    } else if (disableAnimationsOf(context)) {
-      transition = child;
-    } else {
-      transition = _ContainerTransform(
-        animation: animation,
-        radius: prism.displayRadiusOf(context),
-        child: child,
-      );
-    }
-    return dragBackDetector(transition);
+    final Widget page = disableAnimationsOf(context)
+        ? child
+        : _ContainerTransform(
+            animation: animation,
+            radius: prism.displayRadiusOf(context),
+            child: child,
+          );
+    // 结构恒定：拖拽返回时 SlideTransition 跟手，不拖时是恒等变换。
+    return dragBackDetector(dragBackSlide(context, animation, page));
   }
 }
 
