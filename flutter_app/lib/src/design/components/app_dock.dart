@@ -1,16 +1,19 @@
 // 源自 FlClash (GPL-3.0) 的底栏实现：plugins/prism_ui/lib/navigation_dock.dart
 // （我们锁定的 prism_ui ace24ee 与 FlClash 0.9.5 的 cae9a43 共用一个实现，
-// `git diff` 在该文件上为空）。几何、弹簧、玻璃调用都照抄，只把目的地从
-// prism 的 Glyph 换成项目自己的图标 widget，并保留未读角标。
+// `git diff` 在该文件上为空）。几何、弹簧、玻璃调用、按住拖拽换格、抬起时的
+// 透镜内容重绘都照抄，只把目的地从 prism 的 Glyph 换成项目自己的图标 widget。
 //
-// 与上游的差异只有三处，都写在注释里：图标 widget、未读角标、
-// 以及 shader 不可用时给三档做的静态降级分级。
+// 与上游的差异（都对应写在注释里）：图标 widget、未读角标、shader 不可用时
+// 给三档做的静态降级分级、拖到两端时不做整条栏的拉伸（上游靠拉伸兜住出界，
+// 这里直接夹在首末格）、标准档的边缘高光收窄。
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/hct/hct.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -48,6 +51,10 @@ const double _widestPhone = 440;
 const double _labelGap = 1;
 const double _labelInset = 2;
 const double _contentLift = 1;
+const double _lensGrowth = 8;
+const double _lensMagnify = 0.16;
+const double _liftSnap = 0.975;
+const double _liftRelease = 0.04;
 
 /// FlClash 的镜头旅行弹簧：400ms、bounce 0.15。
 final SpringDescription _travelSpring = SpringDescription.withDurationAndBounce(
@@ -60,6 +67,16 @@ final SpringDescription _liftSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 250),
 );
 
+/// 拖拽时镜头跟手的弹簧，上游 _followSpring：紧跟手指、到点不甩。
+final SpringDescription _followSpring = SpringDescription.withDampingRatio(
+  mass: 1,
+  stiffness: 1024,
+  ratio: 0.9,
+);
+
+/// 松手甩动时按 100ms 的位移外推落点（上游 _flingProjection）。
+const Duration _flingProjection = Duration(milliseconds: 100);
+
 const double _iconSize = 24;
 
 /// 实物里底栏标签的字高约 10.7dp，prism 用 10。
@@ -68,7 +85,8 @@ const double _labelSize = 10.5;
 const ({double rest, double reach, double most, double loose, double slack})
 _fourSpread = (rest: 40 / 3, reach: 40, most: 22, loose: 28, slack: 82);
 
-/// 悬浮底栏：62dp 胶囊、左右 21dp、镜头跨格滑动（400ms / bounce 0.15）。
+/// 悬浮底栏：62dp 胶囊、左右 21dp、镜头跨格滑动（400ms / bounce 0.15），
+/// 按住左右拖拽时镜头跟手、松手吸附到最近的格。
 class AppDock extends StatelessWidget {
   const AppDock({
     super.key,
@@ -149,7 +167,7 @@ class _DockSurface extends StatelessWidget {
     switch (mode) {
       case GlassMode.shader:
         return prism.LiquidGlass(
-          style: prism.LiquidGlassStyle.pill(scheme),
+          style: _pillStyle(scheme, standard: !ultra),
           shadows: _dockShadows(scheme),
           child: child,
         );
@@ -174,6 +192,57 @@ class _DockSurface extends StatelessWidget {
         );
     }
   }
+}
+
+/// 标准档没有雾面与色散，边缘只剩 rim 一层白光。实物参照是叠在白卡上拍的：
+/// 白底把同一层光顶到看不见；我们底下叠的是列表卡（浅色 tone 90 上下），同一
+/// 数值就读成一圈亮环。标准档把 rim 0.6→0.42（×0.7）、衰减宽度 1.3→0.9dp，
+/// 让高光收回一条细线；极致档有折射分担，保持照抄值不动。
+///
+/// 这个 const 是 prism ace24ee 的 `LiquidGlassStyle.pill` 浅色值，只改了
+/// rim / rimWidth；升 prism 时要跟着核对。
+prism.LiquidGlassStyle _pillStyle(
+  prism.ColorScheme scheme, {
+  required bool standard,
+}) {
+  if (!standard || scheme.brightness == Brightness.dark) {
+    return prism.LiquidGlassStyle.pill(scheme);
+  }
+  return const prism.LiquidGlassStyle(
+    tint: Color(0x93F4F4F4),
+    contrast: 0.4,
+    blur: 0,
+    haze: 0.72,
+    hazeBlur: 15.6,
+    saturation: 2.1,
+    hairline: 0.35,
+    rim: 0.42,
+    rimWidth: 0.9,
+  );
+}
+
+/// 同上，抬起的镜头：标准档把 rim 0.6→0.42，其余照抄 `LiquidGlassStyle.lens`。
+prism.LiquidGlassStyle _lensStyle(
+  prism.ColorScheme scheme, {
+  required bool standard,
+}) {
+  if (!standard || scheme.brightness == Brightness.dark) {
+    return prism.LiquidGlassStyle.lens(scheme);
+  }
+  return const prism.LiquidGlassStyle(
+    tint: Color(0x00000000),
+    blur: 0,
+    refraction: -4.3,
+    bevel: 5.5,
+    saturation: 1,
+    brightness: 1,
+    rim: 0.42,
+    rimWidth: 1.1,
+    endShade: 0.045,
+    dispersion: 6.5,
+    rimBlur: 1.5,
+    hairline: 0.42,
+  );
 }
 
 class _FrostedSurface extends StatelessWidget {
@@ -235,20 +304,38 @@ class _DockBar extends StatefulWidget {
 class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
   late final _Spring _lens = _Spring(this, _index.toDouble());
   late final _Spring _lift = _Spring(this, 0);
+  late final Listenable _motion = Listenable.merge([_lens, _lift]);
   List<double> _labelWidths = const [];
   String? _measuredLabels;
   String? _logged;
 
-  int get _index => widget.selectedIndex.clamp(
-    0,
-    math.max(0, widget.destinations.length - 1),
-  );
+  /// 最近一次布局，拖拽时把手指的 x 换算成镜头位置。
+  _DockLayout _layout = _DockLayout.even(0, 0, 0);
+
+  int? _pointer;
+  int? _pressedIndex;
+  double _pressX = 0;
+  bool _dragging = false;
+  bool _dropping = false;
+  VelocityTracker? _tracker;
+
+  int get _lastIndex => math.max(0, widget.destinations.length - 1);
+
+  int get _index => widget.selectedIndex.clamp(0, _lastIndex);
+
+  @override
+  void initState() {
+    super.initState();
+    _lens.addListener(_dropLift);
+    _lift.addListener(_dropLift);
+  }
 
   @override
   void didUpdateWidget(covariant _DockBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedIndex != widget.selectedIndex) {
-      _lens.springTo(_index.toDouble(), _travelSpring);
+    final rest = _index.toDouble();
+    if (_pressedIndex == null && _lens.target != rest) {
+      _lens.springTo(rest, _travelSpring);
     }
   }
 
@@ -280,91 +367,271 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
     debugPrint('[dock] glass $line');
   }
 
+  /// 手指落点换算成镜头位置：先减掉栏内 padding，再按格中心插值，夹在首末格。
+  /// 上游在这里留了 0.35 格橡皮筋，靠整条栏的拉伸兜住出界；我们不搬拉伸，
+  /// 所以直接夹住，第一格继续左滑、最后一格继续右滑镜头都不动。
+  double _positionAt(Offset localPosition) {
+    final dx = localPosition.dx - _barPadding;
+    return _layout.positionOf(dx).clamp(0.0, _lastIndex.toDouble());
+  }
+
+  int _indexAt(double position) =>
+      _layout.indexAt(_layout.centerAt(position)).clamp(0, _lastIndex);
+
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_pointer != null || event.buttons & kPrimaryButton == 0) {
+      return;
+    }
+    _pointer = event.pointer;
+    _tracker = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.localPosition);
+    _press(event.localPosition);
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _pointer) {
+      return;
+    }
+    _tracker?.addPosition(event.timeStamp, event.localPosition);
+    _slide(event.localPosition);
+  }
+
+  void _handlePointerEnd(PointerEvent event) {
+    if (event.pointer != _pointer) {
+      return;
+    }
+    _pointer = null;
+    final tracker = _tracker;
+    _tracker = null;
+    if (event is PointerUpEvent && tracker != null) {
+      _fling(tracker.getVelocity().pixelsPerSecond.dx);
+    }
+    _release(commit: event is PointerUpEvent);
+  }
+
+  /// 按下：镜头先弹到手指下的格，指针整条栏抬升成玻璃镜头。
+  void _press(Offset localPosition) {
+    if (widget.destinations.isEmpty) {
+      return;
+    }
+    final index = _indexAt(_positionAt(localPosition));
+    _pressedIndex = index;
+    _pressX = localPosition.dx;
+    _dragging = false;
+    _dropping = false;
+    _lift.springTo(1, _liftSpring);
+    _lens.springTo(index.toDouble(), _travelSpring);
+  }
+
+  /// 拖过 kTouchSlop 之后镜头实时跟手；跨格给一次 selectionClick。
+  void _slide(Offset localPosition) {
+    if (_pressedIndex == null) {
+      return;
+    }
+    if (!_dragging) {
+      if ((localPosition.dx - _pressX).abs() < kTouchSlop) {
+        return;
+      }
+      _dragging = true;
+    }
+    final position = _positionAt(localPosition);
+    _lens.springTo(position, _followSpring);
+    final index = _indexAt(position);
+    if (index != _pressedIndex) {
+      HapticFeedback.selectionClick();
+      _pressedIndex = index;
+    }
+  }
+
+  /// 松手前按 100ms 的位移外推落点，最多越过手指下那一格一格。
+  void _fling(double velocityX) {
+    final pressed = _pressedIndex;
+    if (!_dragging || pressed == null) {
+      return;
+    }
+    final extent = _layout.pitchAt(_lens.target);
+    final lead =
+        velocityX /
+        extent *
+        _flingProjection.inMicroseconds /
+        Duration.microsecondsPerSecond;
+    final index = (_lens.target + lead)
+        .round()
+        .clamp(pressed - 1, pressed + 1)
+        .clamp(0, _lastIndex);
+    if (index != pressed) {
+      HapticFeedback.selectionClick();
+      _pressedIndex = index;
+    }
+  }
+
+  void _release({required bool commit}) {
+    final index = _pressedIndex;
+    if (index == null) {
+      return;
+    }
+    final dragged = _dragging;
+    _pressedIndex = null;
+    _dragging = false;
+    _lens.springTo((commit ? index : _index).toDouble(), _travelSpring);
+    // 拖拽松手后才等镜头归位再收玻璃；轻点不等（上游连轻点也让它升满再落，
+    // 那样每次切页都会完整弹一次玻璃，比这一版原先的按下态重一档）。
+    _dropping = dragged;
+    if (dragged) {
+      _dropLift();
+    } else {
+      _lift.springTo(0, _liftSpring);
+    }
+    // 轻点由各格的 GestureDetector 提交；只有拖拽在这里提交，免得选两次。
+    if (commit && dragged && index != widget.selectedIndex) {
+      widget.onSelected(index);
+    }
+  }
+
+  /// 镜头到位之前不落镜头（上游 _dropLift）：跨格那一下先走完再收玻璃。
+  void _dropLift() {
+    if (!_dropping || _pointer != null || _lift.value < _liftSnap) {
+      return;
+    }
+    if ((_lens.target - _lens.value).abs() > _liftRelease) {
+      return;
+    }
+    _dropping = false;
+    _lift.springTo(0, _liftSpring);
+  }
+
   @override
   Widget build(BuildContext context) {
     _logOnce(context);
+    final scheme = prism.Theme.of(context).colorScheme;
     final labelStyle = prism.AppTextStyle.caption2
         .of(context)
-        .copyWith(
-          fontSize: _labelSize,
-          color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-        );
+        .copyWith(fontSize: _labelSize, color: scheme.onSurfaceVariant);
     if (_measuredLabels !=
         widget.destinations.map((d) => d.label).join('\u0000')) {
       _measureLabels(labelStyle);
     }
+    final glass = GlassModeScope.modeOf(context) == GlassMode.shader;
+    final ultra =
+        prism.LiquidGlassScope.qualityOf(context) ==
+        prism.LiquidGlassQuality.ultra;
     return Listener(
-      // 只用来推 lift，不参与手势竞争：点击照旧落到各格的 PressSurface。
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _lift.springTo(1, _liftSpring),
-      onPointerUp: (_) => _lift.springTo(0, _liftSpring),
-      onPointerCancel: (_) => _lift.springTo(0, _liftSpring),
+      // 只收原始指针：拖拽没有手势竞争，点击照旧落到各格的 GestureDetector。
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: _handlePointerDown,
+      onPointerMove: _handlePointerMove,
+      onPointerUp: _handlePointerEnd,
+      onPointerCancel: _handlePointerEnd,
       child: Padding(
         padding: const EdgeInsets.all(_barPadding),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final layout = _dockLayout(constraints.maxWidth, _labelWidths);
+            final layout = _layout = _dockLayout(
+              constraints.maxWidth,
+              _labelWidths,
+            );
             final height = constraints.maxHeight;
-            Rect lensRect(double lift) {
-              final position = _lens.value;
-              final width = layout.lensAt(position);
-              final left = layout.centerAt(position) - width / 2;
-              return Rect.fromLTWH(left, 0, width, height);
-            }
-
+            Rect lensRect() => layout.lensRect(
+              position: _lens.value,
+              height: height,
+              lift: _lift.value,
+            );
+            // 两层内容：镜头外的那层画次要色并挖掉镜头，镜头里的那层画主色并被
+            // 镜头路径裁住。抬起来时后者多罩一层 lensContent，图标与文字就跟着
+            // 玻璃的折射走；挖掉镜头外那层，是为了不在折射图下面留一份没放大的原图。
+            // 两层都接点击（挖掉的那半归另一层），语义只留镜头外那层。
+            final outside = _items(
+              layout: layout,
+              labelStyle: labelStyle.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w400,
+              ),
+              tint: scheme.onSurfaceVariant,
+              magnify: false,
+            );
+            final inside = _items(
+              layout: layout,
+              labelStyle: labelStyle.copyWith(
+                color: scheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+              tint: scheme.primary,
+              magnify: true,
+            );
             return Stack(
               clipBehavior: Clip.none,
               children: [
                 if (widget.destinations.isNotEmpty)
                   AnimatedBuilder(
-                    animation: Listenable.merge([_lens, _lift]),
-                    builder: (context, _) {
-                      final rect = lensRect(_lift.value);
-                      return Positioned.fromRect(
-                        rect: rect,
-                        child: _Lens(lift: _lift.value),
-                      );
-                    },
+                    animation: _motion,
+                    builder: (context, _) =>
+                        _Lens(rect: lensRect(), lift: _lift.value),
                   ),
                 if (widget.destinations.isNotEmpty)
                   AnimatedBuilder(
-                    animation: Listenable.merge([_lens, _lift]),
-                    builder: (context, _) {
-                      if (_lift.value <= 0) return const SizedBox.shrink();
-                      final rect = lensRect(_lift.value);
-                      return Positioned.fromRect(
-                        rect: rect,
-                        child: IgnorePointer(
-                          child: _GlassLens(lift: _lift.value),
-                        ),
-                      );
-                    },
+                    animation: _motion,
+                    builder: (context, _) =>
+                        _GlassLens(rect: lensRect(), lift: _lift.value),
                   ),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: layout.inset),
-                  child: Row(
-                    children: [
-                      for (final (index, destination)
-                          in widget.destinations.indexed)
-                        SizedBox(
-                          width: layout.cells[index],
-                          child: _DockItem(
-                            destination: destination,
-                            labelStyle: labelStyle,
-                            lens: _lens,
-                            layout: layout,
-                            index: index,
-                            selected: index == widget.selectedIndex,
-                            onTap: () => widget.onSelected(index),
-                          ),
-                        ),
-                    ],
+                AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, child) => ClipPath(
+                    clipper: _LensOutside(rect: lensRect()),
+                    child: child,
                   ),
+                  child: outside,
+                ),
+                AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, child) => _LensContent(
+                    rect: lensRect(),
+                    lift: _lift.value,
+                    warp: glass && ultra,
+                    child: child!,
+                  ),
+                  child: inside,
                 ),
               ],
             );
           },
         ),
+      ),
+    );
+  }
+
+  Widget _items({
+    required _DockLayout layout,
+    required TextStyle labelStyle,
+    required Color tint,
+    required bool magnify,
+  }) {
+    Widget item(int index, AppDockDestination destination) => _DockItem(
+      destination: destination,
+      labelStyle: labelStyle,
+      tint: tint,
+      selected: index == widget.selectedIndex,
+      onTap: () => widget.onSelected(index),
+    );
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: layout.inset),
+      child: Row(
+        children: [
+          for (final (index, destination) in widget.destinations.indexed)
+            SizedBox(
+              width: layout.cells[index],
+              child: magnify
+                  // 抬升时镜头里的图标与文字放大 [_lensMagnify]（上游 _LensTint）。
+                  ? AnimatedBuilder(
+                      animation: _lift,
+                      builder: (context, child) => Transform.scale(
+                        scale: 1 + _lensMagnify * _lift.value,
+                        child: child,
+                      ),
+                      child: item(index, destination),
+                    )
+                  : item(index, destination),
+            ),
+        ],
       ),
     );
   }
@@ -374,91 +641,70 @@ class _DockItem extends StatelessWidget {
   const _DockItem({
     required this.destination,
     required this.labelStyle,
-    required this.lens,
-    required this.layout,
-    required this.index,
+    required this.tint,
     required this.selected,
     required this.onTap,
   });
 
   final AppDockDestination destination;
   final TextStyle labelStyle;
-  final _Spring lens;
-  final _DockLayout layout;
-  final int index;
+  final Color tint;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
+    final content = DefaultTextStyle.merge(
+      style: labelStyle,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: _contentLift),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              width: 40,
+              height: _iconSize,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.center,
+                children: [
+                  IconTheme.merge(
+                    data: IconThemeData(color: tint, size: _iconSize),
+                    child: destination.icon,
+                  ),
+                  Positioned(
+                    top: -4,
+                    right: -2,
+                    // 两层各画一遍、各被自己的裁切切掉一半，合起来才是整颗，
+                    // 选中项那颗也跟着镜头一起放大。
+                    child: destination.badge > 0
+                        ? UnreadBadge(count: destination.badge)
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: _labelGap),
+            Text(
+              destination.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
     return Semantics(
       button: true,
       selected: selected,
       label: destination.label,
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: AnimatedBuilder(
-          animation: lens,
-          builder: (context, child) {
-            // 镜头盖到哪，图标与文字就染到哪：和上游的 _LensTint 同一个意思，
-            // 只是这里按格中心算覆盖度，不复制它那套离屏渐变。
-            final center = layout.centerAt(index.toDouble());
-            final reach = (layout.lensAt(lens.value) + layout.cells[index]) / 2;
-            final distance = (layout.centerAt(lens.value) - center).abs();
-            final coverage = (1 - distance / reach).clamp(0.0, 1.0);
-            final color = Color.lerp(
-              scheme.onSurfaceVariant,
-              scheme.primary,
-              coverage,
-            )!;
-            return DefaultTextStyle.merge(
-              style: labelStyle.copyWith(
-                color: color,
-                fontWeight: coverage > .5 ? FontWeight.w600 : FontWeight.w400,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: _contentLift),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    SizedBox(
-                      width: 40,
-                      height: _iconSize,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.center,
-                        children: [
-                          IconTheme.merge(
-                            data: IconThemeData(color: color, size: _iconSize),
-                            child: child!,
-                          ),
-                          Positioned(
-                            top: -4,
-                            right: -2,
-                            child: destination.badge > 0
-                                ? UnreadBadge(count: destination.badge)
-                                : const SizedBox.shrink(),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: _labelGap),
-                    Text(
-                      destination.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-          child: destination.icon,
-        ),
+        child: content,
       ),
     );
   }
@@ -467,8 +713,9 @@ class _DockItem extends StatelessWidget {
 /// 镜头托盘：玻璃上是一块 secondary 色阶的托盘（浅色 90、深色 4，alpha .85），
 /// 按下抬升时淡出，交给 [_GlassLens]；纯色档用 secondaryContainer。
 class _Lens extends StatelessWidget {
-  const _Lens({required this.lift});
+  const _Lens({required this.rect, required this.lift});
 
+  final Rect rect;
   final double lift;
 
   @override
@@ -485,37 +732,140 @@ class _Lens extends StatelessWidget {
           .withValues(alpha: 0.85);
     }
     final opacity = mode == GlassMode.off ? 1.0 : 1 - lift.clamp(0.0, 1.0);
-    return Opacity(
-      opacity: opacity,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(color: color, shape: prism.AppShape.full),
+    return Positioned.fromRect(
+      rect: rect,
+      child: Opacity(
+        opacity: opacity,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(color: color, shape: prism.AppShape.full),
+        ),
       ),
     );
   }
 }
 
 /// 抬起的镜头：一块会折射、带色散边缘的玻璃，照抄上游的 _GlassLens。
+/// 它只弯栏本身，目的地画在它上面，所以这里不给 child。
 class _GlassLens extends StatelessWidget {
-  const _GlassLens({required this.lift});
+  const _GlassLens({required this.rect, required this.lift});
 
+  final Rect rect;
   final double lift;
 
   @override
   Widget build(BuildContext context) {
+    if (lift <= 0) {
+      return const SizedBox.shrink();
+    }
     final scheme = prism.Theme.of(context).colorScheme;
+    final standard =
+        prism.LiquidGlassScope.qualityOf(context) ==
+        prism.LiquidGlassQuality.standard;
     final strength = scheme.brightness == Brightness.dark ? 3.0 : 1.0;
     final clamped = lift.clamp(0.0, 1.0);
-    return prism.LiquidGlass(
-      style: prism.LiquidGlassStyle.lens(scheme).scale(clamped),
-      shadows: [
-        BoxShadow(
-          color: scheme.shadow.withValues(alpha: 0.055 * strength * clamped),
-          blurRadius: 5,
-          offset: const Offset(0, 8),
+    return Positioned.fromRect(
+      rect: rect,
+      child: IgnorePointer(
+        child: prism.LiquidGlass(
+          style: _lensStyle(scheme, standard: standard).scale(clamped),
+          shadows: [
+            BoxShadow(
+              color: scheme.shadow.withValues(
+                alpha: 0.055 * strength * clamped,
+              ),
+              blurRadius: 5,
+              offset: const Offset(0, 8),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
+}
+
+/// 镜头里看到的那份目的地，压在玻璃镜头上：先按镜头路径裁住，极致档再罩一层
+/// 同样被裁住的 lensContent，让图标与文字跟着玻璃一起弯（照抄上游 _LensContent）。
+///
+/// 与上游不同的一处：这里不 IgnorePointer。上游镜头外那层只裁绘制、不裁命中，
+/// 所以镜头盖住的格照样能点；widget 版 ClipPath 连命中一起裁，只能让镜头里
+/// 这层接手那半边的点击，两层加起来正好盖住整条栏。语义树只留镜头外那层
+/// （ExcludeSemantics），免得每个目的地被读两遍。
+class _LensContent extends StatelessWidget {
+  const _LensContent({
+    required this.rect,
+    required this.lift,
+    required this.warp,
+    required this.child,
+  });
+
+  final Rect rect;
+  final double lift;
+  final bool warp;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final clipper = _LensShape(rect);
+    if (!warp) {
+      return Positioned.fill(
+        child: ExcludeSemantics(
+          child: ClipPath(clipper: clipper, child: child),
+        ),
+      );
+    }
+    return Positioned.fill(
+      child: ExcludeSemantics(
+        child: ClipPath(
+          clipper: clipper,
+          clipBehavior: Clip.antiAliasWithSaveLayer,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(child: child),
+              Positioned.fromRect(
+                rect: rect,
+                child: IgnorePointer(
+                  child: prism.LiquidGlass(
+                    style: prism.LiquidGlassStyle.lensContent(
+                      prism.Theme.of(context).colorScheme,
+                    ).scale(lift),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 栏减去镜头：镜头外的那层内容画在这里，镜头里的那份由 [_LensContent] 画。
+class _LensOutside extends CustomClipper<Path> {
+  const _LensOutside({required this.rect});
+
+  final Rect rect;
+
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addPath(prism.AppShape.full.getOuterPath(rect), Offset.zero);
+
+  @override
+  bool shouldReclip(_LensOutside oldClipper) => rect != oldClipper.rect;
+}
+
+class _LensShape extends CustomClipper<Path> {
+  const _LensShape(this.rect);
+
+  final Rect rect;
+
+  @override
+  Path getClip(Size size) => prism.AppShape.full.getOuterPath(rect);
+
+  @override
+  bool shouldReclip(_LensShape oldClipper) => rect != oldClipper.rect;
 }
 
 /// 一段会朝目标弹簧逼近的值；照抄 navigation_dock.dart 的 [_Spring]。
@@ -535,6 +885,9 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
 
   @override
   double get value => _value;
+
+  /// 正在靠近的目标；停在原地时就是当前值。
+  double get target => _simulation == null ? _value : _target;
 
   void springTo(double target, SpringDescription spring) {
     _simulation = SpringSimulation(
@@ -674,6 +1027,51 @@ class _DockLayout {
     }
     return lenses[index] +
         (lenses[index + 1] - lenses[index]) * (clamped - index);
+  }
+
+  /// 手指落在哪一格：格右缘之前算这一格，越过末格算末格。
+  int indexAt(double dx) {
+    if (cells.isEmpty) {
+      return 0;
+    }
+    var end = inset;
+    for (var index = 0; index < _last; index++) {
+      end += cells[index];
+      if (dx < end) {
+        return index;
+      }
+    }
+    return _last;
+  }
+
+  /// 手指的 x 在目的地坐标里的位置：格中心是整数，格间线性插值。
+  double positionOf(double dx) {
+    if (cells.isEmpty) {
+      return 0;
+    }
+    var index = 0;
+    while (index < _last - 1 && dx > centers[index + 1]) {
+      index++;
+    }
+    return index + (dx - centers[index]) / pitchAt(index.toDouble());
+  }
+
+  /// 镜头在 [position] 处的框；抬起来时整体放大 [_lensGrowth] × 2 × lift，
+  /// 上下溢出底栏（栏顶留了 _shadowRoom 给它）。
+  Rect lensRect({
+    required double position,
+    required double height,
+    required double lift,
+  }) {
+    final growth = _lensGrowth * 2 * lift;
+    final width = lensAt(position) + growth;
+    final lensHeight = height + growth;
+    return Rect.fromLTWH(
+      centerAt(position) - width / 2,
+      (height - lensHeight) / 2,
+      width,
+      lensHeight,
+    );
   }
 }
 
