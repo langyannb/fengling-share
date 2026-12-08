@@ -51,6 +51,19 @@ enum TabAnimation {
       values.firstWhere((value) => value.name == name, orElse: () => fade);
 }
 
+/// 底栏布局：悬浮（浮在内容上、左右留边、圆角完整）与固定（通栏贴底、顶上一条分隔）。
+enum DockMode {
+  floating('悬浮'),
+  docked('固定');
+
+  const DockMode(this.label);
+
+  final String label;
+
+  static DockMode fromName(String? name) =>
+      values.firstWhere((value) => value.name == name, orElse: () => floating);
+}
+
 @immutable
 class ThemeState {
   const ThemeState({
@@ -60,6 +73,7 @@ class ThemeState {
     required this.style,
     required this.pureBlack,
     required this.tabAnimation,
+    required this.dockMode,
     required this.enableBlur,
     required this.useDynamicColor,
     required this.glassQuality,
@@ -73,6 +87,7 @@ class ThemeState {
     style: prism.ColorStyle.vivid,
     pureBlack: false,
     tabAnimation: TabAnimation.fade,
+    dockMode: DockMode.floating,
     enableBlur: true,
     useDynamicColor: false,
     // 默认标准档：极致在真机上（华为 SEA-AL00 实测）滚动掉帧 46%，标准 19%，
@@ -88,6 +103,7 @@ class ThemeState {
   /// 深色模式下把背景与浮层压到纯黑（FlClash 的「纯黑模式」）。
   final bool pureBlack;
   final TabAnimation tabAnimation;
+  final DockMode dockMode;
   final bool enableBlur;
   final bool useDynamicColor;
   final prism.LiquidGlassQuality glassQuality;
@@ -102,6 +118,7 @@ class ThemeState {
     prism.ColorStyle? style,
     bool? pureBlack,
     TabAnimation? tabAnimation,
+    DockMode? dockMode,
     bool? enableBlur,
     bool? useDynamicColor,
     prism.LiquidGlassQuality? glassQuality,
@@ -112,6 +129,7 @@ class ThemeState {
     style: style ?? this.style,
     pureBlack: pureBlack ?? this.pureBlack,
     tabAnimation: tabAnimation ?? this.tabAnimation,
+    dockMode: dockMode ?? this.dockMode,
     enableBlur: enableBlur ?? this.enableBlur,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     glassQuality: glassQuality ?? this.glassQuality,
@@ -126,6 +144,7 @@ class ThemeState {
       other.style == style &&
       other.pureBlack == pureBlack &&
       other.tabAnimation == tabAnimation &&
+      other.dockMode == dockMode &&
       other.enableBlur == enableBlur &&
       other.useDynamicColor == useDynamicColor &&
       other.glassQuality == glassQuality;
@@ -138,6 +157,7 @@ class ThemeState {
     style,
     pureBlack,
     tabAnimation,
+    dockMode,
     enableBlur,
     useDynamicColor,
     glassQuality,

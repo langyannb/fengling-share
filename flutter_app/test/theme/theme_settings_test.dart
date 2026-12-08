@@ -34,6 +34,7 @@ void main() {
     expect(state.style, prism.ColorStyle.vivid);
     expect(state.pureBlack, isFalse);
     expect(state.tabAnimation, TabAnimation.fade);
+    expect(state.dockMode, DockMode.floating);
     expect(state.enableBlur, isTrue);
     expect(state.useDynamicColor, isFalse);
   });
@@ -47,6 +48,7 @@ void main() {
       style: prism.ColorStyle.tinted,
       pureBlack: true,
       tabAnimation: TabAnimation.slide,
+      dockMode: DockMode.docked,
       enableBlur: false,
       useDynamicColor: true,
       glassQuality: prism.LiquidGlassQuality.standard,

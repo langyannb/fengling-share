@@ -8,6 +8,7 @@ import 'package:fengling_share/src/pages/appearance_page.dart';
 import 'package:fengling_share/src/theme/glass.dart';
 import 'package:fengling_share/src/theme/theme_controller.dart';
 import 'package:fengling_share/src/theme/theme_settings.dart';
+import 'package:fengling_share/src/theme/theme_state.dart';
 
 const _glass = GlassCapability(
   shaderSupported: false,
@@ -59,5 +60,22 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.state.mode, prism.ThemeMode.dark);
+  });
+
+  testWidgets('外观页切「固定」会写回底栏布局', (tester) async {
+    final controller = await _controller();
+    await tester.pumpWidget(
+      _app(controller, home: AppearancePage(controller: controller)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(controller.state.dockMode, DockMode.floating);
+    final fixed = find.text('固定');
+    await tester.scrollUntilVisible(fixed, 300);
+    await tester.pumpAndSettle();
+    await tester.tap(fixed);
+    await tester.pumpAndSettle();
+
+    expect(controller.state.dockMode, DockMode.docked);
   });
 }

@@ -220,6 +220,33 @@ class _AppearancePageState extends State<AppearancePage> {
                 ),
                 const _SectionGap(),
                 const _SectionHeader(
+                  icon: CupertinoIcons.square_stack,
+                  title: '底栏',
+                ),
+                prism.Card(
+                  radius: AppRadii.xl,
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      for (final (index, entry) in _dockRows.indexed) ...[
+                        if (index > 0) const _RowDivider(inset: 76),
+                        _ModeRow(
+                          label: entry.mode.label,
+                          thumbnail: ThemeThumbnail(
+                            floating: entry.mode == DockMode.floating,
+                            wide: entry.mode == DockMode.docked,
+                          ),
+                          selected: state.dockMode == entry.mode,
+                          onTap: () => _update(
+                            (state) => state.copyWith(dockMode: entry.mode),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const _SectionGap(),
+                const _SectionHeader(
                   icon: CupertinoIcons.rectangle_split_3x1,
                   title: '选项卡动画',
                 ),
@@ -314,6 +341,18 @@ class _TabEntry {
 
   String get label => animation.label;
 }
+
+/// 底栏两档：缩略图里悬浮是离底留边的胶囊，固定是通栏贴底。
+class _DockEntry {
+  const _DockEntry(this.mode);
+
+  final DockMode mode;
+}
+
+const _dockRows = [
+  _DockEntry(DockMode.floating),
+  _DockEntry(DockMode.docked),
+];
 
 const _tabAnimations = [
   _TabEntry(TabAnimation.slide),
