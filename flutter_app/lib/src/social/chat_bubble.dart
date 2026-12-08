@@ -10,6 +10,7 @@ import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../theme/tokens.dart';
 import 'chat_store.dart';
+import 'video_cover.dart';
 
 export 'chat_timeline.dart' show chatNeedsTime;
 
@@ -227,6 +228,8 @@ class ChatMessageRow extends StatelessWidget {
           File(pending.localImagePath),
           width: 180,
           height: 180,
+          // 相册原图动辄 12MP，不按显示尺寸解码，旧机发一张图就掉帧。
+          cacheWidth: (180 * MediaQuery.devicePixelRatioOf(context)).round(),
           fit: BoxFit.cover,
         ),
       );
@@ -239,6 +242,7 @@ class ChatMessageRow extends StatelessWidget {
           width: size.width,
           height: size.height,
           radius: AppRadii.sm,
+          fallback: _MediaSkeleton(width: size.width, height: size.height),
         ),
       );
     } else if (message != null && message.isVideo) {
@@ -246,6 +250,7 @@ class ChatMessageRow extends StatelessWidget {
         width: message.videoW,
         height: message.videoH,
         duration: message.videoDuration,
+        src: message.video,
         onTap: () => onVideo(message.video),
       );
     } else if (pending != null && pending.isVideo) {
@@ -253,6 +258,10 @@ class ChatMessageRow extends StatelessWidget {
         width: pending.videoW,
         height: pending.videoH,
         duration: pending.videoDuration,
+        // 自己的消息本地文件就在手边，优先用它出封面，不必等上传后的地址。
+        src: pending.localVideoPath.isNotEmpty
+            ? pending.localVideoPath
+            : pending.video,
         onTap: pending.video.isEmpty || failed
             ? null
             : () => onVideo(pending.video),
@@ -627,40 +636,107 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-class _VideoThumb extends StatelessWidget {
+/// 视频气泡：先画主题色占位，抽到首帧后淡入真封面。
+///
+/// 抽帧是异步的（见 [VideoCoverLoader]），列表滚动时不会同步解码视频；
+/// 封面没出来之前也不是黑块，而是主题色渐变 + 播放图标。
+class _VideoThumb extends StatefulWidget {
   const _VideoThumb({
     required this.width,
     required this.height,
     required this.duration,
+    required this.src,
     this.onTap,
   });
 
   final int width;
   final int height;
   final int duration;
+
+  /// 视频地址或本地文件路径；空串（已清理的视频）只画占位。
+  final String src;
   final VoidCallback? onTap;
 
   @override
+  State<_VideoThumb> createState() => _VideoThumbState();
+}
+
+class _VideoThumbState extends State<_VideoThumb> {
+  String? _cover;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(_VideoThumb old) {
+    super.didUpdateWidget(old);
+    if (old.src != widget.src) {
+      _cover = null;
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final src = widget.src;
+    if (src.isEmpty) return;
+    final path = await VideoCoverLoader.instance.cover(src);
+    // 抽帧期间消息可能换了 src（例如本地文件换成上传后的地址）。
+    if (!mounted || path == null || widget.src != src) return;
+    setState(() => _cover = path);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final size = _imageSize(width <= 0 ? 16 : width, height <= 0 ? 9 : height);
-    final total = duration > 0
-        ? '${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}'
+    final size = _imageSize(
+      widget.width <= 0 ? 16 : widget.width,
+      widget.height <= 0 ? 9 : widget.height,
+    );
+    final total = widget.duration > 0
+        ? '${widget.duration ~/ 60}:'
+              '${(widget.duration % 60).toString().padLeft(2, '0')}'
         : '';
+    final cover = _cover;
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.onTap,
       child: ClipRRect(
         borderRadius: AppRadii.circular(AppRadii.sm),
-        child: Container(
+        child: SizedBox(
           width: size.width,
           height: size.height,
-          color: const Color(0xFF202124),
           child: Stack(
-            alignment: Alignment.center,
+            fit: StackFit.expand,
             children: [
-              const Icon(
-                CupertinoIcons.play_circle_fill,
-                size: 40,
-                color: Color(0xCCFFFFFF),
+              if (cover != null)
+                Image.file(
+                  File(cover),
+                  fit: BoxFit.cover,
+                  // 存的是 640px 宽 JPEG，按气泡尺寸再解一次就够了。
+                  cacheWidth:
+                      (size.width * MediaQuery.devicePixelRatioOf(context))
+                          .round(),
+                  gaplessPlayback: true,
+                  // 缓存目录被清理时回落到主题占位，别在聊天里抛红屏。
+                  errorBuilder: (_, _, _) =>
+                      _MediaSkeleton(width: size.width, height: size.height),
+                )
+              else
+                _MediaSkeleton(width: size.width, height: size.height),
+              Center(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: Color(0x33000000),
+                    shape: BoxShape.circle,
+                  ),
+                  padding: const EdgeInsets.all(2),
+                  child: const Icon(
+                    CupertinoIcons.play_circle_fill,
+                    size: 40,
+                    color: Color(0xE6FFFFFF),
+                  ),
+                ),
               ),
               if (total.isNotEmpty)
                 Positioned(
@@ -683,6 +759,33 @@ class _VideoThumb extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 图片 / 视频加载前的骨架：主题色渐变而不是纯黑块。
+class _MediaSkeleton extends StatelessWidget {
+  const _MediaSkeleton({this.width, this.height});
+
+  final double? width;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primary.withValues(alpha: 0.22),
+            scheme.surfaceContainerHigh,
+          ],
         ),
       ),
     );
