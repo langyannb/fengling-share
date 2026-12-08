@@ -70,7 +70,7 @@ class _PressScaleState extends State<PressScale>
         animation: _controller,
         builder: (context, child) => Transform.scale(
           scale: _controller.value,
-          child: _PressFactor(value: _controller.value, child: child),
+          child: _PressFactor(value: _controller.value, child: child!),
         ),
         child: widget.child,
       ),
