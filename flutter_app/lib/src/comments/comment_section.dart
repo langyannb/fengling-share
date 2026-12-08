@@ -6,7 +6,6 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../auth/auth_providers.dart';
 import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
-import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../browse/widgets/remote_image.dart';
 import '../design/components/app_card.dart';
@@ -101,10 +100,7 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionTitle(
-          '评论',
-          trailing: _controller.total > 0 ? '${_controller.total} 条' : null,
-        ),
+        // 标题由详情页的「评论」tab 承担，这里不再重复。
         // 摘要只有真有评论时才画：列表空/加载失败各自已有自己的空态与错误态，
         // 这里再写一遍「还没有评论」就是同屏两份。
         if (_controller.loadError == null && _controller.total > 0) ...[
