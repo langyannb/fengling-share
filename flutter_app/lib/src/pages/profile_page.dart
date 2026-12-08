@@ -9,6 +9,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../auth/auth_errors.dart';
 import '../auth/auth_providers.dart';
+import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart';
@@ -89,18 +90,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final scheme = prism.Theme.of(context).colorScheme;
     final user = ref.watch(authSessionProvider).user;
     final notificationUnread = ref.watch(notificationsProvider).unread;
-    if (user == null) {
-      return PageBody(
-        child: Center(
-          child: Text(
-            '未登录',
-            style: prism.AppTextStyle.footnote
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-      );
-    }
+    if (user == null) return _GuestProfile(onSettings: _openSettings);
     return PageBody(
       child: ListView(
         padding: EdgeInsets.fromLTRB(
@@ -217,6 +207,134 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           const SectionTitle('调试'),
           const _ForceErrorRow(),
           const SizedBox(height: AppSpacing.xl),
+        ],
+      ),
+    );
+  }
+}
+
+/// 「我的」tab 的游客态：说明能做什么、登录入口，以及本机设置（主题等）仍可用。
+class _GuestProfile extends ConsumerWidget {
+  const _GuestProfile({required this.onSettings});
+
+  final VoidCallback onSettings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return PageBody(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.sm,
+          AppSpacing.page,
+          128,
+        ),
+        children: [
+          prism.Card(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              children: [
+                Container(
+                  width: 88,
+                  height: 88,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHigh,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    CupertinoIcons.person_crop_circle,
+                    size: 44,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '游客模式',
+                        style: prism.AppTextStyle.title2
+                            .of(context, emphasized: true)
+                            .copyWith(color: scheme.onSurface),
+                      ),
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        '浏览软件与评论不需要登录。',
+                        style: prism.AppTextStyle.footnote
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            width: double.infinity,
+            child: prism.TonalButton(
+              label: '登录 / 注册',
+              onPressed: () => requireSignIn(context, ref, action: '进入个人页'),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          prism.OutlinedButton(
+            onPressed: onSettings,
+            child: const Text('设置'),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const SectionTitle('登录后可以'),
+          AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              children: const [
+                _GuestAbility(icon: CupertinoIcons.star, label: '发表评论与评分'),
+                _GuestAbility(icon: CupertinoIcons.bubble_left, label: '加入群聊、私聊与发消息'),
+                _GuestAbility(icon: CupertinoIcons.bell, label: '查看通知中心'),
+                _GuestAbility(icon: CupertinoIcons.gift, label: '参与抽奖、查看中奖记录'),
+                _GuestAbility(
+                  icon: CupertinoIcons.person_crop_circle,
+                  label: '同步头像、昵称与资料',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuestAbility extends StatelessWidget {
+  const _GuestAbility({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          Icon(icon, size: 18, color: scheme.primary),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              label,
+              style: prism.AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(color: scheme.onSurface),
+            ),
+          ),
         ],
       ),
     );

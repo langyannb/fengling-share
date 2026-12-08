@@ -8,6 +8,7 @@ import '../browse/browse_providers.dart';
 import '../browse/pan_type.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
+import '../comments/comment_section.dart';
 import '../design/components/app_card.dart';
 import '../design/components/collapsing_header.dart';
 import '../design/components/content_list_row.dart';
@@ -335,6 +336,8 @@ class _DetailBodyState extends State<_DetailBody> {
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.section),
+                CommentSection(appId: app.id),
               ],
             ),
           ),

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
-import '../pages/login_page.dart';
 import '../pages/shell_page.dart';
 import '../pages/splash_page.dart';
 import '../pages/notification_tap_host.dart';
@@ -14,8 +13,8 @@ import '../realtime/realtime_providers.dart';
 import '../theme/theme_controller.dart';
 import 'auth_session.dart';
 
-/// 根路由：启动先校验 token（user_me），通过进首页，401 回登录页。
-/// 任何页面收到 401 时 AuthSession 也会切到未登录，这里统一把压栈的页面清掉。
+/// 根路由：启动先校验 token（user_me）；**没 token 也直接进主界面（游客模式）**，
+/// 需要身份的操作在用到时才提示登录。401 时 AuthSession 切到未登录，这里清栈回外壳。
 class AuthGate extends ConsumerStatefulWidget {
   const AuthGate({super.key, required this.controller});
 
@@ -64,11 +63,13 @@ class _AuthGateState extends ConsumerState<AuthGate> {
     if (status != AuthStatus.signedIn && status != AuthStatus.signedOut) {
       return;
     }
-    // 只在登录/退出状态真正切换时清栈；改昵称/头像（仍是 signedIn）不能把
-    // 当前页面弹掉，否则验证邮箱页保存成功后会莫名其妙回到首页。
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      prism.rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
-    });
+    // 登录成功不清栈：登录页是「去登录」push 出来的，pop 后要回到原来的详情页。
+    // 退出/过期才清栈：压在上面的页面都属于旧账号，留着会显示别人/失效的数据。
+    if (status == AuthStatus.signedOut) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        prism.rootNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      });
+    }
     if (mounted) setState(() {});
   }
 
@@ -88,7 +89,8 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       case AuthStatus.checking:
         return const SplashPage();
       case AuthStatus.signedOut:
-        return const LoginPage();
+        // 游客模式：没有 token 也能进外壳浏览公开内容，登录入口在「我的」。
+        return ShellPage(controller: widget.controller);
       case AuthStatus.signedIn:
         return NotificationTapHost(
           child: ShellPage(controller: widget.controller),

@@ -5,6 +5,7 @@ import '../models/app_item.dart';
 import '../models/auth.dart';
 import '../models/banner.dart';
 import '../models/category.dart';
+import '../models/comment.dart';
 import '../models/contributor.dart';
 import '../models/link_target.dart';
 import '../models/lottery.dart';
@@ -62,6 +63,40 @@ class FenglingApi {
       if (contact.isNotEmpty) 'contact': contact,
     },
   );
+
+  // ---------------- 软件评论（公开读 / 登录写） ----------------
+
+  /// 评论分页（公开）：`data = {list, total, avg_rating, my_comment}`。
+  Future<AppCommentPage> comments({
+    required int appId,
+    int page = 1,
+    int pageSize = 20,
+  }) => _client.object(
+    'comments',
+    parseAppCommentPage,
+    params: {'app_id': appId, 'page': page, 'page_size': pageSize},
+  );
+
+  /// 发表/更新自己的评论（UPSERT）；返回该评论 id。rating 为空表示不评分。
+  Future<int> commentAdd({
+    required int appId,
+    required String content,
+    int? rating,
+  }) async {
+    final data = await _client.call(
+      'comment_add',
+      params: {
+        'app_id': appId,
+        'content': content,
+        if (rating != null) 'rating': rating,
+      },
+    );
+    return JsonConvert.intOr(JsonConvert.asMap(data)?['id']);
+  }
+
+  /// 删除自己的评论（软删除；管理员也能删，权限由服务端判断）。
+  Future<void> commentDelete(int id) =>
+      _client.none('comment_delete', params: {'id': id});
 
   // ---------------- 认证账号（M3b） ----------------
 
