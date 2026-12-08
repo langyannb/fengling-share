@@ -2,17 +2,21 @@ import 'package:flutter/widgets.dart';
 
 import '../tokens.dart';
 
-/// 按压回弹：按下缩到 0.97，松手用 dropletSpring 弹回 1。
+/// 按压回弹：按下缩到 [pressedScale]，松手用 dropletSpring 弹回 1。
 ///
 /// 只改 transform，不触发布局。命中用 [HitTestBehavior.opaque]：玻璃路径的
 /// 卡片表面是 shader 画的，本身不在命中里，deferToChild 会把卡片的空白边
 /// 变成点不到的洞。
+///
+/// 缩的是**卡片的表面**，不是内容：卡片里放 [PressInvariant] 的地方会反向
+/// 缩放抵消外层，所以按下时图标和文字原地不动（以前整块一起缩到底，图标跟着
+/// 往卡片中心滑 4dp、还被 0.97 重采样糊一层）。
 class PressScale extends StatefulWidget {
   const PressScale({
     super.key,
     required this.child,
     this.onTap,
-    this.pressedScale = 0.97,
+    this.pressedScale = 0.98,
   });
 
   final Widget child;
@@ -64,8 +68,10 @@ class _PressScaleState extends State<PressScale>
       onPointerCancel: (_) => _up(),
       child: AnimatedBuilder(
         animation: _controller,
-        builder: (context, child) =>
-            Transform.scale(scale: _controller.value, child: child),
+        builder: (context, child) => Transform.scale(
+          scale: _controller.value,
+          child: _PressFactor(value: _controller.value, child: child),
+        ),
         child: widget.child,
       ),
     );
@@ -76,5 +82,32 @@ class _PressScaleState extends State<PressScale>
       onTap: onTap,
       child: pressed,
     );
+  }
+}
+
+/// 外层当前的按压比例（1 = 没按）。
+class _PressFactor extends InheritedWidget {
+  const _PressFactor({required this.value, required super.child});
+
+  final double value;
+
+  @override
+  bool updateShouldNotify(_PressFactor oldWidget) => value != oldWidget.value;
+}
+
+/// 内容反向缩放：卡片的面可以缩，图标与文字必须原地不动。
+///
+/// 放在卡片表面的 child 里面（`AppCard` 已经这么包），和 [PressScale] 共用
+/// 同一个中心 → 两次变换正好抵消，内容像素级稳定，也不会被重采样。
+class PressInvariant extends StatelessWidget {
+  const PressInvariant({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = context.dependOnInheritedWidgetOfExactType<_PressFactor>()?.value;
+    if (value == null || value == 1) return child;
+    return Transform.scale(scale: 1 / value, child: child);
   }
 }

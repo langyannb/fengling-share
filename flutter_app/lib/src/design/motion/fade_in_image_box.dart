@@ -32,6 +32,11 @@ class FadeInImageBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final placeholder =
         fallback ?? _ImagePlaceholder(width: width, height: height);
+    // 按显示尺寸解码：图标/封面都是小图，按原图解码既占内存又多吃解码时间，
+    // 横向「精选」和长列表里一屏十几张时最明显。
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheWidth = width == null ? null : (width! * dpr).round();
+    final cacheHeight = height == null ? null : (height! * dpr).round();
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: url.isEmpty
@@ -41,6 +46,8 @@ class FadeInImageBox extends StatelessWidget {
               width: width,
               height: height,
               fit: fit,
+              memCacheWidth: cacheWidth,
+              memCacheHeight: cacheHeight,
               fadeInDuration: const Duration(milliseconds: 200),
               placeholder: (context, _) => placeholder,
               errorWidget: (context, _, _) => placeholder,

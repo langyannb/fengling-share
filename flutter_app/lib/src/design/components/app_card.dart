@@ -36,6 +36,8 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mode = GlassModeScope.modeOf(context);
+    // 只有卡片的「面」跟着按压缩，里面的图标和文字反向缩放、原地不动。
+    final content = PressInvariant(child: child);
     return PressScale(
       onTap: onTap,
       child: glass == AppGlassLayer.flat || mode == GlassMode.off
@@ -45,13 +47,13 @@ class AppCard extends StatelessWidget {
               fill: fill,
               // 点击由外层接：inert 保留正常内容色，只关掉 prism 自己的按压。
               inert: true,
-              child: child,
+              child: content,
             )
           : GlassSurface(
               mode: mode,
               radius: radius,
               padding: padding,
-              child: child,
+              child: content,
             ),
     );
   }

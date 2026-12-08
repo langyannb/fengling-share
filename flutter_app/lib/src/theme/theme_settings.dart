@@ -124,10 +124,11 @@ class ThemeSettingsStore {
     _ => prism.ThemeMode.system,
   };
 
+  /// 没存过值就是默认档；只有显式存了「极致」才走极致。
   static prism.LiquidGlassQuality _qualityFromName(String? name) =>
-      name == prism.LiquidGlassQuality.standard.name
-      ? prism.LiquidGlassQuality.standard
-      : prism.LiquidGlassQuality.ultra;
+      name == prism.LiquidGlassQuality.ultra.name
+      ? prism.LiquidGlassQuality.ultra
+      : ThemeState.defaults.glassQuality;
 
   static String? _asString(Object? value) {
     if (value == null) return null;

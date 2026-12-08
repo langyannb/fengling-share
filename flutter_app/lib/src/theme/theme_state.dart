@@ -75,7 +75,9 @@ class ThemeState {
     tabAnimation: TabAnimation.fade,
     enableBlur: true,
     useDynamicColor: false,
-    glassQuality: prism.LiquidGlassQuality.ultra,
+    // 默认标准档：极致在真机上（华为 SEA-AL00 实测）滚动掉帧 46%，标准 19%，
+    // 两者都是真玻璃（折射 24/60），极致留给用户自选。
+    glassQuality: prism.LiquidGlassQuality.standard,
   );
 
   final prism.ThemeMode mode;
