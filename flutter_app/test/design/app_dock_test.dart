@@ -60,8 +60,15 @@ void main() {
     );
 
     final surface = tester.getRect(find.byKey(const ValueKey('dock-surface')));
-    expect(surface.left, 21, reason: '左右各留 21dp 浮边');
-    expect(surface.right, 800 - 21);
+    // 浮动档是居中的胶囊：左右至少各留 21dp，宽度按目的地数量收窄。
+    expect(surface.left, greaterThanOrEqualTo(21));
+    expect(surface.right, lessThanOrEqualTo(800 - 21));
+    expect(
+      surface.left,
+      closeTo(800 - surface.right, 0.01),
+      reason: '居中',
+    );
+    expect(surface.width, lessThanOrEqualTo(360), reason: '4×86+16 的上限');
     // 800×600、无安全区：离底 21dp，栏身高度就是 62dp（+ 文字缩放）。
     expect(surface.bottom, 600 - 21);
     final height = AppDock.heightOf(tester.element(find.byType(AppDock)));
