@@ -52,6 +52,7 @@ const double _labelGap = 1;
 const double _labelInset = 2;
 const double _contentLift = 1;
 const double _lensGrowth = 8;
+const double _lensMagnify = 0.16;
 const double _liftSnap = 0.975;
 const double _liftRelease = 0.04;
 
@@ -541,6 +542,7 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
               ),
               tint: scheme.onSurfaceVariant,
               badge: true,
+              magnify: false,
             );
             final inside = _items(
               layout: layout,
@@ -550,6 +552,7 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
               ),
               tint: scheme.primary,
               badge: false,
+              magnify: true,
             );
             return Stack(
               clipBehavior: Clip.none,
@@ -597,7 +600,16 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
     required TextStyle labelStyle,
     required Color tint,
     required bool badge,
+    required bool magnify,
   }) {
+    Widget item(int index, AppDockDestination destination) => _DockItem(
+      destination: destination,
+      labelStyle: labelStyle,
+      tint: tint,
+      selected: index == widget.selectedIndex,
+      badge: badge && destination.badge > 0,
+      onTap: () => widget.onSelected(index),
+    );
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: layout.inset),
       child: Row(
@@ -605,14 +617,17 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
           for (final (index, destination) in widget.destinations.indexed)
             SizedBox(
               width: layout.cells[index],
-              child: _DockItem(
-                destination: destination,
-                labelStyle: labelStyle,
-                tint: tint,
-                selected: index == widget.selectedIndex,
-                badge: badge && destination.badge > 0,
-                onTap: () => widget.onSelected(index),
-              ),
+              child: magnify
+                  // 抬升时镜头里的图标与文字放大 [_lensMagnify]（上游 _LensTint）。
+                  ? AnimatedBuilder(
+                      animation: _lift,
+                      builder: (context, child) => Transform.scale(
+                        scale: 1 + _lensMagnify * _lift.value,
+                        child: child,
+                      ),
+                      child: item(index, destination),
+                    )
+                  : item(index, destination),
             ),
         ],
       ),
