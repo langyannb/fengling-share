@@ -7,19 +7,22 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../browser/browser_rules.dart';
 import '../browse/widgets/dialogs.dart';
+import '../design/components/states.dart';
+import '../design/tokens.dart';
 import '../download/apk_link.dart';
 import '../download/download_providers.dart';
-import '../theme/tokens.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
 
 /// 内置浏览器：网盘地址在 App 内打开，非 http(s) 与下载意图先确认再交给系统。
 ///
-/// APK 直链交给下载中心（M3e）；zip/exe 等其它下载意图仍交系统浏览器。
+/// 返回键与左上角关闭一律关掉浏览器（[BrowserChrome.backAction]），网页历史后退
+/// 只放在底部工具栏，不再抢系统返回。
 ///
-/// shortcut: 只认 URL 后缀，没有接 DownloadListener；网盘二次跳转后的真实下载
-/// 请求仍由系统浏览器接手。
+/// shortcut: webview_flutter 没有 DownloadListener，`Content-Disposition` 看不到，
+/// 下载意图只能按 URL 后缀判断；网盘二次跳转后的真实下载仍由系统浏览器接手。
 class WebPage extends ConsumerStatefulWidget {
   const WebPage({super.key, required this.url, this.password = '', this.title});
 
@@ -32,121 +35,177 @@ class WebPage extends ConsumerStatefulWidget {
 }
 
 class _WebPageState extends ConsumerState<WebPage> {
-  static const _downloadEndings = {
-    '.apk',
-    '.apks',
-    '.xapk',
-    '.zip',
-    '.rar',
-    '.7z',
-    '.exe',
-    '.ipa',
-    '.dmg',
-    '.torrent',
-  };
-
-  /// 非 http(s) 的 scheme 对应要拉起的应用名（旧版 ExternalJumpDialog 的子集）。
-  static const _schemes = {
-    'uclink': 'UC 浏览器',
-    'ucbrowser': 'UC 浏览器',
-    'weixin': '微信',
-    'wechat': '微信',
-    'mqq': 'QQ',
-    'mqqapi': 'QQ',
-    'mqqwpa': 'QQ',
-    'mqqopensdkapi': 'QQ',
-    'alipay': '支付宝',
-    'alipays': '支付宝',
-    'taobao': '淘宝',
-    'bilibili': '哔哩哔哩',
-    'baiduboxapp': '百度',
-    'thunder': '迅雷',
-    'mailto': '电子邮件',
-    'tel': '电话',
-    'sms': '短信',
-  };
-
   late final WebViewController _controller;
   late String _url = widget.url;
-  String? _title;
-  String? _error;
-  bool _loading = true;
-  bool _copied = false;
+  String? _pageTitle;
+
+  BrowserChrome _chrome = const BrowserChrome();
+
+  /// 地址栏展开的完整 URL 面板。
+  bool _addressOpen = false;
+
+  /// 刚复制走的文本，用来把「复制」短暂改成「已复制」。
+  String? _copied;
+
+  /// WebView 自己的底色，跟着主题走，换页空档不闪白。
+  Color? _background;
 
   @override
   void initState() {
     super.initState();
     _controller = WebViewController()
+      // 网盘页面（蓝奏 / 123 / 夸克）没有 JS 就不能用；只在 http(s) 页面里跑，
+      // 且这个开关只作用于本页的 WebView 实例。
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (progress) {
             if (!mounted) return;
-            setState(() => _loading = progress < 100);
+            setState(() => _chrome = _chrome.copyWith(progress: progress));
+          },
+          onPageStarted: (_) {
+            if (!mounted) return;
+            setState(() {
+              _addressOpen = false;
+              _chrome = _chrome.restarted();
+            });
           },
           onPageFinished: (url) async {
             final title = await _controller.getTitle();
             if (!mounted) return;
             setState(() {
               _url = url;
-              _loading = false;
-              if (title != null && title.trim().isNotEmpty) _title = title;
+              _chrome = _chrome.copyWith(progress: 100);
+              if (title != null && title.trim().isNotEmpty) _pageTitle = title;
             });
+            await _syncChrome();
+          },
+          onUrlChange: (change) {
+            final url = change.url;
+            if (url == null || !mounted) return;
+            setState(() => _url = url);
+          },
+          onHttpError: (error) {
+            if (error.request?.isForMainFrame != true) return;
+            _fail('服务器返回 ${error.response?.statusCode ?? 0}');
           },
           onWebResourceError: (error) {
             // 子资源失败不打扰用户，只有主文档打不开才算错误。
-            if (error.isForMainFrame != true || !mounted) return;
-            setState(() {
-              _loading = false;
-              _error = '打不开这个页面（${error.errorCode}）';
-            });
+            if (error.isForMainFrame != true) return;
+            _fail('打不开这个页面（${error.errorCode}）');
           },
           onNavigationRequest: _onNavigation,
         ),
-      )
-      ..loadRequest(Uri.parse(widget.url));
+      );
+    _load();
+  }
+
+  /// 先把 UA 换掉再发第一个请求：网盘按 UA 判定 WebView 时会直接给残缺页。
+  Future<void> _load() async {
+    await _normalizeUserAgent();
+    if (!mounted) return;
+    await _controller.loadRequest(Uri.parse(widget.url));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final color = prism.SurfaceLevel.page.colorOf(
+      prism.Theme.of(context).colorScheme,
+    );
+    if (color == _background) return;
+    _background = color;
+    _controller.setBackgroundColor(color);
+  }
+
+  /// 旧版会去掉 UA 里的 WebView 标记，否则部分网盘判定「不是浏览器」返回残缺页。
+  Future<void> _normalizeUserAgent() async {
+    try {
+      final userAgent = await _controller.getUserAgent();
+      if (userAgent == null) return;
+      await _controller.setUserAgent(browserUserAgentOf(userAgent));
+    } catch (_) {
+      // 拿不到默认 UA 就保持系统值，不影响加载。
+    }
+  }
+
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() => _chrome = _chrome.withError(message));
+  }
+
+  /// 加载完成后量一次页面长度；只在页面切换时更新，滚动中不切换工具栏，
+  /// 免得 WebView 跟着重新布局。
+  Future<void> _syncChrome() async {
+    try {
+      final canGoBack = await _controller.canGoBack();
+      final canGoForward = await _controller.canGoForward();
+      final probe = await _controller.runJavaScriptReturningResult(
+        scrollableProbe,
+      );
+      if (!mounted) return;
+      setState(
+        () => _chrome = _chrome.copyWith(
+          canGoBack: canGoBack,
+          canGoForward: canGoForward,
+          scrollable: scrollableFromProbe(probe),
+        ),
+      );
+    } catch (_) {
+      // about:blank 之类拿不到页面状态，保持原值。
+    }
   }
 
   Future<NavigationDecision> _onNavigation(NavigationRequest request) async {
-    final url = request.url;
-    final uri = Uri.tryParse(url);
-    final scheme = uri?.scheme.toLowerCase() ?? '';
-    if (scheme == 'http' || scheme == 'https') {
-      if (!request.isMainFrame) return NavigationDecision.navigate;
-      final path = uri?.path.toLowerCase() ?? '';
-      if (isApkLink(url)) {
+    if (!request.isMainFrame) return NavigationDecision.navigate;
+    final link = classifyLink(request.url);
+    switch (link.kind) {
+      case BrowserLinkKind.navigate:
+        return NavigationDecision.navigate;
+
+      case BrowserLinkKind.apk:
         final ok = await confirmDialog(
           context,
           title: '下载安装包？',
-          message: '这个链接是 APK 直链，将加入下载中心。\n\n$url',
+          message: '这个链接是 APK 直链，将加入下载中心。\n\n${request.url}',
           confirmLabel: '下载',
         );
-        if (ok) await _downloadApk(url);
+        if (ok) await _downloadApk(request.url);
         return NavigationDecision.prevent;
-      }
-      final isDownload = _downloadEndings.any(path.endsWith);
-      if (!isDownload) return NavigationDecision.navigate;
-      final ok = await confirmDialog(
-        context,
-        title: '下载文件？',
-        message: '这个链接看起来是要下载文件：\n$url\n\n本批由系统浏览器接手下载。',
-        confirmLabel: '用浏览器打开',
-      );
-      if (ok) await _launchExternal(url);
-      return NavigationDecision.prevent;
-    }
 
-    final app = _schemes[scheme];
-    if (app == null) return NavigationDecision.navigate;
-    final label = app;
-    final ok = await confirmDialog(
-      context,
-      title: '打开 $label？',
-      message: '要离开风铃分享，用 $label 打开这个链接。\n\n$url',
-      confirmLabel: '打开',
-    );
-    if (ok) await _launchExternal(url);
-    return NavigationDecision.prevent;
+      case BrowserLinkKind.download:
+        final ok = await confirmDialog(
+          context,
+          title: '下载文件？',
+          message:
+              '这个链接看起来是要下载文件：\n${request.url}\n\n'
+              '内置浏览器不接管下载，交给系统浏览器。',
+          confirmLabel: '用浏览器打开',
+        );
+        if (ok) await _launchExternal(request.url);
+        return NavigationDecision.prevent;
+
+      case BrowserLinkKind.externalApp:
+        final app = link.appName;
+        final ok = await confirmDialog(
+          context,
+          title: '打开 $app？',
+          message: '要离开风铃分享，用 $app 打开这个链接。\n\n${request.url}',
+          confirmLabel: '打开',
+        );
+        if (ok) await _launchExternal(request.url);
+        return NavigationDecision.prevent;
+
+      case BrowserLinkKind.otherScheme:
+        final ok = await confirmDialog(
+          context,
+          title: '用浏览器打开？',
+          message: '这个链接内置浏览器打不开，交给系统处理。\n\n${request.url}',
+          confirmLabel: '打开',
+        );
+        if (ok) await _launchExternal(request.url);
+        return NavigationDecision.prevent;
+    }
   }
 
   Future<void> _downloadApk(String url) async {
@@ -158,7 +217,9 @@ class _WebPageState extends ConsumerState<WebPage> {
             url: url,
             fileName: name,
             mimeType: 'application/vnd.android.package-archive',
-            title: _title ?? widget.title ?? '',
+            title: _pageTitle ?? widget.title ?? '',
+            // 网盘防盗链要 Referer，用当前页面地址。
+            referer: _url,
           );
       if (!mounted) return;
       await showMessage(
@@ -192,77 +253,323 @@ class _WebPageState extends ConsumerState<WebPage> {
     );
   }
 
-  Future<void> _copyPassword() async {
-    await Clipboard.setData(ClipboardData(text: widget.password));
+  void _reload() {
+    setState(() => _chrome = _chrome.restarted());
+    _controller.reload();
+  }
+
+  void _goBackInPage() => _controller.goBack();
+
+  void _goForwardInPage() => _controller.goForward();
+
+  void _close() => Navigator.of(context).maybePop();
+
+  Future<void> _copy(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    setState(() => _copied = true);
+    setState(() => _copied = text);
     await Future<void>.delayed(const Duration(seconds: 2));
-    if (mounted) setState(() => _copied = false);
+    if (!mounted) return;
+    setState(() => _copied = null);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final background =
+        _background ?? prism.SurfaceLevel.page.colorOf(scheme);
+    final address = BrowserAddress.of(_url);
     return prism.PrismScaffold(
       bar: PageBar(
-        title: _title ?? widget.title ?? '内置浏览器',
-        leading: PageBar.back(context),
+        leading: prism.IconButton(
+          onPressed: _close,
+          icon: const GlyphIcon(Glyphs.close),
+          tooltip: '关闭',
+        ),
+        titleWidget: _AddressPill(
+          address: address,
+          expanded: _addressOpen,
+          onPressed: () => setState(() => _addressOpen = !_addressOpen),
+        ),
         actions: [
           prism.IconButton(
-            onPressed: () => _controller.reload(),
+            onPressed: _reload,
             icon: const Icon(CupertinoIcons.refresh, size: 20),
             tooltip: '刷新',
-          ),
-          prism.IconButton(
-            onPressed: () => _launchExternal(_url),
-            icon: const GlyphIcon(Glyphs.chevronForward),
-            tooltip: '在系统浏览器打开',
           ),
         ],
       ),
       body: PageBody(
-        child: Column(
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            SizedBox(
-              height: prism.LoadingBar.extent,
-              child: prism.LoadingBar(active: _loading),
-            ),
-            if (widget.password.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  AppSpacing.sm,
-                  AppSpacing.page,
-                  0,
+            Column(
+              children: [
+                SizedBox(
+                  height: 2,
+                  child: _chrome.loading
+                      ? prism.LinearProgressIndicator(
+                          value: _chrome.fraction,
+                          minHeight: 2,
+                        )
+                      : null,
                 ),
-                child: prism.Card(
-                  child: prism.ListRow(
-                    title: Text(
-                      '提取码 ${widget.password}',
-                      style: prism.AppTextStyle.subheadline
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.onSurface),
+                if (widget.password.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.page,
+                      AppSpacing.sm,
+                      AppSpacing.page,
+                      0,
                     ),
-                    trailing: prism.TonalButton(
-                      label: _copied ? '已复制' : '复制',
-                      size: prism.TonalButtonSize.compact,
-                      onPressed: _copyPassword,
+                    child: prism.Card(
+                      child: prism.ListRow(
+                        title: Text(
+                          '提取码 ${widget.password}',
+                          style: prism.AppTextStyle.subheadline
+                              .of(context, emphasized: true)
+                              .copyWith(color: scheme.onSurface),
+                        ),
+                        trailing: prism.TonalButton(
+                          label: _copied == widget.password ? '已复制' : '复制',
+                          size: prism.TonalButtonSize.compact,
+                          onPressed: () =>
+                              _copy(widget.password),
+                        ),
+                      ),
                     ),
                   ),
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(
+                        color: background,
+                        child: WebViewWidget(controller: _controller),
+                      ),
+                      if (_chrome.booting)
+                        ColoredBox(
+                          color: background,
+                          child: const Center(
+                            child: prism.ActivityIndicator.page(),
+                          ),
+                        ),
+                      if (_chrome.failed)
+                        ColoredBox(
+                          color: background,
+                          child: ErrorState(
+                            message: _chrome.error ?? '页面打不开',
+                            onRetry: _reload,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (_chrome.showToolbar)
+                  _BrowserToolbar(
+                    chrome: _chrome,
+                    onBack: _goBackInPage,
+                    onForward: _goForwardInPage,
+                    onReload: _reload,
+                    onOpenExternal: () => _launchExternal(_url),
+                    onCopyLink: () => _copy(_url),
+                  ),
+              ],
+            ),
+            if (_addressOpen)
+              Positioned(
+                top: 0,
+                left: AppSpacing.page,
+                right: AppSpacing.page,
+                child: _UrlPanel(
+                  url: _url,
+                  copied: _copied == _url,
+                  onCopy: () => _copy(_url),
+                  onOpenExternal: () => _launchExternal(_url),
                 ),
               ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(AppSpacing.page),
-                child: Text(
-                  _error!,
-                  style: prism.AppTextStyle.footnote
-                      .of(context)
-                      .copyWith(color: scheme.error),
-                ),
-              ),
-            Expanded(child: WebViewWidget(controller: _controller)),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 紧凑地址栏：锁 + 域名，点开看完整 URL。
+class _AddressPill extends StatelessWidget {
+  const _AddressPill({
+    required this.address,
+    required this.expanded,
+    required this.onPressed,
+  });
+
+  final BrowserAddress address;
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return prism.Card(
+      radius: AppRadii.pill,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm,
+        vertical: AppSpacing.xxs,
+      ),
+      onPressed: onPressed,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            address.secure
+                ? CupertinoIcons.lock_fill
+                : CupertinoIcons.exclamationmark_triangle,
+            size: 12,
+            color: address.secure ? scheme.onSurfaceVariant : scheme.error,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              address.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: prism.AppTextStyle.subheadline
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.onSurface),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xxs),
+          GlyphIcon(
+            expanded ? Glyphs.chevronDown : Glyphs.chevronForward,
+            size: 12,
+            color: scheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 展开后的完整 URL：可选中、可复制、可丢给系统浏览器。
+class _UrlPanel extends StatelessWidget {
+  const _UrlPanel({
+    required this.url,
+    required this.copied,
+    required this.onCopy,
+    required this.onOpenExternal,
+  });
+
+  final String url;
+  final bool copied;
+  final VoidCallback onCopy;
+  final VoidCallback onOpenExternal;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return prism.Card(
+      radius: AppRadii.card,
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          prism.SelectableText(
+            url,
+            maxLines: 4,
+            style: prism.AppTextStyle.footnote.of(context).copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              prism.TonalButton(
+                label: copied ? '已复制' : '复制链接',
+                size: prism.TonalButtonSize.compact,
+                onPressed: onCopy,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              prism.TonalButton(
+                label: '系统浏览器',
+                size: prism.TonalButtonSize.compact,
+                onPressed: onOpenExternal,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 底部工具栏：后退 / 前进 / 刷新 / 系统浏览器 / 复制链接。
+/// 只在用得上时出现（[BrowserChrome.showToolbar]）；不压网页，出现时 WebView
+/// 自己让出一截，跟手机浏览器收放工具栏一样。
+class _BrowserToolbar extends StatelessWidget {
+  const _BrowserToolbar({
+    required this.chrome,
+    required this.onBack,
+    required this.onForward,
+    required this.onReload,
+    required this.onOpenExternal,
+    required this.onCopyLink,
+  });
+
+  final BrowserChrome chrome;
+  final VoidCallback onBack;
+  final VoidCallback onForward;
+  final VoidCallback onReload;
+  final VoidCallback onOpenExternal;
+  final VoidCallback onCopyLink;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          AppSpacing.xs,
+          AppSpacing.page,
+          AppSpacing.xs,
+        ),
+        child: prism.Card(
+          radius: AppRadii.card,
+          inert: true,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.xs,
+            vertical: AppSpacing.xxs,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              prism.IconButton(
+                onPressed: chrome.canGoBackInPage ? onBack : null,
+                icon: const GlyphIcon(Glyphs.chevronBack),
+                tooltip: '网页后退',
+              ),
+              prism.IconButton(
+                onPressed: chrome.canGoForward ? onForward : null,
+                icon: const GlyphIcon(Glyphs.chevronForward),
+                tooltip: '网页前进',
+              ),
+              prism.IconButton(
+                onPressed: onReload,
+                icon: const Icon(CupertinoIcons.refresh, size: 20),
+                tooltip: '刷新',
+              ),
+              prism.IconButton(
+                onPressed: onOpenExternal,
+                icon: const Icon(CupertinoIcons.square_arrow_right, size: 20),
+                tooltip: '在系统浏览器打开',
+              ),
+              prism.IconButton(
+                onPressed: onCopyLink,
+                icon: const GlyphIcon(Glyphs.copy),
+                tooltip: '复制链接',
+              ),
+            ],
+          ),
         ),
       ),
     );
