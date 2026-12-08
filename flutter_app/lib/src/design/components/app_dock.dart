@@ -482,8 +482,10 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
     } else {
       _lift.springTo(0, _liftSpring);
     }
-    // 轻点由各格的 GestureDetector 提交；只有拖拽在这里提交，免得选两次。
-    if (commit && dragged && index != widget.selectedIndex) {
+    // 轻点和拖拽都在这里提交（上游同款）。栏内不再有手势识别器：镜头抬升
+    // 会换掉子树、移动裁切路径，任何挂在各格上的 tap 都可能中途被取消，
+    // 而这条原始指针回调不受手势竞技场影响。
+    if (commit && index != widget.selectedIndex) {
       widget.onSelected(index);
     }
   }
@@ -516,7 +518,8 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
         prism.LiquidGlassScope.qualityOf(context) ==
         prism.LiquidGlassQuality.ultra;
     return Listener(
-      // 只收原始指针：拖拽没有手势竞争，点击照旧落到各格的 GestureDetector。
+      // 只收原始指针：轻点和拖拽都在 _release 里提交，栏内没有任何手势识别器，
+      // 抬起镜头时的子树变化/裁切因此碰不到识别中的 tap。
       behavior: HitTestBehavior.opaque,
       onPointerDown: _handlePointerDown,
       onPointerMove: _handlePointerMove,
@@ -539,7 +542,7 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
             // 两层内容：镜头外的那层画次要色并挖掉镜头，镜头里的那层画主色并被
             // 镜头路径裁住。抬起来时后者多罩一层 lensContent，图标与文字就跟着
             // 玻璃的折射走；挖掉镜头外那层，是为了不在折射图下面留一份没放大的原图。
-            // 两层都接点击（挖掉的那半归另一层），语义只留镜头外那层。
+            // 两层都只画不接指针（点击由外层 Listener 按格提交），语义只留镜头外那层。
             final outside = _items(
               layout: layout,
               labelStyle: labelStyle.copyWith(
@@ -695,17 +698,14 @@ class _DockItem extends StatelessWidget {
         ),
       ),
     );
+    // 指针点击由 _DockBar 的原始指针提交；这里的 onTap 只给读屏用。
     return Semantics(
       button: true,
       selected: selected,
       label: destination.label,
       onTap: onTap,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: content,
-      ),
+      child: content,
     );
   }
 }
@@ -786,10 +786,9 @@ class _GlassLens extends StatelessWidget {
 /// 镜头里看到的那份目的地，压在玻璃镜头上：先按镜头路径裁住，极致档再罩一层
 /// 同样被裁住的 lensContent，让图标与文字跟着玻璃一起弯（照抄上游 _LensContent）。
 ///
-/// 与上游不同的一处：这里不 IgnorePointer。上游镜头外那层只裁绘制、不裁命中，
-/// 所以镜头盖住的格照样能点；widget 版 ClipPath 连命中一起裁，只能让镜头里
-/// 这层接手那半边的点击，两层加起来正好盖住整条栏。语义树只留镜头外那层
-/// （ExcludeSemantics），免得每个目的地被读两遍。
+/// 这里不 IgnorePointer 也不拦截指针：点击由底栏外层的原始指针统一提交，
+/// 这层只负责画。语义树只留镜头外那层（ExcludeSemantics），免得每个目的地
+/// 被读两遍。
 class _LensContent extends StatelessWidget {
   const _LensContent({
     required this.rect,

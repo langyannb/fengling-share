@@ -16,6 +16,36 @@ const List<AppDockDestination> _destinations = [
   AppDockDestination(icon: SizedBox.square(dimension: 24), label: '我的'),
 ];
 
+const List<AppDockDestination> _five = [
+  ..._destinations,
+  AppDockDestination(icon: SizedBox.square(dimension: 24), label: '消息'),
+];
+
+/// 和 ShellPage 一样：选中项回灌给 AppDock，切页就是一次 setState。
+class _Host extends StatefulWidget {
+  const _Host({required this.destinations, required this.picked});
+
+  final List<AppDockDestination> destinations;
+  final List<int> picked;
+
+  @override
+  State<_Host> createState() => _HostState();
+}
+
+class _HostState extends State<_Host> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) => AppDock(
+    destinations: widget.destinations,
+    selectedIndex: _index,
+    onSelected: (index) {
+      widget.picked.add(index);
+      setState(() => _index = index);
+    },
+  );
+}
+
 /// 镜头里那层会再画一遍标签，所以 find.text 有两份，位置相同，取哪份都一样。
 Offset _labelCenter(WidgetTester tester, String label) =>
     tester.getCenter(find.text(label).first);
@@ -36,7 +66,43 @@ List<String> _haptics() {
   return kinds;
 }
 
+/// 真机轻点：按下约 100ms 再抬起（真手指不会在同一帧 down+up）。
+Future<void> _tapAndRelease(WidgetTester tester, Offset point) async {
+  final gesture = await tester.startGesture(point);
+  await tester.pump(const Duration(milliseconds: 50));
+  await tester.pump(const Duration(milliseconds: 50));
+  await gesture.up();
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('轻点 5 个目的地逐个都提交对应 index', (tester) async {
+    final picked = <int>[];
+    await tester.pumpWidget(_wrap(_Host(destinations: _five, picked: picked)));
+    _haptics();
+
+    // 每次点的都不是当前格，选中项由 _Host 回灌，走的就是切页那条路径。
+    for (final label in ['分类', '群组', '我的', '消息', '首页']) {
+      await _tapAndRelease(tester, _labelCenter(tester, label));
+    }
+
+    expect(picked, [1, 2, 3, 4, 0]);
+  });
+
+  testWidgets('轻点提交不依赖各格手势层：栏内边距带也归最近一格', (tester) async {
+    final picked = <int>[];
+    await tester.pumpWidget(_wrap(_Host(destinations: _five, picked: picked)));
+    _haptics();
+
+    // 各格那一层被 4dp Padding 包住；落点取在栏顶这条内边距带里，
+    // 那里不属于任何一格，只有外层 Listener 收得到。
+    final content = tester.getRect(find.byType(ClipPath).first);
+    final point = Offset(_labelCenter(tester, '群组').dx, content.top - 2);
+    await _tapAndRelease(tester, point);
+
+    expect(picked, [2], reason: '内边距带同样按落点最近的格提交');
+  });
+
   testWidgets('按住拖拽跨格时给触觉反馈，松手吸附到手指下的格', (tester) async {
     final picked = <int>[];
     await tester.pumpWidget(
