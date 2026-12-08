@@ -718,6 +718,9 @@ class _VideoThumbState extends State<_VideoThumb> {
                       (size.width * MediaQuery.devicePixelRatioOf(context))
                           .round(),
                   gaplessPlayback: true,
+                  // 缓存目录被清理时回落到主题占位，别在聊天里抛红屏。
+                  errorBuilder: (_, _, _) =>
+                      _MediaSkeleton(width: size.width, height: size.height),
                 )
               else
                 _MediaSkeleton(width: size.width, height: size.height),
