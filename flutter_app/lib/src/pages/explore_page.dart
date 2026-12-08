@@ -21,7 +21,7 @@ import '../models/app_item.dart';
 import '../models/category.dart';
 import '../realtime/realtime_providers.dart' show sharedPreferencesProvider;
 import '../theme/tokens.dart';
-import 'detail_page.dart';
+import '../nav/detail_route.dart';
 import 'page_bar.dart';
 
 /// 分类 / 搜索（商店式，左右分栏）：
@@ -225,10 +225,8 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     _scroll.animateTo(0, duration: AppMotion.enter, curve: AppMotion.fade);
   }
 
-  void _openApp(int id) => prism.BaseNavigator.push(
-    context,
-    AppDetailPage(appId: id, heroScope: _heroScope),
-  );
+  void _openApp(int id) =>
+      openAppDetail(context, appId: id, heroScope: _heroScope);
 
   @override
   Widget build(BuildContext context) {
