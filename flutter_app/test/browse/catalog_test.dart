@@ -25,6 +25,7 @@ AppItem _app(
   screenshots: const [],
   contributorQq: null,
   packageName: 'pkg$id',
+  apkUrl: null,
   downloadCount: downloads,
   rating: 0,
   sortOrder: 0,

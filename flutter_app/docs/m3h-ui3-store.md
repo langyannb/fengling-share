@@ -25,16 +25,18 @@
 列表卡（`StoreAppRow`，首页与分类/搜索共用）：
 
 ```
-[ 58dp 图标 18dp 圆角 + 轻阴影 ]  名称（15 semibold）      [ 安装 ]
+[ 58dp 图标 18dp 圆角 + 轻阴影 ]  名称（15 semibold）      [ 获取 ]
                                   v1.2.0 · 1.2万次下载（12 弱化）
                                   [分类色点 + 分类名] [新]
 ```
 
 卡片之间 12dp（`AppSpacing.card`），玻璃卡在滚动时经 `ScrollGlassWatcher` 退回纯色。
 
-行尾「安装」= `download/app_download_action.dart` 的 `startAppDownload`：拿 `app_detail`
-的第一条 APK 直链 → `link_click` 换真实地址 → `DownloadController.enqueue`，入队后
-按钮原位显示「已加入」两秒；没有直链或失败才弹框说明，并让用户点卡片进详情。
+行尾按钮看列表数据里有没有 `apk_url`（`download/app_download_action.dart` 的
+`directApkUrl`）：没有就是「获取」，点一下等同于点整卡 → 进详情页，由详情页的网盘/
+下载链接处理；有 `.apk` 直链才显示「安装」并直接 `DownloadController.enqueue`，
+入队后原位显示「已加入」两秒。服务端现在不返回 `apk_url`（95 个 app 全是网盘分享），
+所以线上看到的是「获取」；后端补字段后自动变回「安装」。
 按钮有自己的手势识别器，点它不会顺带打开详情页。整卡点击（外层 `PressScale`）不变。
 行内不做下载进度与「已装」：`DownloadTask` 没有 appId/packageName，映射不可靠。
 
@@ -126,6 +128,6 @@ flutter test test/browse
 
 - 首页：唯一一处应用名在外壳栏；下面是分段 tab、搜索入口、轮播、分类横排、精选横排。
 - 分类页：左栏分类常驻（选中「公益免费」，「全部」钉在最底部），右栏是标题 + 子分类胶囊 + 列表。
-- 列表行右侧「安装」按钮：这台站点的软件几乎都是网盘分享（抽查 14 个 app 的
-  `pan_links`，0 个是 `.apk` 直链），所以点「安装」多数会弹「没有直链安装包」并
-  提示进详情页；真直链时按钮原位显示「已加入」两秒。
+- 列表行右侧按钮：这台站点的软件几乎都是网盘分享（抽查 14 个 app 的 `pan_links`，
+  0 个是 `.apk` 直链），所以线上显示的是「获取」，点一下进详情页；后端补 `apk_url`
+  后变回「安装」并直接入队。

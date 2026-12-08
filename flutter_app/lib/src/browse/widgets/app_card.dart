@@ -13,7 +13,7 @@ import '../../theme/tokens.dart';
 import '../catalog.dart';
 import 'dialogs.dart';
 
-/// 商店式软件卡：左图标、中间名称/版本/下载数/分类标签、右侧「安装」按钮。
+/// 商店式软件卡：左图标、中间名称/版本/下载数/分类标签、右侧「获取 / 安装」按钮。
 ///
 /// 首页与分类/搜索共用。图标 18dp 圆角 + 轻阴影是商店列表的层次来源；
 /// 整卡点击进详情，行尾按钮自己接手势去做下载，两者互不干扰。
@@ -104,7 +104,7 @@ class StoreAppRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
-              _InstallButton(item: item),
+              _InstallButton(item: item, onOpen: onPressed),
             ],
           ),
         ),
@@ -229,14 +229,20 @@ class _NewTag extends StatelessWidget {
   }
 }
 
-/// 行尾的下载按钮：点一下直接取直链入队（商店的「安装」就是一下，不再弹确认），
-/// 成功后在原位显示「已加入」两秒；失败或没有直链才弹框说明。
+/// 行尾的下载按钮，两态看列表数据里有没有 APK 直链：
 ///
-/// 命中由按钮自己的手势识别器接住，点按钮不会同时触发整卡进详情。
+/// - 没有直链（现在全部如此）：显示「获取」，点一下就是进详情页，和点卡片一样；
+/// - 有 `.apk` 直链（后端补 `apk_url` 后）：显示「安装」，点一下直接入队，
+///   成功后原位显示「已加入」两秒。
+///
+/// 命中由按钮自己的手势识别器接住，点它不会同时触发整卡进详情。
 class _InstallButton extends ConsumerStatefulWidget {
-  const _InstallButton({required this.item});
+  const _InstallButton({required this.item, this.onOpen});
 
   final AppItem item;
+
+  /// 整卡进详情的回调；「获取」直接复用它，不在这里再 push 一个详情页。
+  final VoidCallback? onOpen;
 
   @override
   ConsumerState<_InstallButton> createState() => _InstallButtonState();
@@ -272,19 +278,26 @@ class _InstallButtonState extends ConsumerState<_InstallButton> {
     }
     await showMessage(
       context,
-      title: result.outcome == AppDownloadOutcome.failed ? '下载失败' : '没有直链安装包',
+      title: '下载失败',
       message: result.message,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    // 忙碌与按钮同宽，取链接时不把整行文字挤一下。
+    // 忙碌与按钮同宽，入队时不把整行文字挤一下。
     if (_busy) {
       return SizedBox(
         width: _busyWidth,
         height: prism.TonalButtonSize.compact.button,
         child: const Center(child: prism.ActivityIndicator(size: 18)),
+      );
+    }
+    if (directApkUrl(widget.item) == null) {
+      return prism.TonalButton(
+        label: '获取',
+        size: prism.TonalButtonSize.compact,
+        onPressed: widget.onOpen,
       );
     }
     return prism.TonalButton(

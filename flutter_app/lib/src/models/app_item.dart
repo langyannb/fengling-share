@@ -18,6 +18,10 @@ abstract class AppItem with _$AppItem {
     required List<String> screenshots,
     required String? contributorQq,
     required String packageName,
+
+    /// 后端以后可能给的 APK 直链（`apk_url`）；现在没有这个字段，
+    /// 列表行就拿不到直链、只能显示「获取」进详情页。
+    required String? apkUrl,
     required int downloadCount,
     required double rating,
     required int sortOrder,
