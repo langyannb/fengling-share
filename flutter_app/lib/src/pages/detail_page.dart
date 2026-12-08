@@ -421,7 +421,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
               for (final item in list)
                 if (item.id != app.id) item,
             ]..sort((a, b) => b.downloadCount.compareTo(a.downloadCount));
-            if (others.isEmpty) {
+            // 只挑前 20 个：整个库一个分类最多几十个，再多也没人翻到底。
+            final top = others.take(20).toList();
+            if (top.isEmpty) {
               return const SizedBox(
                 height: 220,
                 child: EmptyState(label: '同类里还没有别的软件', description: '过几天再来看看。'),
@@ -430,8 +432,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SectionTitle('同类热门', trailing: '${others.length} 个'),
-                for (final item in others)
+                SectionTitle('同类热门', trailing: '${top.length} 个'),
+                for (final item in top)
                   Padding(
                     padding: const EdgeInsets.only(bottom: AppSpacing.card),
                     child: _RecommendRow(item: item),
