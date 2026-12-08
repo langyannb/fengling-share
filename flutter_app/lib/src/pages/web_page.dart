@@ -49,6 +49,10 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 刚复制走的文本，用来把「复制」短暂改成「已复制」。
   String? _copied;
 
+  /// 点「重试」后、新文档画出来之前：用加载遮罩顶住，别让 WebView 自己的
+  /// 英文错误页露出来（`onPageStarted` 时就换，WebView 还没画新页面）。
+  bool _retrying = false;
+
   /// WebView 自己的底色，跟着主题走，换页空档不闪白。
   Color? _background;
 
@@ -70,15 +74,18 @@ class _WebPageState extends ConsumerState<WebPage> {
             setState(() {
               _loadingUrl = url;
               _addressOpen = false;
-              _chrome = _chrome.restarted();
+              // 重试中不清 error：清了错误页就没了，WebView 会露出自己的错误页，
+              // 等 onPageFinished 新文档画出来再清。
+              if (!_retrying) _chrome = _chrome.restarted();
             });
           },
           onPageFinished: (url) async {
             final title = await _controller.getTitle();
             if (!mounted) return;
             setState(() {
+              _retrying = false;
               _url = url;
-              _chrome = _chrome.copyWith(progress: 100);
+              _chrome = _chrome.restarted().copyWith(progress: 100);
               if (title != null && title.trim().isNotEmpty) _pageTitle = title;
             });
             await _syncChrome();
@@ -141,7 +148,10 @@ class _WebPageState extends ConsumerState<WebPage> {
 
   void _fail(String message) {
     if (!mounted) return;
-    setState(() => _chrome = _chrome.withError(message));
+    setState(() {
+      _retrying = false;
+      _chrome = _chrome.withError(message);
+    });
   }
 
   /// 加载完成后量一次页面长度；只在页面切换时更新，滚动中不切换工具栏，
@@ -274,10 +284,16 @@ class _WebPageState extends ConsumerState<WebPage> {
     );
   }
 
-  /// 重试时不清 `error`：清掉后 WebView 会先画自己的英文错误页，等
-  /// `onPageStarted` 真正开始加载时再由它清，`ErrorState` 一直盖到那时。
+  /// 重试时保留错误态并换成加载遮罩：`ErrorState` 一撤，WebView 会先画自己
+  /// 的英文错误页，直到新文档真正画出来（`onPageFinished`）才该撤。
   void _reload() {
-    if (!_chrome.failed) setState(() => _chrome = _chrome.restarted());
+    setState(() {
+      if (_chrome.failed) {
+        _retrying = true;
+      } else {
+        _chrome = _chrome.restarted();
+      }
+    });
     _controller.reload();
   }
 
@@ -380,10 +396,14 @@ class _WebPageState extends ConsumerState<WebPage> {
                       if (_chrome.failed)
                         ColoredBox(
                           color: background,
-                          child: ErrorState(
-                            message: _chrome.error ?? '页面打不开',
-                            onRetry: _reload,
-                          ),
+                          child: _retrying
+                              ? const Center(
+                                  child: prism.ActivityIndicator.page(),
+                                )
+                              : ErrorState(
+                                  message: _chrome.error ?? '页面打不开',
+                                  onRetry: _reload,
+                                ),
                         ),
                     ],
                   ),
