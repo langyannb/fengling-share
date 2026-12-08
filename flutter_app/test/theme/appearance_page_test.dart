@@ -71,7 +71,7 @@ void main() {
 
     expect(controller.state.dockMode, DockMode.floating);
     final fixed = find.text('固定');
-    await tester.ensureVisible(fixed);
+    await tester.scrollUntilVisible(fixed, 300);
     await tester.pumpAndSettle();
     await tester.tap(fixed);
     await tester.pumpAndSettle();

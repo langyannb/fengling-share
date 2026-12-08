@@ -149,6 +149,8 @@ class AppDock extends StatelessWidget {
                 : destinations.length * _maxItemExtent + _barPadding * 4,
           ),
           child: SizedBox(
+            // 测试用：栏身（玻璃/纯色表面）的盒子，量几何不靠私有类型。
+            key: const ValueKey('dock-surface'),
             height: docked ? height + bottom : height,
             child: _DockSurface(
               docked: docked,

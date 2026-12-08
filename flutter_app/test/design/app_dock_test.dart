@@ -59,12 +59,19 @@ void main() {
       ),
     );
 
-    final rect = tester.getRect(find.byType(AppDock));
-    expect(rect.left, 21);
-    expect(rect.right, 800 - 21);
-    // 800×600、无安全区：离底 21dp，整条高度 = 阴影位 + 栏高 + 浮边。
-    expect(rect.bottom, 600 - 21);
-    expect(inset, AppDock.heightOf(tester.element(find.byType(AppDock))) + 21 + AppSpacing.md);
+    final surface = tester.getRect(find.byKey(const ValueKey('dock-surface')));
+    expect(surface.left, 21, reason: '左右各留 21dp 浮边');
+    expect(surface.right, 800 - 21);
+    // 800×600、无安全区：离底 21dp，栏身高度就是 62dp（+ 文字缩放）。
+    expect(surface.bottom, 600 - 21);
+    final height = AppDock.heightOf(tester.element(find.byType(AppDock)));
+    expect(surface.height, closeTo(height, 0.01));
+    expect(inset, height + 21 + AppSpacing.md);
+    // 整条脚占位再多一层阴影位，镜头抬升才不会被裁。
+    expect(
+      tester.getSize(find.byType(AppDock)).height,
+      closeTo(8 + height + 21, 0.01),
+    );
   });
 
   testWidgets('固定档：通栏贴底，安全区算进栏身，下方不留背景', (tester) async {
@@ -99,16 +106,16 @@ void main() {
       ),
     );
 
-    final rect = tester.getRect(find.byType(AppDock));
-    expect(rect.left, 0, reason: '通栏：左右没有浮边');
-    expect(rect.right, 800);
-    expect(rect.bottom, 600, reason: '贴底：栏身盖住安全区，下面不漏背景');
+    final surface = tester.getRect(find.byKey(const ValueKey('dock-surface')));
+    expect(surface.left, 0, reason: '通栏：左右没有浮边');
+    expect(surface.right, 800);
+    expect(surface.bottom, 600, reason: '贴底：栏身盖住安全区，下面不漏背景');
     expect(
-      rect.height,
+      surface.height,
       closeTo(height + 24, 0.01),
       reason: '栏高 + 安全区，没有多余浮边',
     );
-    expect(rect.top, closeTo(600 - height - 24, 0.01));
+    expect(surface.top, closeTo(600 - height - 24, 0.01));
     expect(inset, height + 24 + AppSpacing.md);
     expect(inset, greaterThanOrEqualTo(height + 24), reason: '内容不会被底栏压住');
   });
