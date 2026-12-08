@@ -2,6 +2,8 @@
 /// 页面只做状态搬运，规则可以直接测。
 library;
 
+import 'dart:convert';
+
 import '../download/apk_link.dart';
 
 /// 非 http(s) 链接归属的应用名（旧版 ExternalJumpDialog 的子集，不要删项）。
@@ -38,19 +40,38 @@ const _internalSchemes = {
   'javascript',
 };
 
-/// 下载意图的后缀；命中就进下载中心，`.apk` 额外带安装包 MIME。
+/// 明确的下载后缀：命中就直接进下载中心，不用再问服务器。
+///
+/// 这里只收「常见」的，不是白名单：没命中不等于不能下——后缀不明的链接会先发
+/// HEAD 看 `Content-Type`，不是 HTML 就按文件处理（[BrowserLinkKind.probe]）。
 const downloadEndings = {
-  '.apk',
-  '.apks',
-  '.xapk',
-  '.zip',
-  '.rar',
-  '.7z',
-  '.exe',
-  '.ipa',
-  '.dmg',
-  '.torrent',
+  // 安装包
+  '.apk', '.apks', '.xapk', '.exe', '.msi', '.dmg', '.pkg', '.ipa',
+  '.deb', '.rpm', '.appimage',
+  // 压缩包与镜像
+  '.zip', '.rar', '.7z', '.tar', '.gz', '.tgz', '.bz2', '.xz', '.zst',
+  '.iso', '.torrent',
+  // 图片
+  '.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.avif', '.heic',
+  '.ico', '.tif', '.tiff',
+  // 文档
+  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt',
+  '.md', '.csv', '.rtf', '.epub', '.mobi', '.azw3',
+  // 音视频；H5 播放器的播放列表与分片也算文件，别丢给 WebView 硬啃
+  '.mp3', '.m4a', '.aac', '.flac', '.wav', '.ogg', '.opus', '.mp4',
+  '.m4v', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.ts', '.m3u8',
+  // 字体
+  '.ttf', '.otf', '.woff', '.woff2',
 };
+
+/// 明确的网页后缀：这些直接当网页加载，不问服务器。
+const _webPageEndings = {
+  '.html', '.htm', '.xhtml', '.shtml',
+  '.php', '.asp', '.aspx', '.jsp', '.jspx', '.do',
+};
+
+/// 安装包的 MIME；下载中心按它给「安装」按钮。
+const apkMime = 'application/vnd.android.package-archive';
 
 /// 紧凑地址栏要显示的东西。
 class BrowserAddress {
@@ -85,8 +106,9 @@ String displayHostOf(String url) {
   return host.startsWith('www.') ? host.substring(4) : host;
 }
 
-/// 链接意图：页面自己加载 / APK 进下载中心 / 其它文件 / 交某个应用 / 未知 scheme。
-enum BrowserLinkKind { navigate, apk, download, externalApp, otherScheme }
+/// 链接意图：页面自己加载 / APK 进下载中心 / 其它文件 / 先问服务器再定 /
+/// 交某个应用 / 未知 scheme。
+enum BrowserLinkKind { navigate, apk, download, probe, externalApp, otherScheme }
 
 class BrowserLink {
   const BrowserLink(this.kind, [this.appName = '']);
@@ -103,12 +125,139 @@ bool isDownloadLink(String url) {
   return downloadEndings.any(path.endsWith);
 }
 
-/// 下载落盘用的文件名：取 URL 最后一段，替换掉非法字符；取不到用 [fallback]。
-String downloadFileNameOf(String url, {String fallback = 'download'}) {
+/// 是不是明确的网页（带网页后缀）。没有后缀不算网页：那种要先问服务器。
+bool isWebPageLink(String url) {
+  final path = (Uri.tryParse(url.trim())?.path ?? '').toLowerCase();
+  return _webPageEndings.any(path.endsWith);
+}
+
+/// `Content-Type` 的媒体类型：去掉 charset 部分，小写。
+String mediaTypeOf(String? contentType) =>
+    (contentType ?? '').split(';').first.trim().toLowerCase();
+
+/// HEAD 回来的结论：当网页，还是当文件。
+enum ProbeIntent { page, download }
+
+/// HEAD 的结论。判断不了时返回 null（超时、4xx/5xx、服务器没给类型），
+/// 调用方照网页加载——工具栏还有「下载此页」兜底，别把一个网页盖死。
+///
+/// 只有 HTML 算网页：图片、文档、音视频、octet-stream 都是文件。
+ProbeIntent? headIntentOf({required int? statusCode, String? contentType}) {
+  if (statusCode == null || statusCode >= 400) return null;
+  final type = mediaTypeOf(contentType);
+  if (type.isEmpty) return null;
+  return type.startsWith('text/html') || type.startsWith('application/xhtml')
+      ? ProbeIntent.page
+      : ProbeIntent.download;
+}
+
+/// 这个链接是不是安装包：看后缀，或看 HEAD 回来的类型（无后缀的直链）。
+bool isInstallableFile({required String url, String? mimeType}) =>
+    isApkLink(url) || mediaTypeOf(mimeType) == apkMime;
+
+/// HEAD 拿到的头，够判类型与起名。
+class HeadInfo {
+  const HeadInfo({required this.statusCode, this.contentType, this.disposition});
+
+  final int statusCode;
+  final String? contentType;
+  final String? disposition;
+
+  String get mimeType => mediaTypeOf(contentType);
+}
+
+/// 落盘文件名：`Content-Disposition` 的文件名优先（见 [fileNameFromDisposition]），
+/// 其次 URL 末段；名字没有后缀时按 MIME 补一个，最后才用 [fallback]。
+String downloadFileNameOf(
+  String url, {
+  String? disposition,
+  String? mimeType,
+  String fallback = 'download',
+}) {
+  final fromHeader = fileNameFromDisposition(disposition);
+  final fromUrl = _lastPathSegmentOf(url);
+  final name = sanitizeFileName(fromHeader ?? fromUrl ?? '');
+  if (name.isEmpty) return fallback;
+  if (name.contains('.')) return name;
+  final extension = extensionOfMime(mimeType);
+  return extension == null ? name : '$name$extension';
+}
+
+/// 从 `Content-Disposition` 取文件名：先 RFC 5987 的 `filename*`（自带编码，
+/// 中文名不会乱），再 `filename=`（http 包按 latin-1 读头，中文要还原一次）。
+String? fileNameFromDisposition(String? header) {
+  if (header == null || header.isEmpty) return null;
+  final extended = RegExp(
+    r"filename\*\s*=\s*([^']*)'[^']*'([^;]+)",
+    caseSensitive: false,
+  ).firstMatch(header);
+  if (extended != null) {
+    final decoded = _percentDecode(extended.group(2)!.trim());
+    if (decoded.isNotEmpty) return decoded;
+  }
+  final plain =
+      RegExp(
+        r'filename\s*=\s*"([^"]*)"',
+        caseSensitive: false,
+      ).firstMatch(header) ??
+      RegExp(r'filename\s*=\s*([^;]+)', caseSensitive: false).firstMatch(header);
+  final raw = plain?.group(1)?.trim();
+  if (raw == null || raw.isEmpty) return null;
+  return _decodeHeaderText(raw);
+}
+
+/// 文件名里不能出现的字符换成下划线，并砍掉路径部分（别让 `../` 跑出下载目录）。
+String sanitizeFileName(String name) => name
+    .split(RegExp(r'[\\/]'))
+    .last
+    .replaceAll(RegExp(r'[\x00-\x1F:*?"<>|]'), '_')
+    .trim();
+
+/// MIME 到后缀；对不上返回 null（不猜）。
+String? extensionOfMime(String? mimeType) =>
+    _mimeExtensions[mediaTypeOf(mimeType)];
+
+const _mimeExtensions = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'image/bmp': '.bmp',
+  'image/avif': '.avif',
+  'application/pdf': '.pdf',
+  'application/zip': '.zip',
+  'application/json': '.json',
+  apkMime: '.apk',
+  'audio/mpeg': '.mp3',
+  'audio/mp4': '.m4a',
+  'audio/aac': '.aac',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'text/plain': '.txt',
+};
+
+String? _lastPathSegmentOf(String url) {
   final segments = Uri.tryParse(url.trim())?.pathSegments ?? const <String>[];
-  if (segments.isEmpty) return fallback;
-  final name = segments.last.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
-  return name.isEmpty ? fallback : name;
+  return segments.isEmpty ? null : segments.last;
+}
+
+String _percentDecode(String value) {
+  try {
+    return Uri.decodeComponent(value);
+  } catch (_) {
+    return value;
+  }
+}
+
+/// 头是按 latin-1 读出来的：服务器发的 UTF-8 中文名会变成一串乱码字节，
+/// 这里按拉丁字节拼回 UTF-8；拼不出来（本来就是 ASCII 或非法序列）就原样返回。
+String _decodeHeaderText(String value) {
+  try {
+    return utf8.decode(latin1.encode(value));
+  } catch (_) {
+    return value;
+  }
 }
 
 BrowserLink classifyLink(String url) {
@@ -118,7 +267,9 @@ BrowserLink classifyLink(String url) {
   if (scheme == 'http' || scheme == 'https') {
     if (isApkLink(url)) return const BrowserLink(BrowserLinkKind.apk);
     if (isDownloadLink(url)) return const BrowserLink(BrowserLinkKind.download);
-    return const BrowserLink(BrowserLinkKind.navigate);
+    if (isWebPageLink(url)) return const BrowserLink(BrowserLinkKind.navigate);
+    // 后缀不明（没有后缀，或不在常见表里）：先 HEAD 问类型再定。
+    return const BrowserLink(BrowserLinkKind.probe);
   }
   if (_internalSchemes.contains(scheme)) {
     return const BrowserLink(BrowserLinkKind.navigate);
