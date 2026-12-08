@@ -473,9 +473,15 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
     final dragged = _dragging;
     _pressedIndex = null;
     _dragging = false;
-    _dropping = true;
     _lens.springTo((commit ? index : _index).toDouble(), _travelSpring);
-    _dropLift();
+    // 拖拽松手后才等镜头归位再收玻璃；轻点不等（上游连轻点也让它升满再落，
+    // 那样每次切页都会完整弹一次玻璃，比这一版原先的按下态重一档）。
+    _dropping = dragged;
+    if (dragged) {
+      _dropLift();
+    } else {
+      _lift.springTo(0, _liftSpring);
+    }
     // 轻点由各格的 GestureDetector 提交；只有拖拽在这里提交，免得选两次。
     if (commit && dragged && index != widget.selectedIndex) {
       widget.onSelected(index);
