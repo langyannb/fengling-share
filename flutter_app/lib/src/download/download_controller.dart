@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'download_channel.dart';
+import 'download_file_kind.dart';
 import 'download_task.dart';
 import 'install_gate.dart';
 
@@ -156,6 +157,13 @@ class DownloadController extends ChangeNotifier {
 
   Future<InstallOutcome> install(DownloadTask task) =>
       _platform.install(task.id);
+
+  /// 交给系统打开；解析 MIME 的顺序在 [openMimeTypeOf]。
+  Future<bool> open(DownloadTask task) => _platform.open(
+    task.id,
+    mimeType: openMimeTypeOf(mimeType: task.mimeType, fileName: task.fileName),
+    path: task.filePath,
+  );
 
   Future<void> openInstallSettings() => _platform.openInstallSettings();
 

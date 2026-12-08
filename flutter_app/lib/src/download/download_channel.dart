@@ -54,6 +54,12 @@ abstract class DownloadPlatform {
 
   Future<InstallOutcome> install(int id);
 
+  /// 用系统「打开方式」打开已完成的任务（图片/视频/压缩包/文档等）。
+  /// [mimeType] 传下载时记下的 Content-Type 或按后缀推出的值，
+  /// [path] 用于旧版记录（它的 id 不在系统 DownloadManager 里）。
+  /// 返回 false 表示系统里没有能打开它的应用。
+  Future<bool> open(int id, {String mimeType = '', String path = ''});
+
   Future<bool> canInstall();
 
   /// 这些包名里装了任意一个就返回 true。原生层不在（桌面 / 单测）时按已安装处理，
@@ -129,6 +135,15 @@ class MethodChannelDownloadPlatform implements DownloadPlatform {
       '${map['message'] ?? (status == InstallStatus.error ? '安装失败' : '')}',
     );
   }
+
+  @override
+  Future<bool> open(int id, {String mimeType = '', String path = ''}) async =>
+      await _invoke('open', {
+        'id': id,
+        'mimeType': mimeType,
+        'path': path,
+      }) ==
+      true;
 
   @override
   Future<bool> canInstall() async => await _invoke('canInstall') == true;

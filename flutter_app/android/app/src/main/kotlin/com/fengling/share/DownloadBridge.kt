@@ -90,6 +90,7 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 "cancel" -> simple(result) { manager?.remove(idOf(call)) }
                 "remove" -> simple(result) { manager?.remove(idOf(call)) }
                 "install" -> install(idOf(call), result)
+                "open" -> result.success(openFile(call))
                 "canInstall" -> result.success(canInstall())
                 // 网盘引导：没装目标 App 就先引导下载它（Android 11+ 要在 manifest 里声明 <queries>）。
                 "isInstalled" -> {
@@ -356,6 +357,33 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 mapOf("status" to "error", "message" to "没有能安装这个安装包的应用")
             },
         )
+    }
+
+    /**
+     * 非 APK 文件交给系统「打开方式」：FileProvider 出 content:// URI，
+     * MIME 优先用下载时记下的 Content-Type（Dart 侧已按后缀兜底）。
+     * 返回 false 表示文件不在 / 系统里没有应用能接这个类型。
+     */
+    private fun openFile(call: MethodCall): Boolean {
+        val given = call.argument<String>("path")?.trim().orEmpty()
+        val file = given.takeIf { it.isNotEmpty() }?.let(::File)?.takeIf { it.exists() }
+            ?: fileOf(idOf(call))?.takeIf { it.exists() }
+            ?: return false
+        val type = call.argument<String>("mimeType")?.takeIf { it.isNotBlank() }
+            ?: mimeOf(file.name)
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            activity.startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, type)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                },
+            )
+        }.isSuccess
     }
 
     private fun openInstallSettings() {
