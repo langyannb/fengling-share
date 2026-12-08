@@ -89,12 +89,9 @@ class _AboutBody extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     final about = data.about;
     final noticeText = _plainText(data.notice.content);
-    final website = about.website.trim().isEmpty
-        ? AboutPage.repository
-        : about.website.trim();
-    final feedback = about.feedback.trim().isEmpty
-        ? '${AboutPage.repository}/issues'
-        : about.feedback.trim();
+    // 服务端 website 目前是 link3.cc，在 WebView 里打不开（301 + 错误页），
+    // 主页还没准备好就不留死链；源码与反馈都走 GitHub。
+    final feedback = '${AboutPage.repository}/issues';
     final community = <(IconData, String, String)>[
       if (about.qqGroup.trim().isNotEmpty)
         (CupertinoIcons.person_2, 'QQ 群', about.qqGroup.trim()),
@@ -118,13 +115,6 @@ class _AboutBody extends StatelessWidget {
         SettingsGroup(
           title: '链接',
           children: [
-            SettingsRow(
-              icon: CupertinoIcons.globe,
-              title: '项目主页',
-              subtitle: website.replaceFirst(RegExp(r'^https?://'), ''),
-              subtitleMaxLines: 1,
-              onTap: () => _open(context, website, '项目主页'),
-            ),
             SettingsRow(
               icon: CupertinoIcons.tags,
               title: '源码仓库',
