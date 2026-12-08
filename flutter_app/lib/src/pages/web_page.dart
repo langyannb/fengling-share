@@ -36,6 +36,9 @@ class WebPage extends ConsumerStatefulWidget {
 class _WebPageState extends ConsumerState<WebPage> {
   late final WebViewController _controller;
   late String _url = widget.url;
+
+  /// 正在加载的主文档地址；`WebResourceRequest` 只有 uri，靠它区分主文档与子资源。
+  String _loadingUrl = '';
   String? _pageTitle;
 
   BrowserChrome _chrome = const BrowserChrome();
@@ -62,9 +65,10 @@ class _WebPageState extends ConsumerState<WebPage> {
             if (!mounted) return;
             setState(() => _chrome = _chrome.copyWith(progress: progress));
           },
-          onPageStarted: (_) {
+          onPageStarted: (url) {
             if (!mounted) return;
             setState(() {
+              _loadingUrl = url;
               _addressOpen = false;
               _chrome = _chrome.restarted();
             });
@@ -85,7 +89,9 @@ class _WebPageState extends ConsumerState<WebPage> {
             setState(() => _url = url);
           },
           onHttpError: (error) {
-            if (error.request?.isForMainFrame != true) return;
+            // 只有主文档自己返回 4xx/5xx 才算页面失败；图片/脚本的 404 不打扰用户。
+            final uri = error.request?.uri.toString() ?? '';
+            if (uri.isEmpty || uri != _loadingUrl) return;
             _fail('服务器返回 ${error.response?.statusCode ?? 0}');
           },
           onWebResourceError: (error) {
