@@ -26,6 +26,7 @@ class ThemeSettingsStore {
   static const keyGlassQuality = 'theme_glass_quality';
   static const keyPureBlack = 'theme_pure_black';
   static const keyTabAnimation = 'theme_tab_animation';
+  static const keyDockMode = 'dock_mode';
 
   static const legacyKeys = [
     keyMode,
@@ -55,6 +56,7 @@ class ThemeSettingsStore {
       style: style,
       pureBlack: pureBlack,
       tabAnimation: TabAnimation.fromName(_prefs.getString(keyTabAnimation)),
+      dockMode: DockMode.fromName(_prefs.getString(keyDockMode)),
       enableBlur: blur,
       useDynamicColor: dynamicColor,
       glassQuality: quality,
@@ -71,6 +73,7 @@ class ThemeSettingsStore {
     await _prefs.setString(keyGlassQuality, state.glassQuality.name);
     await _prefs.setBool(keyPureBlack, state.pureBlack);
     await _prefs.setString(keyTabAnimation, state.tabAnimation.name);
+    await _prefs.setString(keyDockMode, state.dockMode.name);
   }
 
   /// 只补 Flutter 侧还没有的 key，已有值绝不覆盖；通道缺失时安静跳过。

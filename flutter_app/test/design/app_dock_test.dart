@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fengling_share/src/design/components/app_dock.dart';
+import 'package:fengling_share/src/design/tokens.dart';
+import 'package:fengling_share/src/theme/theme_state.dart';
 
 Widget _wrap(Widget child) => MediaQuery(
   data: const MediaQueryData(size: Size(800, 600)),
@@ -37,6 +39,80 @@ List<String> _haptics() {
 }
 
 void main() {
+  testWidgets('悬浮档：左右留 21dp、离底留边，留白算满整条底栏', (tester) async {
+    late double inset;
+    await tester.pumpWidget(
+      _wrap(
+        Builder(
+          builder: (context) {
+            inset = AppDock.insetOf(context);
+            return Align(
+              alignment: Alignment.bottomCenter,
+              child: AppDock(
+                destinations: _destinations,
+                selectedIndex: 0,
+                onSelected: (_) {},
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(find.byType(AppDock));
+    expect(rect.left, 21);
+    expect(rect.right, 800 - 21);
+    // 800×600、无安全区：离底 21dp，整条高度 = 阴影位 + 栏高 + 浮边。
+    expect(rect.bottom, 600 - 21);
+    expect(inset, AppDock.heightOf(tester.element(find.byType(AppDock))) + 21 + AppSpacing.md);
+  });
+
+  testWidgets('固定档：通栏贴底，安全区算进栏身，下方不留背景', (tester) async {
+    late double inset;
+    late double height;
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(800, 600),
+          padding: EdgeInsets.only(bottom: 24),
+        ),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: DockModeScope(
+            mode: DockMode.docked,
+            child: Builder(
+              builder: (context) {
+                inset = AppDock.insetOf(context);
+                height = AppDock.heightOf(context);
+                return Align(
+                  alignment: Alignment.bottomCenter,
+                  child: AppDock(
+                    destinations: _destinations,
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final rect = tester.getRect(find.byType(AppDock));
+    expect(rect.left, 0, reason: '通栏：左右没有浮边');
+    expect(rect.right, 800);
+    expect(rect.bottom, 600, reason: '贴底：栏身盖住安全区，下面不漏背景');
+    expect(
+      rect.height,
+      closeTo(height + 24, 0.01),
+      reason: '栏高 + 安全区，没有多余浮边',
+    );
+    expect(rect.top, closeTo(600 - height - 24, 0.01));
+    expect(inset, height + 24 + AppSpacing.md);
+    expect(inset, greaterThanOrEqualTo(height + 24), reason: '内容不会被底栏压住');
+  });
+
   testWidgets('按住拖拽跨格时给触觉反馈，松手吸附到手指下的格', (tester) async {
     final picked = <int>[];
     await tester.pumpWidget(

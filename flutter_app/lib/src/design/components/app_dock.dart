@@ -19,6 +19,7 @@ import 'package:prism_ui/hct/hct.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../theme/glass.dart';
+import '../../theme/theme_state.dart';
 import '../../theme/tokens.dart';
 import 'unread_badge.dart';
 
@@ -87,6 +88,9 @@ _fourSpread = (rest: 40 / 3, reach: 40, most: 22, loose: 28, slack: 82);
 
 /// 悬浮底栏：62dp 胶囊、左右 21dp、镜头跨格滑动（400ms / bounce 0.15），
 /// 按住左右拖拽时镜头跟手、松手吸附到最近的格。
+///
+/// 布局有两档（[DockMode]）：悬浮是上面这套；固定档通栏贴底、栏身盖住底部安全区，
+/// 顶上一条分隔。镜头、弹簧、玻璃参数两档共用，不因布局改动。
 class AppDock extends StatelessWidget {
   const AppDock({
     super.key,
@@ -107,35 +111,64 @@ class AppDock extends StatelessWidget {
   static double _bottomMarginOf(BuildContext context) =>
       math.max(_edgeMargin, MediaQuery.paddingOf(context).bottom);
 
-  /// 列表滚到底要留的空白：整条底栏 + 一点呼吸。
+  static bool _dockedOf(BuildContext context) =>
+      DockModeScope.of(context) == DockMode.docked;
+
+  /// 列表滚到底要留的空白：整条底栏（含底部安全区）+ 一点呼吸。
   static double insetOf(BuildContext context) =>
-      heightOf(context) + _bottomMarginOf(context) + AppSpacing.md;
+      heightOf(context) +
+      (_dockedOf(context)
+          ? MediaQuery.paddingOf(context).bottom
+          : _bottomMarginOf(context)) +
+      AppSpacing.md;
 
   @override
   Widget build(BuildContext context) {
     final height = heightOf(context);
+    final docked = _dockedOf(context);
+    final scheme = prism.Theme.of(context).colorScheme;
+    final bottom = docked
+        ? MediaQuery.paddingOf(context).bottom
+        : _bottomMarginOf(context);
+    // 固定档贴底通栏：不留浮边、不留阴影位，顶上那条分隔就是栏身的边。
+    final room = docked ? 0.0 : _shadowRoom;
     final bar = Padding(
       padding: EdgeInsets.fromLTRB(
-        _edgeMargin,
-        _shadowRoom,
-        _edgeMargin,
-        _bottomMarginOf(context),
+        docked ? 0 : _edgeMargin,
+        room,
+        docked ? 0 : _edgeMargin,
+        docked ? 0 : bottom,
       ),
       child: Center(
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            maxWidth: destinations.length >= _fullWidthCount
+            maxWidth: docked
+                ? double.infinity
+                : destinations.length >= _fullWidthCount
                 ? _widestPhone - _edgeMargin * 2
                 : destinations.length * _maxItemExtent + _barPadding * 4,
           ),
           child: SizedBox(
-            height: height,
+            height: docked ? height + bottom : height,
             child: _DockSurface(
-              child: _DockBar(
-                destinations: destinations,
-                selectedIndex: selectedIndex,
-                onSelected: onSelected,
-              ),
+              docked: docked,
+              // 固定档栏身压到屏幕底边，顶上补一条分隔；悬浮档自己就是一块浮片。
+              hairline: docked ? scheme.outlineVariant : null,
+              child: docked
+                  // 安全区算在栏身里，图标文字仍在 62dp 的内容高度里居中。
+                  ? Padding(
+                      padding: EdgeInsets.only(bottom: bottom),
+                      child: _DockBar(
+                        destinations: destinations,
+                        selectedIndex: selectedIndex,
+                        onSelected: onSelected,
+                      ),
+                    )
+                  : _DockBar(
+                      destinations: destinations,
+                      selectedIndex: selectedIndex,
+                      onSelected: onSelected,
+                    ),
             ),
           ),
         ),
@@ -143,10 +176,28 @@ class AppDock extends StatelessWidget {
     );
     return SizedBox(
       width: double.infinity,
-      height: _shadowRoom + height + _bottomMarginOf(context),
+      height: room + height + bottom,
       child: RepaintBoundary(child: LayoutBuilder(builder: (_, _) => bar)),
     );
   }
+}
+
+/// 底栏布局从根节点下发：页面只算底部留白，不用一路传控制器。
+class DockModeScope extends InheritedWidget {
+  const DockModeScope({
+    super.key,
+    required this.mode,
+    required super.child,
+  });
+
+  final DockMode mode;
+
+  static DockMode of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<DockModeScope>()?.mode ??
+      DockMode.floating;
+
+  @override
+  bool updateShouldNotify(DockModeScope oldWidget) => mode != oldWidget.mode;
 }
 
 /// 玻璃三档：无=纯色、标准=轻模糊、极致=强模糊 + 折射。
@@ -154,9 +205,15 @@ class AppDock extends StatelessWidget {
 /// shader 可用时交给 prism 的 LiquidGlass（它按 quality 把 haze/折射降级）；
 /// shader 不可用时用 BackdropFilter 自己做两级模糊，保证三档仍然肉眼可分。
 class _DockSurface extends StatelessWidget {
-  const _DockSurface({required this.child});
+  const _DockSurface({
+    required this.child,
+    required this.docked,
+    this.hairline,
+  });
 
   final Widget child;
+  final bool docked;
+  final Color? hairline;
 
   @override
   Widget build(BuildContext context) {
@@ -164,33 +221,44 @@ class _DockSurface extends StatelessWidget {
     final mode = GlassModeScope.modeOf(context);
     final quality = prism.LiquidGlassScope.qualityOf(context);
     final ultra = quality == prism.LiquidGlassQuality.ultra;
-    switch (mode) {
-      case GlassMode.shader:
-        return prism.LiquidGlass(
-          style: _pillStyle(scheme, standard: !ultra),
-          shadows: _dockShadows(scheme),
-          child: child,
-        );
-      case GlassMode.fallback:
-        return _FrostedSurface(
-          blur: ultra ? 18 : 8,
-          tint: prism.SurfaceLevel.card
-              .colorOf(scheme)
-              .withValues(alpha: ultra ? .72 : .88),
-          rim: ultra ? .9 : .5,
-          shadows: _dockShadows(scheme),
-          child: child,
-        );
-      case GlassMode.off:
-        return DecoratedBox(
-          decoration: ShapeDecoration(
-            color: prism.SurfaceLevel.floatingOf(scheme).colorOf(scheme),
-            shape: prism.AppShape.full,
-            shadows: _dockShadows(scheme),
-          ),
-          child: child,
-        );
-    }
+    final radius = docked
+        ? BorderRadius.zero
+        : BorderRadius.circular(AppRadii.pill);
+    final surface = switch (mode) {
+      GlassMode.shader => prism.LiquidGlass(
+        style: _pillStyle(scheme, standard: !ultra),
+        borderRadius: radius,
+        shadows: docked ? const [] : _dockShadows(scheme),
+        child: child,
+      ),
+      GlassMode.fallback => _FrostedSurface(
+        radius: radius,
+        blur: ultra ? 18 : 8,
+        tint: prism.SurfaceLevel.card
+            .colorOf(scheme)
+            .withValues(alpha: ultra ? .72 : .88),
+        rim: ultra ? .9 : .5,
+        shadows: docked ? const [] : _dockShadows(scheme),
+        child: child,
+      ),
+      GlassMode.off => DecoratedBox(
+        decoration: ShapeDecoration(
+          color: prism.SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+          shape: docked ? prism.AppShape.none : prism.AppShape.full,
+          shadows: docked ? const [] : _dockShadows(scheme),
+        ),
+        child: child,
+      ),
+    };
+    final hairline = this.hairline;
+    if (hairline == null) return surface;
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: hairline, width: 1)),
+      ),
+      child: surface,
+    );
   }
 }
 
@@ -247,6 +315,7 @@ prism.LiquidGlassStyle _lensStyle(
 
 class _FrostedSurface extends StatelessWidget {
   const _FrostedSurface({
+    required this.radius,
     required this.blur,
     required this.tint,
     required this.rim,
@@ -254,6 +323,7 @@ class _FrostedSurface extends StatelessWidget {
     required this.child,
   });
 
+  final BorderRadius radius;
   final double blur;
   final Color tint;
   final double rim;
@@ -263,7 +333,7 @@ class _FrostedSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final shape = BorderRadius.circular(AppRadii.pill);
+    final shape = radius;
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: shape, boxShadow: shadows),
       child: ClipRRect(
