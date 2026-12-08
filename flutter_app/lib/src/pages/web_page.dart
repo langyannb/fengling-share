@@ -240,7 +240,7 @@ class _WebPageState extends ConsumerState<WebPage> {
         }
         final ok = await _confirmExternal(
           title: '打开 $app？',
-          message: '要离开风铃分享，用 $app 打开这个链接。',
+          message: '要离开风铃分享，用 $app打开这个链接。',
           url: request.url,
         );
         if (ok) await _launchExternal(request.url);

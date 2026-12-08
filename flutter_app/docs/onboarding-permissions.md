@@ -81,3 +81,10 @@
 - 华为测试机上已装 `com.UCMobile`（19.3.2.1568），所以「未装 UC」的卡片在它上面不会
   出现；要验这条需要一个没装 UC 的设备（或临时卸载 UC），不擅自卸用户的 App。
 - 权限页的「自启动」只有入口没有状态，任何第三方都没法查询。
+- 上机实测修掉的坑：下载中心的 `COLUMN_LOCAL_URI` 是百分号编码（中文文件名会变成
+  `UC%E6%B5%8F%E8%A7%88%E5%99%A8.apk`），原来直接 `removePrefix("file://")` 得到
+  不存在的路径，点安装只报「安装包不存在」。改为按 URI 解析（`Uri.parse(...).path`），
+  列表与安装两处共用 `filePathOf`。
+- 华为 EMUI 10 的「自启动」厂商页（`StartupNormalAppListActivity`）连 shell 都被
+  `HwActivityManagerService` 拦，跳转按设计退到应用详情页；华为安装器在「继续安装」
+  之后还有自己的「正在查验」流程，属于系统侧，不在本 App 范围内。
