@@ -14,7 +14,6 @@ import 'package:video_player/video_player.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
-import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
@@ -520,63 +519,61 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
         ),
       );
     }
-    return ScrollGlassWatcher(
-      child: Stack(
-        children: [
-          ListView.builder(
-            controller: _scroll,
-            reverse: true,
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.page,
-              AppSpacing.sm,
-              AppSpacing.page,
-              AppSpacing.sm,
-            ),
-            itemCount: entries.length + 1,
-            itemBuilder: (context, index) {
-              if (index == entries.length) return _olderLoader(context);
-              final position = entries.length - 1 - index;
-              final entry = entries[position];
-              final previous = position > 0 ? entries[position - 1] : null;
-              final time = chatEntryTime(entry);
-              final dayChanged = chatNeedsDayDivider(
-                time,
-                previous == null ? null : chatEntryTime(previous),
-              );
-              return ChatMessageRow(
-                key: entry.id > 0
-                    ? _rowKeys.putIfAbsent(entry.id, GlobalKey.new)
-                    : null,
-                entry: entry,
-                myId: _chat.myId,
-                dayLabel: dayChanged && time != null
-                    ? chatDayLabel(time)
-                    : null,
-                showUnreadDivider:
-                    _unreadAnchorId != null && entry.id == _unreadAnchorId,
-                highlighted: entry.id != 0 && entry.id == _highlightId,
-                showTime: chatNeedsTime(entry, previous),
-                menuBuilder: (_) => _messageMenu(entry),
-                onQuoteTap: _jumpToQuote,
-                onRetry: () => _chat.retry(entry.clientMsgId),
-                onRecall: () => _confirmRecall(entry.id),
-                onImage: _openImage,
-                onVideo: _openVideo,
-              );
-            },
+    return Stack(
+      children: [
+        ListView.builder(
+          controller: _scroll,
+          reverse: true,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.sm,
+            AppSpacing.page,
+            AppSpacing.sm,
           ),
-          if (!_atBottom)
-            Positioned(
-              right: AppSpacing.md,
-              bottom: AppSpacing.md,
-              child: _JumpToBottomButton(
-                count: _hiddenNew,
-                onTap: _scrollToBottom,
-              ),
+          itemCount: entries.length + 1,
+          itemBuilder: (context, index) {
+            if (index == entries.length) return _olderLoader(context);
+            final position = entries.length - 1 - index;
+            final entry = entries[position];
+            final previous = position > 0 ? entries[position - 1] : null;
+            final time = chatEntryTime(entry);
+            final dayChanged = chatNeedsDayDivider(
+              time,
+              previous == null ? null : chatEntryTime(previous),
+            );
+            return ChatMessageRow(
+              key: entry.id > 0
+                  ? _rowKeys.putIfAbsent(entry.id, GlobalKey.new)
+                  : null,
+              entry: entry,
+              myId: _chat.myId,
+              dayLabel: dayChanged && time != null
+                  ? chatDayLabel(time)
+                  : null,
+              showUnreadDivider:
+                  _unreadAnchorId != null && entry.id == _unreadAnchorId,
+              highlighted: entry.id != 0 && entry.id == _highlightId,
+              showTime: chatNeedsTime(entry, previous),
+              menuBuilder: (_) => _messageMenu(entry),
+              onQuoteTap: _jumpToQuote,
+              onRetry: () => _chat.retry(entry.clientMsgId),
+              onRecall: () => _confirmRecall(entry.id),
+              onImage: _openImage,
+              onVideo: _openVideo,
+            );
+          },
+        ),
+        if (!_atBottom)
+          Positioned(
+            right: AppSpacing.md,
+            bottom: AppSpacing.md,
+            child: _JumpToBottomButton(
+              count: _hiddenNew,
+              onTap: _scrollToBottom,
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 

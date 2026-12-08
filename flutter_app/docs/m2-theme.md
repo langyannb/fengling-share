@@ -71,9 +71,24 @@
 - 探测只在 `bootstrap()` 执行一次，结果交给 `ThemeController`；UI 不重试。
 - `GlassModeScope` 把 mode + capability 暴露给页面；`prism.LiquidGlassScope`
   只在 shader 路径开启。
-- fallback 是静态半透明渐变 + 圆角 + 白色边框高光 + 阴影，不是关掉效果。
+- fallback 是真 `BackdropFilter` 模糊 + 主题色半透明面（浅色 `surfaceContainer`、
+  深色 `surfaceContainerHigh`）+ `outlineVariant` 细边 + 阴影，不是关掉效果，也不再
+  用 `surfaceBright` + 白边那层发白的膜。
+- `off`（画质「无」）是 `surfaceContainerHigh` 主题色面，仍然从主题取色，不是白色。
 - 强制降级：页内“调试：强制 glassMode=fallback”，或构建时
   `--dart-define=GLASS_MODE=fallback`。
+
+### 外观不能由手指动作决定
+
+玻璃面只允许因为**画质档位 / 设备能力**换，不允许因为滚动、按压、回弹换。曾经的
+`ScrollGlassWatcher` / `ScrollGlassScope`（滚动中退纯色、停手 160ms 恢复）已经整条删除：
+它让卡片在滑动时闪一下、滑到顶/底停在纯色上，手指一动就换面，用户体感是“玻璃坏了”。
+排查这类“闪一下”时：
+
+- 只读 logcat 就能确认当前走的哪条路：`[dock] glass <shader|fallback|off>/<ultra|standard> enabled=…`；
+- 外观页的「无」是**一键生效、无法撤销提示**的开关（`enable_blur=false`），误触会让整场
+  玻璃直接关掉，卡片采样标准差塌到 0，很像“玻璃突然没了”。改外观页时要注意这里；
+- `AppCard` / 群组左滑行都只看档位，不看滚动状态。
 
 ## 设置迁移
 

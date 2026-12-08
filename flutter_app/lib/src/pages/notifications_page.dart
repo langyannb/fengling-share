@@ -10,7 +10,6 @@ import '../browse/widgets/dialogs.dart' show messageOf, showMessage;
 import '../design/components/app_dock.dart';
 import '../design/components/app_card.dart';
 import '../design/components/content_list_row.dart';
-import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
 import '../models/notification.dart';
 import '../models/pm.dart';
@@ -88,53 +87,51 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
       );
     }
     final items = controller.items;
-    return ScrollGlassWatcher(
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.axis == Axis.vertical &&
-              notification.metrics.extentAfter < 240) {
-            controller.loadMore();
-          }
-          return false;
-        },
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
-          ),
-          slivers: [
-            CupertinoSliverRefreshControl(onRefresh: controller.refresh),
-            if (items.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(
-                  label: '还没有通知',
-                  description: '系统消息、群聊提醒和中奖通知会出现在这里。',
-                ),
-              )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.page,
-                  AppSpacing.sm,
-                  AppSpacing.page,
-                  0,
-                ),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    if (index >= items.length) return null;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.card),
-                      child: _dismissible(context, controller, items[index]),
-                    );
-                  }, childCount: items.length),
-                ),
-              ),
-            SliverToBoxAdapter(child: _footer(context, controller)),
-            SliverToBoxAdapter(
-              child: SizedBox(height: AppDock.insetOf(context)),
-            ),
-          ],
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical &&
+            notification.metrics.extentAfter < 240) {
+          controller.loadMore();
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
         ),
+        slivers: [
+          CupertinoSliverRefreshControl(onRefresh: controller.refresh),
+          if (items.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                label: '还没有通知',
+                description: '系统消息、群聊提醒和中奖通知会出现在这里。',
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.sm,
+                AppSpacing.page,
+                0,
+              ),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  if (index >= items.length) return null;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.card),
+                    child: _dismissible(context, controller, items[index]),
+                  );
+                }, childCount: items.length),
+              ),
+            ),
+          SliverToBoxAdapter(child: _footer(context, controller)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: AppDock.insetOf(context)),
+          ),
+        ],
       ),
     );
   }

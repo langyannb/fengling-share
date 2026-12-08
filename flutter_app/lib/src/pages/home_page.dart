@@ -14,7 +14,6 @@ import '../design/components/app_dock.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart' as design;
-import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
@@ -99,130 +98,128 @@ class _HomePageState extends ConsumerState<HomePage> {
     final hasMore = apps.length < feed.apps.length;
     final categories = topCategories(feed.categories);
     final featured = featuredApps(feed.apps);
-    return ScrollGlassWatcher(
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        slivers: [
-          CupertinoSliverRefreshControl(onRefresh: _refresh),
-          SliverList.list(
-            children: [
-              const SizedBox(height: AppSpacing.xs),
-              _Masthead(
-                appCount: feed.apps.length,
-                categoryCount: categories.length,
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      slivers: [
+        CupertinoSliverRefreshControl(onRefresh: _refresh),
+        SliverList.list(
+          children: [
+            const SizedBox(height: AppSpacing.xs),
+            _Masthead(
+              appCount: feed.apps.length,
+              categoryCount: categories.length,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.page,
               ),
-              const SizedBox(height: AppSpacing.md),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.page,
-                ),
-                child: _SearchEntry(
-                  onTap: () => widget.onOpenCategory(0),
-                ),
+              child: _SearchEntry(
+                onTap: () => widget.onOpenCategory(0),
               ),
-              if (feed.banners.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.lg),
-                _BannerCarousel(
-                  banners: feed.banners,
-                  onOpenApp: _openApp,
-                  onOpenUrl: _openUrl,
-                ),
-              ],
-              if (categories.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.section),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.page,
-                  ),
-                  child: SectionTitle('分类', trailing: '${categories.length} 个'),
-                ),
-                _CategoryRail(
-                  categories: categories,
-                  onSelected: widget.onOpenCategory,
-                ),
-              ],
-              if (featured.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.section),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.page,
-                  ),
-                  child: SectionTitle('精选', trailing: '${featured.length} 个'),
-                ),
-                _FeaturedRail(
-                  items: featured,
-                  onOpen: _openFeaturedApp,
-                  heroScope: _featuredHeroScope,
-                ),
-              ],
+            ),
+            if (feed.banners.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.lg),
+              _BannerCarousel(
+                banners: feed.banners,
+                onOpenApp: _openApp,
+                onOpenUrl: _openUrl,
+              ),
+            ],
+            if (categories.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.section),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.page,
                 ),
-                child: SectionTitle('全部软件', trailing: '${feed.apps.length} 个'),
+                child: SectionTitle('分类', trailing: '${categories.length} 个'),
               ),
+              _CategoryRail(
+                categories: categories,
+                onSelected: widget.onOpenCategory,
+              ),
+            ],
+            if (featured.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.section),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.page,
                 ),
-                child: apps.isEmpty
-                    ? const SizedBox(
-                        height: 260,
-                        child: EmptyState(
-                          label: '还没有软件',
-                          description: '管理员上架后会出现在这里，下拉可以刷新。',
-                        ),
-                      )
-                    : Column(
-                        children: [
-                          StaggerList(
-                            children: [
-                              for (final item in apps)
-                                StoreAppRow(
-                                  item: item,
-                                  heroScope: _heroScope,
-                                  onPressed: () => _openApp(item.id),
-                                ),
-                            ],
-                          ),
-                          if (hasMore)
-                            Center(
-                              child: prism.TonalButton(
-                                label:
-                                    '加载更多 · 还有 ${feed.apps.length - apps.length} 个',
-                                onPressed: () => setState(
-                                  () => _shown = nextRevealCount(
-                                    feed.apps.length,
-                                    _shown,
-                                    pageSize: _pageSize,
-                                  ),
-                                ),
-                              ),
-                            )
-                          else
-                            Center(
-                              child: Text(
-                                '已经到底了',
-                                style: prism.AppTextStyle.caption1
-                                    .of(context)
-                                    .copyWith(
-                                      color: prism.Theme.of(context)
-                                          .colorScheme
-                                          .onSurfaceVariant,
-                                    ),
-                              ),
-                            ),
-                          SizedBox(height: AppDock.insetOf(context)),
-                        ],
-                      ),
+                child: SectionTitle('精选', trailing: '${featured.length} 个'),
+              ),
+              _FeaturedRail(
+                items: featured,
+                onOpen: _openFeaturedApp,
+                heroScope: _featuredHeroScope,
               ),
             ],
-          ),
-        ],
-      ),
+            const SizedBox(height: AppSpacing.section),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.page,
+              ),
+              child: SectionTitle('全部软件', trailing: '${feed.apps.length} 个'),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.page,
+              ),
+              child: apps.isEmpty
+                  ? const SizedBox(
+                      height: 260,
+                      child: EmptyState(
+                        label: '还没有软件',
+                        description: '管理员上架后会出现在这里，下拉可以刷新。',
+                      ),
+                    )
+                  : Column(
+                      children: [
+                        StaggerList(
+                          children: [
+                            for (final item in apps)
+                              StoreAppRow(
+                                item: item,
+                                heroScope: _heroScope,
+                                onPressed: () => _openApp(item.id),
+                              ),
+                          ],
+                        ),
+                        if (hasMore)
+                          Center(
+                            child: prism.TonalButton(
+                              label:
+                                  '加载更多 · 还有 ${feed.apps.length - apps.length} 个',
+                              onPressed: () => setState(
+                                () => _shown = nextRevealCount(
+                                  feed.apps.length,
+                                  _shown,
+                                  pageSize: _pageSize,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          Center(
+                            child: Text(
+                              '已经到底了',
+                              style: prism.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(
+                                    color: prism.Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                            ),
+                          ),
+                        SizedBox(height: AppDock.insetOf(context)),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

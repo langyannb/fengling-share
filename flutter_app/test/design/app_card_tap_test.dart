@@ -4,14 +4,12 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:fengling_share/src/browse/widgets/app_card.dart';
 import 'package:fengling_share/src/design/components/app_card.dart';
-import 'package:fengling_share/src/design/components/scroll_glass.dart';
 import 'package:fengling_share/src/localization.dart';
 import 'package:fengling_share/src/models/app_item.dart';
 import 'package:fengling_share/src/theme/glass.dart';
 
-/// 轻点必须一次就提交：滚动降级（玻璃 → 纯色）可以随时发生在按下与抬起
-/// 之间，卡的命中结构不能跟着换。
-Widget _app(Widget home) => prism.PrismApp(
+/// 卡片的外观只跟画质档位有关：滚动、惯性、回弹都不得把它换成纯色。
+Widget _app(Widget home, {GlassMode mode = GlassMode.shader}) => prism.PrismApp(
   locale: const Locale('zh', 'CN'),
   localizationsDelegates: const [AppUiLocalizations.delegate],
   supportedLocales: const [Locale('zh', 'CN')],
@@ -21,59 +19,28 @@ Widget _app(Widget home) => prism.PrismApp(
     isMobile: true,
     child: child!,
   ),
-  home: home,
-);
-
-class _Flip extends StatefulWidget {
-  const _Flip({super.key, required this.onTap, this.scrolling = false});
-
-  final VoidCallback onTap;
-  final bool scrolling;
-
-  @override
-  State<_Flip> createState() => FlipState();
-}
-
-class FlipState extends State<_Flip> {
-  late bool scrolling = widget.scrolling;
-
-  void toggle() => setState(() => scrolling = !scrolling);
-
-  @override
-  Widget build(BuildContext context) => GlassModeScope(
-    mode: GlassMode.shader,
+  home: GlassModeScope(
+    mode: mode,
     capability: const GlassCapability(
       shaderSupported: true,
       shaderLoaded: true,
       reason: 'test',
     ),
     forced: false,
-    child: ScrollGlassScope(
-      scrolling: scrolling,
-      child: Center(
-        child: SizedBox(
-          width: 320,
-          height: 96,
-          child: AppCard(
-            onTap: widget.onTap,
-            child: const Center(child: Text('卡片')),
-          ),
-        ),
-      ),
-    ),
-  );
-}
+    child: home,
+  ),
+);
 
-AppItem _item() => const AppItem(
-  id: 4242,
+AppItem _item(int id) => AppItem(
+  id: id,
   categoryId: 1,
-  name: '测试软件',
+  name: '测试软件 $id',
   icon: '',
   version: '1.0.0',
   description: '',
-  screenshots: [],
+  screenshots: const [],
   contributorQq: null,
-  packageName: 'com.test.app',
+  packageName: 'com.test.app$id',
   downloadCount: 0,
   rating: 0,
   sortOrder: 0,
@@ -94,75 +61,118 @@ class _NextPage extends StatelessWidget {
   const _NextPage();
 
   @override
-  Widget build(BuildContext context) =>
-      const Center(child: Text('详情页'));
+  Widget build(BuildContext context) => const Center(child: Text('详情页'));
 }
 
+Finder _glassInFirstCard() => find.descendant(
+  of: find.byType(AppCard).first,
+  matching: find.byType(prism.LiquidGlass),
+);
+
+Finder _flatInFirstCard() => find.descendant(
+  of: find.byType(AppCard).first,
+  matching: find.byType(prism.Card),
+);
+
+/// 长列表：够长才滚得动，回弹也需要可滚动范围。
+Widget _list({VoidCallback? onPressed}) => CustomScrollView(
+  physics: const AlwaysScrollableScrollPhysics(
+    parent: BouncingScrollPhysics(),
+  ),
+  slivers: [
+    SliverList.list(
+      children: [
+        for (var i = 0; i < 14; i++)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Builder(
+              builder: (context) => StoreAppRow(
+                item: _item(i),
+                onPressed: onPressed ?? () {},
+              ),
+            ),
+          ),
+      ],
+    ),
+  ],
+);
+
 void main() {
-  testWidgets('玻璃降级到纯色发生在按下与抬起之间，轻点仍要提交', (tester) async {
-    final key = GlobalKey<FlipState>();
-    var taps = 0;
-    await tester.pumpWidget(_app(_Flip(key: key, onTap: () => taps++)));
+  testWidgets('滚动中卡片保持玻璃，不会闪成纯色', (tester) async {
+    await tester.pumpWidget(_app(_list()));
     await tester.pumpAndSettle();
+    expect(_glassInFirstCard(), findsOneWidget);
 
-    final gesture = await tester.startGesture(tester.getCenter(find.text('卡片')));
-    await tester.pump(const Duration(milliseconds: 60));
-    key.currentState!.toggle();
-    await tester.pump();
+    final gesture = await tester.startGesture(const Offset(195, 700));
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // 滚动进行中（手指还没抬起）
+    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsNothing);
+
     await gesture.up();
-    await tester.pump(const Duration(milliseconds: 20));
+    // 惯性滑动中
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsNothing);
 
-    expect(taps, 1);
+    // 停下之后
+    await tester.pumpAndSettle();
+    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsNothing);
   });
 
-  testWidgets('纯色恢复成玻璃发生在按下与抬起之间，轻点仍要提交', (tester) async {
-    final key = GlobalKey<FlipState>();
-    var taps = 0;
-    await tester.pumpWidget(
-      _app(_Flip(key: key, onTap: () => taps++, scrolling: true)),
-    );
+  testWidgets('滑到顶回弹（overscroll）不改变外观', (tester) async {
+    await tester.pumpWidget(_app(_list()));
     await tester.pumpAndSettle();
 
-    final gesture = await tester.startGesture(tester.getCenter(find.text('卡片')));
-    await tester.pump(const Duration(milliseconds: 60));
-    key.currentState!.toggle();
-    await tester.pump();
-    await gesture.up();
-    await tester.pump(const Duration(milliseconds: 20));
+    // 已经在顶部，继续往下拉制造 overscroll。
+    final gesture = await tester.startGesture(const Offset(195, 400));
+    for (var i = 0; i < 8; i++) {
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsNothing);
 
-    expect(taps, 1);
+    // 松手回弹中
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsNothing);
+  });
+
+  testWidgets('画质「无」时是稳定的平面，不随滚动变化', (tester) async {
+    await tester.pumpWidget(_app(_list(), mode: GlassMode.off));
+    await tester.pumpAndSettle();
+    expect(_flatInFirstCard(), findsOneWidget);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -160));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
   });
 
   testWidgets('列表里一次轻点就进入下一页', (tester) async {
     await tester.pumpWidget(
       _app(
-        ScrollGlassWatcher(
-          child: CustomScrollView(
-            slivers: [
-              SliverList.list(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Builder(
-                      builder: (context) => StoreAppRow(
-                        item: _item(),
-                        onPressed: () => prism.BaseNavigator.push(
-                          context,
-                          const _NextPage(),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+        Builder(
+          builder: (context) => _list(
+            onPressed: () =>
+                prism.BaseNavigator.push(context, const _NextPage()),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('测试软件'));
+    await tester.tap(find.text('测试软件 0'));
     await tester.pumpAndSettle();
 
     expect(find.text('详情页'), findsOneWidget);

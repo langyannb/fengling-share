@@ -8,7 +8,6 @@ import '../auth/require_auth.dart';
 import '../design/components/app_card.dart';
 import '../design/components/app_dock.dart';
 import '../design/components/content_list_row.dart';
-import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
 import '../design/components/unread_badge.dart';
 import '../design/motion/fade_in_image_box.dart';
@@ -53,57 +52,55 @@ class PmConversationsList extends ConsumerWidget {
       );
     }
     final items = controller.items;
-    return ScrollGlassWatcher(
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (notification) {
-          if (notification.metrics.axis == Axis.vertical &&
-              notification.metrics.extentAfter < 240) {
-            controller.loadMore();
-          }
-          return false;
-        },
-        child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(
-            parent: BouncingScrollPhysics(),
-          ),
-          slivers: [
-            CupertinoSliverRefreshControl(onRefresh: controller.refresh),
-            if (items.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: EmptyState(label: '还没有私聊', description: '收到的私信会出现在这里。'),
-              )
-            else
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.page,
-                    AppSpacing.sm,
-                    AppSpacing.page,
-                    0,
-                  ),
-                  child: StaggerList(
-                    children: [
-                      for (final conversation in items)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            bottom: AppSpacing.card,
-                          ),
-                          child: _PmConversationRow(
-                            conversation: conversation,
-                            onTap: () => _open(context, ref, conversation),
-                          ),
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical &&
+            notification.metrics.extentAfter < 240) {
+          controller.loadMore();
+        }
+        return false;
+      },
+      child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        slivers: [
+          CupertinoSliverRefreshControl(onRefresh: controller.refresh),
+          if (items.isEmpty)
+            const SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(label: '还没有私聊', description: '收到的私信会出现在这里。'),
+            )
+          else
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.page,
+                  AppSpacing.sm,
+                  AppSpacing.page,
+                  0,
+                ),
+                child: StaggerList(
+                  children: [
+                    for (final conversation in items)
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: AppSpacing.card,
                         ),
-                    ],
-                  ),
+                        child: _PmConversationRow(
+                          conversation: conversation,
+                          onTap: () => _open(context, ref, conversation),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            SliverToBoxAdapter(child: _footer(context, controller)),
-            SliverToBoxAdapter(
-              child: SizedBox(height: AppDock.insetOf(context)),
             ),
-          ],
-        ),
+          SliverToBoxAdapter(child: _footer(context, controller)),
+          SliverToBoxAdapter(
+            child: SizedBox(height: AppDock.insetOf(context)),
+          ),
+        ],
       ),
     );
   }

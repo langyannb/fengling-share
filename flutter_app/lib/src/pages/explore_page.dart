@@ -15,7 +15,6 @@ import '../browse/widgets/app_card.dart' show StoreAppRow;
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart' as design;
-import '../design/components/scroll_glass.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../design/motion/stagger_list.dart';
@@ -235,20 +234,18 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
             ),
           ),
           Expanded(
-            child: ScrollGlassWatcher(
-              child: CustomScrollView(
-                controller: _scroll,
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                slivers: [
-                  CupertinoSliverRefreshControl(onRefresh: _refresh),
-                  SliverToBoxAdapter(child: _historyArea()),
-                  SliverToBoxAdapter(
-                    child: _levelArea(categories, apps),
-                  ),
-                ],
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
               ),
+              slivers: [
+                CupertinoSliverRefreshControl(onRefresh: _refresh),
+                SliverToBoxAdapter(child: _historyArea()),
+                SliverToBoxAdapter(
+                  child: _levelArea(categories, apps),
+                ),
+              ],
             ),
           ),
         ],
