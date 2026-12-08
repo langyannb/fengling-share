@@ -103,6 +103,7 @@ void main() {
     final key = GlobalKey<FlipState>();
     var taps = 0;
     await tester.pumpWidget(_app(_Flip(key: key, onTap: () => taps++)));
+    await tester.pumpAndSettle();
 
     final gesture = await tester.startGesture(tester.getCenter(find.text('卡片')));
     await tester.pump(const Duration(milliseconds: 60));
@@ -120,6 +121,7 @@ void main() {
     await tester.pumpWidget(
       _app(_Flip(key: key, onTap: () => taps++, scrolling: true)),
     );
+    await tester.pumpAndSettle();
 
     final gesture = await tester.startGesture(tester.getCenter(find.text('卡片')));
     await tester.pump(const Duration(milliseconds: 60));
