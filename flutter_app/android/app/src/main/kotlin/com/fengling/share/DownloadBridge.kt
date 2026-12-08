@@ -160,7 +160,7 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
             text(DownloadManager.COLUMN_LOCAL_URI).substringAfterLast('/').ifBlank { "下载文件" }
         }
         val localUri = text(DownloadManager.COLUMN_LOCAL_URI)
-        val filePath = localUri.removePrefix("file://")
+        val filePath = filePathOf(localUri)
         val status = number(DownloadManager.COLUMN_STATUS).toInt()
         return mapOf(
             "id" to id,
@@ -376,10 +376,19 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
             if (!cursor.moveToFirst()) return null
             val index = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
             val uri = if (index < 0) "" else cursor.getString(index).orEmpty()
-            val path = uri.removePrefix("file://")
+            val path = filePathOf(uri)
             return if (path.isEmpty()) null else File(path)
         }
         return null
+    }
+
+    /**
+     * `COLUMN_LOCAL_URI` 是百分号编码的 URI（文件名带中文时是 `...UC%E6%B5%8F%E8%A7%88%E5%99%A8.apk`），
+     * 直接去掉 `file://` 会得到一个不存在的路径，安装就会报「安装包不存在」。按 URI 解析回真路径。
+     */
+    private fun filePathOf(localUri: String): String {
+        if (!localUri.startsWith("file://")) return ""
+        return runCatching { Uri.parse(localUri).path }.getOrNull().orEmpty()
     }
 
     // ---------------- 存储 ----------------
