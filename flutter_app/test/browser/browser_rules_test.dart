@@ -1,0 +1,218 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:fengling_share/src/browser/browser_rules.dart';
+
+void main() {
+  group('地址栏', () {
+    test('https 显示去掉 www. 的域名并带锁', () {
+      final address = BrowserAddress.of(
+        'https://www.lanzou.com/s/abc?sign=1#top',
+      );
+      expect(address.host, 'lanzou.com');
+      expect(address.secure, isTrue);
+      expect(address.label, 'lanzou.com');
+    });
+
+    test('http 不带锁，子域名原样保留', () {
+      final address = BrowserAddress.of('http://pan.example.test/a.zip');
+      expect(address.host, 'pan.example.test');
+      expect(address.secure, isFalse);
+    });
+
+    test('没有域名时退回整条 URL，空 URL 是加载中', () {
+      expect(BrowserAddress.of('about:blank').label, 'about:blank');
+      expect(BrowserAddress.of('').label, '加载中…');
+      expect(displayHostOf(''), '');
+      expect(displayHostOf('not a url'), '');
+    });
+  });
+
+  group('链接意图', () {
+    test('http(s) 页面自己加载', () {
+      expect(
+        classifyLink('https://pan.example.test/s/abc').kind,
+        BrowserLinkKind.navigate,
+      );
+    });
+
+    test('APK 直链进下载中心，忽略 query', () {
+      final link = classifyLink('https://example.test/a.apk?sign=1&t=2');
+      expect(link.kind, BrowserLinkKind.apk);
+    });
+
+    test('其它下载后缀交系统浏览器', () {
+      for (final url in [
+        'https://example.test/a.zip',
+        'https://example.test/a.7Z?x=1',
+        'https://example.test/a.exe',
+        'https://example.test/a.torrent',
+        'https://example.test/a.xapk',
+      ]) {
+        expect(classifyLink(url).kind, BrowserLinkKind.download, reason: url);
+      }
+    });
+
+    test('页面内联内容不弹确认', () {
+      for (final url in [
+        'blob:https://example.test/1234',
+        'data:text/html,<b>x</b>',
+        'javascript:void(0)',
+        'about:blank',
+      ]) {
+        expect(classifyLink(url).kind, BrowserLinkKind.navigate, reason: url);
+      }
+    });
+
+    test('外链 scheme 给出应用名', () {
+      expect(classifyLink('weixin://dl/business').appName, '微信');
+      expect(classifyLink('mqqapi://card/show').appName, 'QQ');
+      expect(classifyLink('alipays://platformapi').appName, '支付宝');
+      expect(classifyLink('mailto:a@b.test').appName, '电子邮件');
+      expect(classifyLink('tel:10086').appName, '电话');
+    });
+
+    test('不认识的非 http(s) 交系统处理', () {
+      expect(classifyLink('ftp://example.test/a').kind, BrowserLinkKind.otherScheme);
+      expect(
+        classifyLink('intent://scan/#Intent;scheme=zxing;end').kind,
+        BrowserLinkKind.otherScheme,
+      );
+      expect(classifyLink('').kind, BrowserLinkKind.navigate);
+      expect(classifyLink('not a url').kind, BrowserLinkKind.navigate);
+    });
+
+    test('下载判断只看 path 后缀', () {
+      expect(isDownloadLink('https://example.test/dl/a.ZIP?x=1'), isTrue);
+      expect(isDownloadLink('https://example.test/s/abc?file=a.zip'), isFalse);
+      expect(isDownloadLink('https://example.test/s/abc'), isFalse);
+    });
+
+    test('落盘文件名取 URL 末段并去掉非法字符', () {
+      expect(
+        downloadFileNameOf('https://example.test/dl/%E9%A3%8E.zip?sign=1'),
+        '风.zip',
+      );
+      expect(downloadFileNameOf('https://example.test/'), 'download');
+      expect(downloadFileNameOf(''), 'download');
+      expect(
+        downloadFileNameOf('https://example.test/a.apk', fallback: 'x.apk'),
+        'a.apk',
+      );
+    });
+  });
+
+  group('返回', () {
+    test('能后退时系统返回仍然关闭浏览器', () {
+      const chrome = BrowserChrome(progress: 100, canGoBack: true);
+      expect(chrome.backAction, BrowserBackAction.closeBrowser);
+      // 网页内后退只在工具栏里，不占系统返回。
+      expect(chrome.canGoBackInPage, isTrue);
+    });
+
+    test('没有历史、失败时也是关闭', () {
+      expect(
+        const BrowserChrome(progress: 100).backAction,
+        BrowserBackAction.closeBrowser,
+      );
+      expect(
+        const BrowserChrome(error: '打不开').backAction,
+        BrowserBackAction.closeBrowser,
+      );
+    });
+  });
+
+  group('进度与外壳', () {
+    test('进度决定加载态与首屏态', () {
+      const start = BrowserChrome();
+      expect(start.loading, isTrue);
+      expect(start.booting, isTrue);
+      expect(start.fraction, 0);
+
+      const midway = BrowserChrome(progress: 40);
+      expect(midway.loading, isTrue);
+      expect(midway.booting, isFalse);
+      expect(midway.fraction, 0.4);
+
+      const done = BrowserChrome(progress: 100);
+      expect(done.loading, isFalse);
+      expect(done.booting, isFalse);
+      expect(done.fraction, 1);
+    });
+
+    test('进度越界钳在 0..1', () {
+      expect(const BrowserChrome(progress: 120).fraction, 1);
+      expect(const BrowserChrome(progress: -5).fraction, 0);
+    });
+
+    test('工具栏只在能后退/前进或页面可滚时出现', () {
+      expect(const BrowserChrome(progress: 100).showToolbar, isFalse);
+      expect(
+        const BrowserChrome(progress: 100, canGoBack: true).showToolbar,
+        isTrue,
+      );
+      expect(
+        const BrowserChrome(progress: 100, canGoForward: true).showToolbar,
+        isTrue,
+      );
+      expect(
+        const BrowserChrome(progress: 100, scrollable: true).showToolbar,
+        isTrue,
+      );
+    });
+
+    test('失败收尾进度并顶掉工具栏', () {
+      const failed = BrowserChrome(progress: 40, canGoBack: true);
+      final next = failed.withError('打不开这个页面（-2）');
+      expect(next.failed, isTrue);
+      expect(next.error, '打不开这个页面（-2）');
+      expect(next.loading, isFalse);
+      expect(next.booting, isFalse);
+      expect(next.showToolbar, isFalse);
+      expect(next.canGoBackInPage, isFalse);
+      expect(next.canGoBack, isTrue, reason: '历史还在，重试后还能用');
+    });
+
+    test('重新加载清掉错误，保留历史', () {
+      final restarted = const BrowserChrome(
+        error: '服务器返回 502',
+        canGoBack: true,
+      ).restarted();
+      expect(restarted.failed, isFalse);
+      expect(restarted.loading, isTrue);
+      expect(restarted.booting, isTrue);
+      expect(restarted.canGoBack, isTrue);
+    });
+
+    test('copyWith 保留错误，只改给出的字段', () {
+      const chrome = BrowserChrome(progress: 30, error: 'x');
+      final next = chrome.copyWith(canGoForward: true);
+      expect(next.error, 'x');
+      expect(next.canGoForward, isTrue);
+      expect(next.progress, 30);
+    });
+  });
+
+  test('滚动探测结果各平台都认', () {
+    expect(scrollableFromProbe(true), isTrue);
+    expect(scrollableFromProbe(1), isTrue);
+    expect(scrollableFromProbe('"true"'), isTrue);
+    expect(scrollableFromProbe('true'), isTrue);
+    expect(scrollableFromProbe(false), isFalse);
+    expect(scrollableFromProbe(0), isFalse);
+    expect(scrollableFromProbe('false'), isFalse);
+    expect(scrollableFromProbe(null), isFalse);
+  });
+
+  test('UA 去掉 WebView 标记且 Mobile 只出现一次', () {
+    const webviewUa =
+        'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 '
+        '(KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+    final ua = browserUserAgentOf(webviewUa);
+    expect(ua.contains('; wv'), isFalse);
+    expect(ua.contains('Version/4.0'), isFalse);
+    expect('Mobile'.allMatches(ua).length, 1);
+
+    final tablet = browserUserAgentOf('Mozilla/5.0 (Linux; Android 14) Chrome/120');
+    expect(tablet.endsWith(' Mobile'), isTrue);
+  });
+}

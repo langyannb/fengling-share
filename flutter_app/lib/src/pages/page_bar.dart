@@ -23,12 +23,16 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   const PageBar({
     super.key,
     this.title,
+    this.titleWidget,
     this.leading,
     this.actions = const [],
     this.titleStyle,
   });
 
   final String? title;
+
+  /// 自绘标题（内置浏览器的地址栏）；给了就不再用 [title]。
+  final Widget? titleWidget;
   final Widget? leading;
   final List<Widget> actions;
 
@@ -41,9 +45,10 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final title = this.title;
+    final titleWidget = this.titleWidget;
     final titleStyle = this.titleStyle;
     return prism.AppBar(
-      title: title == null ? null : Text(title),
+      title: titleWidget ?? (title == null ? null : Text(title)),
       leading: leading,
       actions: actions,
       centerTitle: false,

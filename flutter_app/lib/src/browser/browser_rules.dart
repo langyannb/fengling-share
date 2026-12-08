@@ -1,0 +1,225 @@
+/// 内置浏览器的全部判断都在这里：地址展示、链接意图、返回、进度、工具栏可见性。
+/// 页面只做状态搬运，规则可以直接测。
+library;
+
+import '../download/apk_link.dart';
+
+/// 非 http(s) 链接归属的应用名（旧版 ExternalJumpDialog 的子集，不要删项）。
+const externalSchemes = <String, String>{
+  'uclink': 'UC 浏览器',
+  'ucbrowser': 'UC 浏览器',
+  'weixin': '微信',
+  'wechat': '微信',
+  'mqq': 'QQ',
+  'mqqapi': 'QQ',
+  'mqqwpa': 'QQ',
+  'mqqopensdkapi': 'QQ',
+  'alipay': '支付宝',
+  'alipays': '支付宝',
+  'taobao': '淘宝',
+  'bilibili': '哔哩哔哩',
+  'baiduboxapp': '百度',
+  'thunder': '迅雷',
+  'mailto': '电子邮件',
+  'tel': '电话',
+  'sms': '短信',
+};
+
+/// 页面自己该加载的 scheme：http(s) 与页面内联内容，其余一律交系统。
+const _internalSchemes = {
+  'http',
+  'https',
+  'about',
+  'data',
+  'blob',
+  'javascript',
+};
+
+/// 下载意图的后缀；命中就进下载中心，`.apk` 额外带安装包 MIME。
+const downloadEndings = {
+  '.apk',
+  '.apks',
+  '.xapk',
+  '.zip',
+  '.rar',
+  '.7z',
+  '.exe',
+  '.ipa',
+  '.dmg',
+  '.torrent',
+};
+
+/// 紧凑地址栏要显示的东西。
+class BrowserAddress {
+  const BrowserAddress({
+    required this.url,
+    required this.host,
+    required this.secure,
+  });
+
+  factory BrowserAddress.of(String url) {
+    final scheme = (Uri.tryParse(url.trim())?.scheme ?? '').toLowerCase();
+    return BrowserAddress(
+      url: url,
+      host: displayHostOf(url),
+      secure: scheme == 'https',
+    );
+  }
+
+  final String url;
+  final String host;
+
+  /// https 才显示锁；http 显示警示。
+  final bool secure;
+
+  /// 地址栏文案：域名优先，非 http(s) 的页面退回整条 URL。
+  String get label => host.isNotEmpty ? host : (url.isEmpty ? '加载中…' : url);
+}
+
+/// 域名。真实可注册域名要公共后缀表，不为它加依赖，只去掉 `www.`。
+String displayHostOf(String url) {
+  final host = Uri.tryParse(url.trim())?.host ?? '';
+  return host.startsWith('www.') ? host.substring(4) : host;
+}
+
+/// 链接意图：页面自己加载 / APK 进下载中心 / 其它文件 / 交某个应用 / 未知 scheme。
+enum BrowserLinkKind { navigate, apk, download, externalApp, otherScheme }
+
+class BrowserLink {
+  const BrowserLink(this.kind, [this.appName = '']);
+
+  final BrowserLinkKind kind;
+
+  /// [BrowserLinkKind.externalApp] 时是要拉起的应用名。
+  final String appName;
+}
+
+/// 是不是下载链接：只看 path 后缀，忽略 query 与大小写。
+bool isDownloadLink(String url) {
+  final path = (Uri.tryParse(url.trim())?.path ?? '').toLowerCase();
+  return downloadEndings.any(path.endsWith);
+}
+
+/// 下载落盘用的文件名：取 URL 最后一段，替换掉非法字符；取不到用 [fallback]。
+String downloadFileNameOf(String url, {String fallback = 'download'}) {
+  final segments = Uri.tryParse(url.trim())?.pathSegments ?? const <String>[];
+  if (segments.isEmpty) return fallback;
+  final name = segments.last.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').trim();
+  return name.isEmpty ? fallback : name;
+}
+
+BrowserLink classifyLink(String url) {
+  final uri = Uri.tryParse(url.trim());
+  final scheme = (uri?.scheme ?? '').toLowerCase();
+  if (scheme.isEmpty) return const BrowserLink(BrowserLinkKind.navigate);
+  if (scheme == 'http' || scheme == 'https') {
+    if (isApkLink(url)) return const BrowserLink(BrowserLinkKind.apk);
+    if (isDownloadLink(url)) return const BrowserLink(BrowserLinkKind.download);
+    return const BrowserLink(BrowserLinkKind.navigate);
+  }
+  if (_internalSchemes.contains(scheme)) {
+    return const BrowserLink(BrowserLinkKind.navigate);
+  }
+  final app = externalSchemes[scheme];
+  if (app != null) return BrowserLink(BrowserLinkKind.externalApp, app);
+  return const BrowserLink(BrowserLinkKind.otherScheme);
+}
+
+/// 系统返回与左上角返回唯一可能的结果：关浏览器。
+///
+/// 旧 Kotlin 版在 `BackHandler` 里 `goBack()`，结果返回键先退网页、退完才回 App；
+/// 这里不再有第二种结果，网页内后退只走底部工具栏（[BrowserChrome.canGoBackInPage]）。
+enum BrowserBackAction { closeBrowser }
+
+/// 浏览器外壳状态。页面持有一份，测试直接构造。
+class BrowserChrome {
+  const BrowserChrome({
+    this.progress = 0,
+    this.canGoBack = false,
+    this.canGoForward = false,
+    this.scrollable = false,
+    this.error,
+  });
+
+  /// 0..100，来自 `NavigationDelegate.onProgress`。
+  final int progress;
+  final bool canGoBack;
+  final bool canGoForward;
+
+  /// 页面比视口长（加载完成时用 JS 量一次，滚动中不再改，避免 WebView 反复重排）。
+  final bool scrollable;
+
+  /// 主文档打不开时的文案，null 表示正常。
+  final String? error;
+
+  bool get failed => error != null;
+  bool get loading => !failed && progress < 100;
+
+  /// 还没画出第一屏：用轻量加载态盖住空白。
+  bool get booting => !failed && progress < 10;
+
+  double get fraction => progress.clamp(0, 100) / 100;
+
+  /// 底部工具栏只在用得上时出现：能后退/前进，或者页面比屏幕长。
+  bool get showToolbar => !failed && (canGoBack || canGoForward || scrollable);
+
+  /// 网页内后退只由工具栏按钮触发。
+  bool get canGoBackInPage => canGoBack && !failed;
+
+  /// 返回键的行为，不随网页历史变化。
+  BrowserBackAction get backAction => BrowserBackAction.closeBrowser;
+
+  BrowserChrome copyWith({
+    int? progress,
+    bool? canGoBack,
+    bool? canGoForward,
+    bool? scrollable,
+  }) => BrowserChrome(
+    progress: progress ?? this.progress,
+    canGoBack: canGoBack ?? this.canGoBack,
+    canGoForward: canGoForward ?? this.canGoForward,
+    scrollable: scrollable ?? this.scrollable,
+    error: error,
+  );
+
+  /// 主文档失败：进度收尾，错误页顶掉网页。
+  BrowserChrome withError(String message) => BrowserChrome(
+    canGoBack: canGoBack,
+    canGoForward: canGoForward,
+    scrollable: scrollable,
+    error: message,
+  );
+
+  /// 重新加载：清错误，从 0 重新走进度。
+  BrowserChrome restarted() => BrowserChrome(
+    canGoBack: canGoBack,
+    canGoForward: canGoForward,
+    scrollable: scrollable,
+  );
+}
+
+/// 页面是否比视口长（`runJavaScriptReturningResult` 的表达式）。
+const scrollableProbe =
+    'document.documentElement.scrollHeight > window.innerHeight + 1';
+
+/// 探测结果各平台回 bool / 'true' / 1，统一成 bool。
+bool scrollableFromProbe(Object? raw) {
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  final text = raw?.toString().replaceAll('"', '').trim().toLowerCase();
+  return text == 'true' || text == '1';
+}
+
+/// 去掉 WebView 的 `; wv` 与 `Version/4.0`，并保证 `Mobile` 只出现一次。
+///
+/// 部分网盘按 UA 判定「不是浏览器」后返回残缺页面；旧版 WebViewScreen 同样处理过。
+String browserUserAgentOf(String userAgent) {
+  final ua = userAgent
+      .replaceAll('; wv', '')
+      .replaceAll(' Version/4.0', '')
+      .replaceAll('Version/4.0 ', '')
+      .replaceAll('Version/4.0', '')
+      .replaceAll('  ', ' ')
+      .trim();
+  return ua.contains('Mobile') ? ua : '$ua Mobile';
+}
