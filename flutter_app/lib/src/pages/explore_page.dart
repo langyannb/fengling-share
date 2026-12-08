@@ -665,9 +665,9 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
         ),
       );
     }
-    return const Padding(
+    return Padding(
       padding: EdgeInsets.only(bottom: AppDock.insetOf(context)),
-      child: SizedBox(
+      child: const SizedBox(
         height: 300,
         child: BrowseEmptyView(
           label: '这个分类还没有软件',
