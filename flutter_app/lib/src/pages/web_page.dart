@@ -62,6 +62,9 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// WebView 自己的底色，跟着主题走，换页空档不闪白。
   Color? _background;
 
+  /// 正在处理一次返回（`canGoBack` 走平台通道，期间不再接第二次）。
+  bool _handlingBack = false;
+
   @override
   void initState() {
     super.initState();
@@ -321,19 +324,26 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 历史每次现问，不看 [_chrome] 的缓存值——网盘页在页面内跳转不换文档，
   /// 缓存值停在加载完成那一刻。
   Future<void> _handleBack() async {
-    var canGoBack = false;
+    // 问历史要过一次平台通道：这期间再来一次返回不再排一次队，免得连环退。
+    if (_handlingBack) return;
+    _handlingBack = true;
     try {
-      canGoBack = await _controller.canGoBack();
-    } catch (_) {
-      canGoBack = false;
+      var canGoBack = false;
+      try {
+        canGoBack = await _controller.canGoBack();
+      } catch (_) {
+        canGoBack = false;
+      }
+      if (backActionOf(canGoBack: canGoBack, failed: _chrome.failed) ==
+          BrowserBackAction.goBackInPage) {
+        await _controller.goBack();
+        return;
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } finally {
+      _handlingBack = false;
     }
-    if (backActionOf(canGoBack: canGoBack, failed: _chrome.failed) ==
-        BrowserBackAction.goBackInPage) {
-      await _controller.goBack();
-      return;
-    }
-    if (!mounted) return;
-    Navigator.of(context).pop();
   }
 
   /// 左上角关闭：直接关页面，不走网页历史，也不受 [PopScope] 拦截
@@ -474,8 +484,13 @@ class _WebPageState extends ConsumerState<WebPage> {
     );
     return PopScope(
       // 返回一律先问本页：WebView 有历史就退网页，没有才关掉回原页。
-      // 所以这里是常拦（`canPop: false`），浏览器这一段没有预测返回预览：
-      // 返回被本页消费成网页后退，不是路由转场，没有可跟手的动画。
+      //
+      // `canPop: false` 同时把 prism 的拖拽返回关掉了：`ModalRoute.popGestureEnabled`
+      // 见到 `popGestureDisabled` 就为 false，`DragBackRouteMixin` 连指针都不收。
+      // 这一页必须这样——WebView 是平台视图，不参加 Flutter 的手势竞技场，
+      // prism 那个横向识别器是场上唯一的选手，横向漂移只要够就把它判成返回，
+      // 上下滑动时手指画个弧就可能在滚动的同时把页面 pop 掉。
+      // 代价是浏览器这一段没有预测返回预览：返回被本页消费掉了，不是路由转场。
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
