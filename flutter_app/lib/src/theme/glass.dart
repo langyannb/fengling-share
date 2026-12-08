@@ -116,8 +116,8 @@ class GlassModeScope extends InheritedWidget {
       forced != oldWidget.forced;
 }
 
-/// 只换数值、不换外观的样式微调：参数全部显式抄一遍，避免以后 prism 加字段时
-/// 静默丢值（少了就编译不过，比默认值悄悄生效好）。
+/// 档位的样式：只换数值，不换渲染路径。参数全部显式抄一遍，避免以后 prism
+/// 加字段时静默丢值（少了就编译不过，比默认值悄悄生效好）。
 prism.LiquidGlassStyle _tunedStyle(
   prism.LiquidGlassStyle s, {
   required double refraction,
@@ -144,8 +144,6 @@ prism.LiquidGlassStyle _tunedStyle(
   hairline: s.hairline,
   hairlineSide: s.hairlineSide,
 );
-
-double _lerp(double from, double to, double t) => from + (to - from) * t;
 
 /// 演示页的玻璃卡片。
 ///
@@ -186,36 +184,10 @@ class GlassSurface extends StatelessWidget {
           bevel: ultra ? 20 : 10,
           blur: ultra ? 2.5 : 2.2,
         );
-        final scrolling =
-            Scrollable.maybeOf(context)?.position.isScrollingNotifier;
-        if (scrolling == null) {
-          return prism.LiquidGlass(
-            style: resting,
-            borderRadius: corners,
-            child: padded,
-          );
-        }
-        // 滚动中只降参数（折射/斜面/模糊），仍是同一条 shader 路径、同一个
-        // widget 类型，数值平滑过渡；外观不换面，所以不会闪。
-        return ValueListenableBuilder<bool>(
-          valueListenable: scrolling,
-          builder: (context, active, _) => TweenAnimationBuilder<double>(
-            tween: Tween<double>(end: active ? 1 : 0),
-            duration: AppMotion.exit,
-            curve: AppMotion.fade,
-            builder: (context, t, _) => prism.LiquidGlass(
-              style: t == 0
-                  ? resting
-                  : _tunedStyle(
-                      resting,
-                      refraction: _lerp(resting.refraction, 14, t),
-                      bevel: _lerp(resting.bevel, 6, t),
-                      blur: _lerp(resting.blur, 1.6, t),
-                    ),
-              borderRadius: corners,
-              child: padded,
-            ),
-          ),
+        return prism.LiquidGlass(
+          style: resting,
+          borderRadius: corners,
+          child: padded,
         );
       case GlassMode.off:
         // 画质「无」：一块实心度高的主题色表面，仍然带一点透，不是白色。

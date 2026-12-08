@@ -71,7 +71,12 @@ class _ShellPageState extends ConsumerState<ShellPage> {
         SystemNavigator.pop();
       },
       child: prism.PrismScaffold(
-        bar: PageBar(title: _titles[_index]),
+        // 首页不给固定栏：标题放在会随着内容滚走的 masthead 里，顶部只留状态栏，
+        // 免得同一句「风铃分享」出现两次、还白占一条 52dp 的固定高度。
+        bar: PageBar(
+          title: _index == 0 ? null : _titles[_index],
+          height: _index == 0 ? 0 : prism.pageToolbarHeight,
+        ),
         // 键盘弹起时底栏让位：它浮在内容上，会把分类网格挤到只剩一截。
         footHidden: MediaQuery.viewInsetsOf(context).bottom > 0,
         body: _TabStack(
