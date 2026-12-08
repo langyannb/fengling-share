@@ -28,6 +28,7 @@ import '../download/download_providers.dart';
 import '../models/app_detail.dart';
 import '../models/app_item.dart';
 import '../models/pan_link.dart';
+import '../nav/detail_route.dart';
 import '../theme/tokens.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
@@ -361,9 +362,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
         const SizedBox(height: AppSpacing.card),
         AppCard(
           padding: EdgeInsets.zero,
-          onTap: () => prism.BaseNavigator.push(
+          onTap: () => openAppDetail(
             context,
-            AppDetailPage(appId: widget.detail.parentPack!.id),
+            appId: widget.detail.parentPack!.id,
           ),
           child: ContentListRow(
             leading: SizedBox.square(
@@ -618,8 +619,7 @@ class _RecommendRow extends StatelessWidget {
     ].join(' · ');
     return AppCard(
       padding: EdgeInsets.zero,
-      onTap: () =>
-          prism.BaseNavigator.push(context, AppDetailPage(appId: item.id)),
+      onTap: () => openAppDetail(context, appId: item.id),
       child: ContentListRow(
         leading: SizedBox.square(
           dimension: 44,
@@ -736,8 +736,7 @@ class _PackItemRow extends StatelessWidget {
     ].join(' · ');
     return AppCard(
       padding: EdgeInsets.zero,
-      onTap: () =>
-          prism.BaseNavigator.push(context, AppDetailPage(appId: item.id)),
+      onTap: () => openAppDetail(context, appId: item.id),
       child: ContentListRow(
         leading: SizedBox.square(
           dimension: 44,

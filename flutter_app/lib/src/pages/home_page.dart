@@ -22,7 +22,7 @@ import '../models/app_item.dart';
 import '../models/banner.dart';
 import '../models/category.dart';
 import '../theme/tokens.dart';
-import 'detail_page.dart';
+import '../nav/detail_route.dart';
 import 'page_bar.dart';
 import 'web_page.dart';
 
@@ -84,15 +84,11 @@ class _HomePageState extends ConsumerState<HomePage> {
     });
   }
 
-  void _openApp(int id) => prism.BaseNavigator.push(
-    context,
-    AppDetailPage(appId: id, heroScope: _heroScope),
-  );
+  void _openApp(int id) =>
+      openAppDetail(context, appId: id, heroScope: _heroScope);
 
-  void _openFeaturedApp(int id) => prism.BaseNavigator.push(
-    context,
-    AppDetailPage(appId: id, heroScope: _featuredHeroScope),
-  );
+  void _openFeaturedApp(int id) =>
+      openAppDetail(context, appId: id, heroScope: _featuredHeroScope);
 
   void _openUrl(String url) {
     if (url.isEmpty) return;
