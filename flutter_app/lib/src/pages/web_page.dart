@@ -274,8 +274,10 @@ class _WebPageState extends ConsumerState<WebPage> {
     );
   }
 
+  /// 重试时不清 `error`：清掉后 WebView 会先画自己的英文错误页，等
+  /// `onPageStarted` 真正开始加载时再由它清，`ErrorState` 一直盖到那时。
   void _reload() {
-    setState(() => _chrome = _chrome.restarted());
+    if (!_chrome.failed) setState(() => _chrome = _chrome.restarted());
     _controller.reload();
   }
 
