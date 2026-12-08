@@ -103,7 +103,11 @@ class _WebPageState extends ConsumerState<WebPage> {
   Future<void> _load() async {
     await _normalizeUserAgent();
     if (!mounted) return;
-    await _controller.loadRequest(Uri.parse(widget.url));
+    try {
+      await _controller.loadRequest(Uri.parse(widget.url));
+    } catch (_) {
+      _fail('链接格式不对，打不开这个页面');
+    }
   }
 
   @override
@@ -114,7 +118,8 @@ class _WebPageState extends ConsumerState<WebPage> {
     );
     if (color == _background) return;
     _background = color;
-    _controller.setBackgroundColor(color);
+    // 平台视图还没建好时设不了底色，失败也不影响加载。
+    _controller.setBackgroundColor(color).catchError((Object _) {});
   }
 
   /// 旧版会去掉 UA 里的 WebView 标记，否则部分网盘判定「不是浏览器」返回残缺页。

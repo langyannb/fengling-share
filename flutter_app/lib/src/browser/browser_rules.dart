@@ -1,7 +1,8 @@
-import '../download/apk_link.dart';
-
 /// 内置浏览器的全部判断都在这里：地址展示、链接意图、返回、进度、工具栏可见性。
 /// 页面只做状态搬运，规则可以直接测。
+library;
+
+import '../download/apk_link.dart';
 
 /// 非 http(s) 链接归属的应用名（旧版 ExternalJumpDialog 的子集，不要删项）。
 const externalSchemes = <String, String>{
@@ -34,7 +35,7 @@ const _internalSchemes = {
   'javascript',
 };
 
-/// 下载意图的后缀（`.apk` 单独走下载中心，其余交系统浏览器）。
+/// 下载意图的后缀；命中就进下载中心，`.apk` 额外带安装包 MIME。
 const downloadEndings = {
   '.apk',
   '.apks',
