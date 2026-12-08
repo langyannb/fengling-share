@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:url_launcher/url_launcher.dart';
@@ -17,13 +18,18 @@ import '../download/download_providers.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
 
-/// 内置浏览器：网盘地址在 App 内打开，非 http(s) 与下载意图先确认再交给系统。
+/// 内置浏览器：网盘地址在 App 内打开，非 http(s) 交系统，文件默认进下载中心。
+///
+/// 「能不能下」不再靠后缀白名单：后缀命中常见类型直接下；后缀不明的先发 HEAD
+/// 看 `Content-Type`，不是 HTML 就当文件（[BrowserLinkKind.probe]）。超时或
+/// 判不了就照网页加载，顶栏「下载此页」是兜底入口（图片直开时就是存图）。
+/// 只有安装包弹确认，其它文件直接入队。
 ///
 /// 系统返回（[backActionOf]）：网页还有上一级就退网页，没有才关掉浏览器回原页；
 /// 左上角 × 是关闭按钮，直接关，不参与网页历史。
 ///
-/// shortcut: webview_flutter 没有 DownloadListener，`Content-Disposition` 看不到，
-/// 下载意图只能按 URL 后缀判断；网盘二次跳转后的真实下载仍由系统浏览器接手。
+/// shortcut: webview_flutter 没有 DownloadListener，下载意图只能靠 URL 后缀加
+/// 一次 HEAD 探类型；HEAD 也说不清的那种（分块/流式响应）走顶栏「下载此页」。
 class WebPage extends ConsumerStatefulWidget {
   const WebPage({super.key, required this.url, this.password = '', this.title});
 
@@ -64,6 +70,13 @@ class _WebPageState extends ConsumerState<WebPage> {
 
   /// 正在处理一次返回（`canGoBack` 走平台通道，期间不再接第二次）。
   bool _handlingBack = false;
+
+  /// 探测用的 UA：和 WebView 现在这份一致，网盘才不会给残缺的 HEAD 响应。
+  String? _userAgent;
+
+  /// 页面的第一次导航：入口地址是用户点进来的那个（网盘分享页），不探类型——
+  /// 探测最坏要等 2 秒，把它加在每次打开浏览器上不值；直链文件走「下载此页」。
+  bool _firstNavigation = true;
 
   @override
   void initState() {
@@ -156,7 +169,9 @@ class _WebPageState extends ConsumerState<WebPage> {
     try {
       final userAgent = await _controller.getUserAgent();
       if (userAgent == null) return;
-      await _controller.setUserAgent(browserUserAgentOf(userAgent));
+      final normalized = browserUserAgentOf(userAgent);
+      await _controller.setUserAgent(normalized);
+      _userAgent = normalized;
     } catch (_) {
       // 拿不到默认 UA 就保持系统值，不影响加载。
     }
@@ -196,41 +211,41 @@ class _WebPageState extends ConsumerState<WebPage> {
   Future<NavigationDecision> _onNavigation(NavigationRequest request) async {
     if (!request.isMainFrame) return NavigationDecision.navigate;
     final link = classifyLink(request.url);
+    final first = _firstNavigation;
+    _firstNavigation = false;
     switch (link.kind) {
       case BrowserLinkKind.navigate:
         return NavigationDecision.navigate;
 
-      case BrowserLinkKind.apk:
-        final ok = await confirmDialog(
-          context,
-          title: '下载安装包？',
-          message: '这个链接是 APK 直链，将加入下载中心。\n\n${request.url}',
-          confirmLabel: '下载',
-        );
-        if (ok) {
-          await _downloadToCenter(
-            request.url,
-            fileName: downloadFileNameOf(request.url, fallback: 'download.apk'),
-            mimeType: 'application/vnd.android.package-archive',
-            doneHint: '安装包在后台下载，完成后在下载中心点「安装」。',
-          );
+      case BrowserLinkKind.probe:
+        // 入口页不探：它本来就是用户点进来的页面，探测只会拖慢打开速度。
+        if (first) return NavigationDecision.navigate;
+        final head = await _probe(request.url);
+        if (!mounted) return NavigationDecision.navigate;
+        if (headIntentOf(
+              statusCode: head?.statusCode,
+              contentType: head?.contentType,
+            ) !=
+            ProbeIntent.download) {
+          return NavigationDecision.navigate;
         }
+        await _saveFile(
+          request.url,
+          head: head,
+          installable: isInstallableFile(
+            url: request.url,
+            mimeType: head?.contentType,
+          ),
+        );
+        return NavigationDecision.prevent;
+
+      case BrowserLinkKind.apk:
+        await _saveFile(request.url, installable: true);
         return NavigationDecision.prevent;
 
       case BrowserLinkKind.download:
-        final ok = await confirmDialog(
-          context,
-          title: '下载文件？',
-          message: '这个链接看起来是要下载文件，将加入下载中心。\n\n${request.url}',
-          confirmLabel: '下载',
-        );
-        if (ok) {
-          await _downloadToCenter(
-            request.url,
-            fileName: downloadFileNameOf(request.url),
-            doneHint: '文件在后台下载，完成后在下载中心查看。',
-          );
-        }
+        // 后缀已经说明是文件了，不再等 HEAD：直接入队，确认框只留给安装包。
+        await _saveFile(request.url);
         return NavigationDecision.prevent;
 
       case BrowserLinkKind.externalApp:
@@ -323,11 +338,86 @@ class _WebPageState extends ConsumerState<WebPage> {
     }
   }
 
+  /// 进下载中心：安装包先确认（装错了要卸载），其它文件直接入队，只给一条提示。
+  Future<void> _saveFile(
+    String url, {
+    HeadInfo? head,
+    bool installable = false,
+  }) async {
+    if (installable) {
+      if (!mounted) return;
+      final ok = await confirmDialog(
+        context,
+        title: '下载安装包？',
+        message: '这个链接是安装包，将加入下载中心。\n\n$url',
+        confirmLabel: '下载',
+      );
+      if (!ok) return;
+    }
+    if (!mounted) return;
+    await _downloadToCenter(
+      url,
+      fileName: downloadFileNameOf(
+        url,
+        disposition: head?.disposition,
+        mimeType: head?.contentType,
+        fallback: installable ? 'download.apk' : 'download',
+      ),
+      mimeType: installable ? apkMime : (head?.mimeType ?? ''),
+      doneHint: installable
+          ? '安装包在后台下载，完成后在下载中心点「安装」。'
+          : '文件在后台下载，完成后在下载中心查看。',
+      openCenter: installable,
+    );
+  }
+
+  /// 顶栏「下载此页」：把当前地址交给下载中心。图片直开时这就是「保存图片」。
+  Future<void> _downloadCurrentPage() async {
+    final url = _url;
+    if (url.isEmpty || !url.startsWith('http')) return;
+    final head = await _probe(url);
+    if (!mounted) return;
+    await _saveFile(
+      url,
+      head: head,
+      installable: isInstallableFile(url: url, mimeType: head?.contentType),
+    );
+  }
+
+  /// HEAD 探一下这个地址到底是什么。2 秒内没有答案（超时、断网、地址不合法）
+  /// 就返回 null，调用方照网页处理——判断不了别拦。
+  Future<HeadInfo?> _probe(String url) async {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || !uri.hasAuthority) return null;
+    final client = http.Client();
+    try {
+      final response = await client
+          .head(
+            uri,
+            headers: {
+              if (_userAgent != null) 'user-agent': _userAgent!,
+              if (_url.isNotEmpty) 'referer': _url,
+            },
+          )
+          .timeout(const Duration(seconds: 2));
+      return HeadInfo(
+        statusCode: response.statusCode,
+        contentType: response.headers['content-type'],
+        disposition: response.headers['content-disposition'],
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      client.close();
+    }
+  }
+
   Future<void> _downloadToCenter(
     String url, {
     required String fileName,
     String mimeType = '',
     required String doneHint,
+    bool openCenter = true,
   }) async {
     try {
       await ref
@@ -342,7 +432,7 @@ class _WebPageState extends ConsumerState<WebPage> {
           );
       if (!mounted) return;
       await showMessage(context, title: '已加入下载中心', message: doneHint);
-      if (!mounted) return;
+      if (!mounted || !openCenter) return;
       await prism.BaseNavigator.push(context, const DownloadCenterPage());
     } catch (error) {
       if (!mounted) return;
@@ -445,6 +535,11 @@ class _WebPageState extends ConsumerState<WebPage> {
           onPressed: () => setState(() => _addressOpen = !_addressOpen),
         ),
         actions: [
+          prism.IconButton(
+            onPressed: _downloadCurrentPage,
+            icon: const Icon(CupertinoIcons.tray_arrow_down, size: 20),
+            tooltip: '下载此页',
+          ),
           prism.IconButton(
             onPressed: _reload,
             icon: const Icon(CupertinoIcons.refresh, size: 20),

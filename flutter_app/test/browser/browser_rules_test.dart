@@ -28,9 +28,9 @@ void main() {
   });
 
   group('链接意图', () {
-    test('http(s) 页面自己加载', () {
+    test('http(s) 网页后缀自己加载', () {
       expect(
-        classifyLink('https://pan.example.test/s/abc').kind,
+        classifyLink('https://pan.example.test/home.html').kind,
         BrowserLinkKind.navigate,
       );
     });
@@ -40,7 +40,7 @@ void main() {
       expect(link.kind, BrowserLinkKind.apk);
     });
 
-    test('其它下载后缀交系统浏览器', () {
+    test('常见文件后缀直接进下载中心', () {
       for (final url in [
         'https://example.test/a.zip',
         'https://example.test/a.7Z?x=1',
