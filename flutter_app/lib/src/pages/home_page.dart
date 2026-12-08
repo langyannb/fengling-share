@@ -26,11 +26,12 @@ import 'detail_page.dart';
 import 'page_bar.dart';
 import 'web_page.dart';
 
-/// 首页（商店式）：标题区 + 搜索入口 + 轮播 + 分类快捷入口 + 精选横排 + 全部软件。
+/// 首页（商店式）：分段 tab（全部 / 精选 / 新游）+ 搜索入口 + 轮播 + 分类快捷入口
+/// + 精选横排 + 软件列表。
 ///
 /// banners/categories/apps 的 data 都是顶层数组；任一失败整页进错误态。
-/// 分组只用真实字段：精选取 `is_featured`，新标取 `is_new`；接口没有热度，
-/// 所以不做「热门」。
+/// 分组只用真实字段：精选取 `is_featured`，新游取 `is_new`；接口没有热度，
+/// 所以不做「热门」。「分类」「精选横排」两个入口常驻在「全部」里，换 tab 也不丢。
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key, required this.onOpenCategory});
 
@@ -39,6 +40,17 @@ class HomePage extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
+}
+
+/// 首页分段：全部 = 原「全部软件」列表，精选 / 新游是同一批数据的真实字段过滤。
+enum _HomeTab {
+  all('全部软件'),
+  featured('精选'),
+  fresh('新上架');
+
+  const _HomeTab(this.sectionTitle);
+
+  final String sectionTitle;
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
@@ -51,6 +63,7 @@ class _HomePageState extends ConsumerState<HomePage> {
   /// 精选栏来源的 Hero 维度：和主列表同时存在，tag 不能撞。
   static const _featuredHeroScope = 'home-featured';
 
+  _HomeTab _tab = _HomeTab.all;
   int _shown = _pageSize;
 
   Future<void> _refresh() async {
@@ -61,6 +74,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       // 错误由页面的错误态呈现，这里只负责让下拉手势收回去。
     }
     if (mounted) setState(() => _shown = _pageSize);
+  }
+
+  void _selectTab(_HomeTab tab) {
+    if (tab == _tab) return;
+    setState(() {
+      _tab = tab;
+      _shown = _pageSize;
+    });
   }
 
   void _openApp(int id) => prism.BaseNavigator.push(
@@ -94,10 +115,21 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Widget _content(HomeFeed feed) {
-    final apps = revealedPage(feed.apps, _shown);
-    final hasMore = apps.length < feed.apps.length;
     final categories = topCategories(feed.categories);
     final featured = featuredApps(feed.apps);
+    final listed = switch (_tab) {
+      _HomeTab.all => feed.apps,
+      _HomeTab.featured => [
+        for (final item in feed.apps)
+          if (item.isFeatured == 1) item,
+      ],
+      _HomeTab.fresh => [
+        for (final item in feed.apps)
+          if (item.isNew == 1) item,
+      ],
+    };
+    final apps = revealedPage(listed, _shown);
+    final hasMore = apps.length < listed.length;
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(),
@@ -107,15 +139,23 @@ class _HomePageState extends ConsumerState<HomePage> {
         SliverList.list(
           children: [
             const SizedBox(height: AppSpacing.xs),
-            _Masthead(
-              appCount: feed.apps.length,
-              categoryCount: categories.length,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+              child: prism.SegmentedControl<_HomeTab>(
+                segments: const [
+                  (_HomeTab.all, '全部'),
+                  (_HomeTab.featured, '精选'),
+                  (_HomeTab.fresh, '新游'),
+                ],
+                value: _tab,
+                onChanged: _selectTab,
+                size: prism.TonalButtonSize.section,
+                stretches: true,
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.page,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
               child: _SearchEntry(
                 onTap: () => widget.onOpenCategory(0),
               ),
@@ -128,7 +168,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 onOpenUrl: _openUrl,
               ),
             ],
-            if (categories.isNotEmpty) ...[
+            if (_tab == _HomeTab.all && categories.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.section),
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -141,7 +181,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 onSelected: widget.onOpenCategory,
               ),
             ],
-            if (featured.isNotEmpty) ...[
+            if (_tab == _HomeTab.all && featured.isNotEmpty) ...[
               const SizedBox(height: AppSpacing.section),
               Padding(
                 padding: const EdgeInsets.symmetric(
@@ -157,20 +197,19 @@ class _HomePageState extends ConsumerState<HomePage> {
             ],
             const SizedBox(height: AppSpacing.section),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.page,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+              child: SectionTitle(
+                _tab.sectionTitle,
+                trailing: '${listed.length} 个',
               ),
-              child: SectionTitle('全部软件', trailing: '${feed.apps.length} 个'),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.page,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
               child: apps.isEmpty
-                  ? const SizedBox(
+                  ? SizedBox(
                       height: 260,
                       child: EmptyState(
-                        label: '还没有软件',
+                        label: _emptyLabel,
                         description: '管理员上架后会出现在这里，下拉可以刷新。',
                       ),
                     )
@@ -190,10 +229,10 @@ class _HomePageState extends ConsumerState<HomePage> {
                           Center(
                             child: prism.TonalButton(
                               label:
-                                  '加载更多 · 还有 ${feed.apps.length - apps.length} 个',
+                                  '加载更多 · 还有 ${listed.length - apps.length} 个',
                               onPressed: () => setState(
                                 () => _shown = nextRevealCount(
-                                  feed.apps.length,
+                                  listed.length,
                                   _shown,
                                   pageSize: _pageSize,
                                 ),
@@ -222,75 +261,12 @@ class _HomePageState extends ConsumerState<HomePage> {
       ],
     );
   }
-}
 
-/// 标题区：品牌图标 + 应用名 + 一行真实统计。上面的栏标题是外壳给的导航标题，
-/// 这里承担商店首页的「主视觉 + 副标题」，不再只是一个孤零零的大字。
-class _Masthead extends StatelessWidget {
-  const _Masthead({required this.appCount, required this.categoryCount});
-
-  final int appCount;
-  final int categoryCount;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    final subtitle = appCount == 0
-        ? '发现好用的软件'
-        : '已收录 $appCount 个软件 · $categoryCount 个分类';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppRadii.sm + 2),
-            child: Image.asset(
-              'assets/app_icon.webp',
-              width: 42,
-              height: 42,
-              errorBuilder: (context, _, _) => Container(
-                width: 42,
-                height: 42,
-                color: scheme.primaryContainer,
-                alignment: Alignment.center,
-                child: Text(
-                  '风',
-                  style: prism.AppTextStyle.headline
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.onPrimaryContainer),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '风铃分享',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.title2
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.onSurface),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  String get _emptyLabel => switch (_tab) {
+    _HomeTab.all => '还没有软件',
+    _HomeTab.featured => '还没有精选软件',
+    _HomeTab.fresh => '还没有新上架',
+  };
 }
 
 /// 搜索入口：点击切到「分类」tab（搜索栏在那里），不在首页重复一套搜索逻辑。
@@ -333,7 +309,7 @@ class _SearchEntry extends StatelessWidget {
   }
 }
 
-/// 首页骨架：与真实首屏同结构（标题区、搜索、轮播、分类卡、列表行），
+/// 首页骨架：与真实首屏同结构（分段 tab、搜索、轮播、分类卡、列表行），
 /// 数据回来时版面不跳。
 class _HomeSkeleton extends StatelessWidget {
   const _HomeSkeleton();
@@ -345,28 +321,13 @@ class _HomeSkeleton extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.page,
-        AppSpacing.sm,
+        AppSpacing.xs,
         AppSpacing.page,
         AppSpacing.lg,
       ),
       physics: const NeverScrollableScrollPhysics(),
       children: [
-        Row(
-          children: [
-            const prism.SkeletonPill(width: 42, height: 42),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  prism.SkeletonText(width: 96, style: titleStyle),
-                  const SizedBox(height: AppSpacing.xs),
-                  prism.SkeletonText(width: 170, style: rowStyle),
-                ],
-              ),
-            ),
-          ],
-        ),
+        const prism.SkeletonPill(width: double.infinity, height: 36),
         const SizedBox(height: AppSpacing.md),
         const prism.SkeletonPill(width: double.infinity, height: 44),
         const SizedBox(height: AppSpacing.lg),
