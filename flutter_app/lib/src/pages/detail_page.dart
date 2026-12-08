@@ -151,6 +151,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
   @override
   Widget build(BuildContext context) {
     final app = widget.detail.app;
+    debugPrint('[cmt] detail build tab=$_tab');
     final meta = [
       if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
       if (app.downloadCount > 0) '${app.downloadCount} 次下载',
@@ -392,7 +393,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
     final categoryId = app.categoryId ?? 0;
     if (categoryId <= 0) {
       return const SizedBox(
-        height: 220,
+        height: 260,
         child: EmptyState(label: '暂时没有相关推荐', description: '这个软件还没有分类，先看详情吧。'),
       );
     }
@@ -425,7 +426,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
             final top = others.take(20).toList();
             if (top.isEmpty) {
               return const SizedBox(
-                height: 220,
+                height: 260,
                 child: EmptyState(label: '同类里还没有别的软件', description: '过几天再来看看。'),
               );
             }
