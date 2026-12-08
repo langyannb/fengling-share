@@ -32,11 +32,6 @@ class _ShellPageState extends ConsumerState<ShellPage> {
   int _index = 0;
   final _exploreKey = GlobalKey<ExplorePageState>();
 
-  void _openCategory(int categoryId) {
-    setState(() => _index = 1);
-    _exploreKey.currentState?.selectCategory(categoryId);
-  }
-
   @override
   Widget build(BuildContext context) {
     // 私聊 + 通知的未读合成一个红点，避免「我的」tab 叠两个红点。
@@ -78,7 +73,7 @@ class _ShellPageState extends ConsumerState<ShellPage> {
         body: _TabStack(
           index: _index,
           children: [
-            HomePage(onOpenCategory: _openCategory),
+            const HomePage(),
             ExplorePage(key: _exploreKey),
             const GroupsPage(),
             ProfilePage(controller: widget.controller),

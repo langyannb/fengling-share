@@ -113,7 +113,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     _scrollToTop();
   }
 
-  /// 首页的分类卡/搜索入口跳过来时用：只传顶级分类（0 = 全部分类），清掉子分类、搜索与页数。
+  /// 外部带分类进分类页用（0 = 全部）：清掉子分类、搜索与页数。
   void selectCategory(int id) {
     _debounce?.cancel();
     _search.clear();

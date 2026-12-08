@@ -7,20 +7,31 @@
 
 ## 结构
 
-### 首页（`HomePage`，仍是 `onOpenCategory: ValueChanged<int>`）
+### 首页（`HomePage`）
+
+只留三块：分段 tab、banner、列表。分类不在首页出现（底栏已有「分类」tab，
+首页再摆一排图标既重复又占掉一屏最贵的位置）；精选/新游不单开横排栏，改成
+tab 的另外两个视图。
 
 | 区块 | 做法 | 数据 |
 |---|---|---|
-| 分段 tab | `prism.SegmentedControl`（全部 / 精选 / 新游，整宽、36dp），只切下方列表，换 tab 重置分页 | — |
-| 搜索入口 | 整条可点的胶囊，点了切到「分类」tab（搜索栏在那里），首页不重复一套搜索 | — |
+| 分段 tab | `prism.SegmentedControl`（全部 / 精选 / 新游，整宽、36dp）。切换只换下方列表：`AnimatedSwitcher` 淡入 + 2% 上浮（`AppMotion.enter` / `AppMotion.fade`），换 tab 重置分页 | — |
+| 搜索入口 | 整条可点的胶囊，点了**进独立搜索页**（`SearchPage`），不再借道「分类」tab | — |
 | 轮播 | 全宽卡片 190dp、18dp 圆角、四段渐变遮罩（顶部 20% 压暗、底部 70% 压暗）、细长条指示器压在卡片右下（18×3，当前条伸长），5s 自动播放，拖动/页面不在前台暂停 | `banners` |
-| 分类快捷入口 | 横向滑动图标卡：48dp 图标（分类图 + 分类色 14% 底），下置两行名称；13 个分类滑动不挤 | `categories`（`color` / `icon`） |
-| 精选 | 横向卡片栏，只取 `is_featured == 1`，最多 8 个 | `apps` |
-| 全部软件 | 商店式列表卡（见下），首屏 `StaggerList` 渐进出现，客户端分页「加载更多」 | `apps` |
+| 列表 | 商店式列表卡（见下），标题随 tab（全部软件 / 精选 / 新上架）+ 客户端分页「加载更多」 | `apps` |
 | 下拉刷新 | `CupertinoSliverRefreshControl` + `BouncingScrollPhysics` | — |
 
-「分类」「精选」两个入口常驻在「全部」里；「精选」「新游」两个 tab 是同一批 `apps`
-按 `is_featured` / `is_new` 过滤出的列表，不做服务端分组（接口没有这些分组参数）。
+留白节奏：区块之间 24/32（`AppSpacing.section` = 24、`AppSpacing.xl` = 32），
+标题与内容 12（`SectionTitle` 自带）。首屏入场走一次 `StaggerList`（tab → 搜索 →
+轮播 → 列表，间隔 40ms），换 tab 与下拉刷新都不重播。
+
+### 搜索页（`SearchPage`，从首页胶囊进入）
+
+- 自己的输入框（`autofocus`，进来就聚焦）、返回、清除按钮在 bar 上。
+- 没有关键词：最近搜索（本机 10 条、可清空）+ 引导空态。
+- 有关键词：`apps?keyword=` 全局搜索（`category_id` 0），`CrossFadeAsync` 骨架 →
+  结果列表，行点进详情（`heroScope: 'search'`）；空结果显示 `NullStatus` + 分类建议词。
+- 分类页自己的搜索保留（它按分类过滤，是另一种进入方式）。
 
 列表卡（`StoreAppRow`，首页与分类/搜索共用）：
 
@@ -61,11 +72,13 @@
 
 ## 动的部分（只用 transform/opacity）
 
-- `StaggerList`：首屏最多 10 条，每条 40ms 间隔、14dp 上浮 + 淡入。
+- `StaggerList`：首屏 4 块（tab → 搜索 → 轮播 → 列表）40ms 间隔、14dp 上浮 + 淡入；
+  只在进页面时播一次，换 tab / 下拉刷新不重播。
+- `AnimatedSwitcher`（首页 tab 内容、分类页层级）：淡入 + 2% 位移，旧内容立刻让位。
 - `FadeInImageBox`：图标 200ms 淡入，占位不模糊。
-- `AnimatedSwitcher`（分类层级）+ `CrossFadeAsync`（异步列表）：淡入 + 2% 位移。
+- `CrossFadeAsync`（异步列表）：骨架 → 数据交叉淡入，没有整页重建。
 - 轮播指示器 `AnimatedContainer` 只改宽高与颜色（3dp 高，宽度动画），不触发布局重建。
-- 滚动中玻璃降级，停手 160ms 恢复（`ScrollGlassWatcher`，未改）。
+- 滚动中玻璃只降参数、不换面（`GlassModeScope`，未改）。
 
 ## 参照了哪些商店的什么
 
@@ -111,22 +124,25 @@ flutter test test/browse
    随之撤掉。
 2. 分类页的层级切换不再有整页淡入：左栏常驻、右栏列表走 `CrossFadeAsync`，
    分类标题随右栏一起出现/消失。
-3. 精选栏与「全部」列表会出现同一批软件（商店常态），但分页只在「全部」里做，
-   精选固定最多 8 个。
-4. 首页搜索入口只是切 tab，不会自动聚焦搜索框；要聚焦得给外壳加回调。
+3. 精选/新游的列表与「全部」会出现同一批软件（商店常态）；分页只按当前 tab 的
+   过滤结果做，没有后端分组参数。
+4. 首页搜索入口已经是独立搜索页（`SearchPage`，进来就聚焦）；分类页的搜索框不再
+   承担首页入口。
 5. 分类页左栏不显示每个分类的软件数（`categoryAppCounts` 目前只有测试在用）：
    汇总依赖已拉取的全量 `apps`，服务端加分页参数后这个汇总要么改成后端 count
    字段，要么单独请求一次。
-6. 横向精选栏固定 132dp 高，系统字体放到 2 倍以上时卡片文字会贴边。
+6. 首页不再有横向精选栏（精选是 tab 视图），`StoreAppTile` 目前没有调用者。
 
 ## 真机截图（华为 SEA-AL00 / 1.1.29+167 / 2026-12-08）
+
+> 首页结构后来又改过（去掉分类墙、精选改 tab 视图、搜索进独立页），这组图是
+> **上一版首页**，等下一次上机整体重拍。
 
 | | 浅色 | 深色 |
 |---|---|---|
 | 首页 | `screenshots/store-home.png` | `screenshots/store-home-dark.png` |
 | 分类页 | `screenshots/store-explore.png` | `screenshots/store-explore-dark.png` |
 
-- 首页：唯一一处应用名在外壳栏；下面是分段 tab、搜索入口、轮播、分类横排、精选横排。
 - 分类页：左栏分类常驻（选中「公益免费」，「全部」钉在最底部），右栏是标题 + 子分类胶囊 + 列表。
 - 列表行右侧按钮：这台站点的软件几乎都是网盘分享（抽查 14 个 app 的 `pan_links`，
   0 个是 `.apk` 直链），所以线上显示的是「获取」，点一下进详情页；后端补 `apk_url`
