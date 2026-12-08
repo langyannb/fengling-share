@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -203,9 +204,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('调试'),
-          const _ForceErrorRow(),
+          // 调试开关只活在 debug 包里；release 构建时 kDebugMode 是常量 false，
+          // 整段被摇掉，发版包不留这个入口。
+          if (kDebugMode) ...[
+            const SizedBox(height: AppSpacing.lg),
+            const SectionTitle('调试'),
+            const _ForceErrorRow(),
+          ],
           const SizedBox(height: AppSpacing.xl),
         ],
       ),

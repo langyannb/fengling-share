@@ -5,7 +5,17 @@ import 'package:flutter/foundation.dart';
 import '../api/fengling_api.dart';
 import '../browse/widgets/dialogs.dart' show messageOf;
 import '../models/comment.dart';
+import '../network/api_exception.dart';
 import 'comment_store.dart';
+
+/// 列表加载失败时给用户看的话：接口没上线/没部署时后端会回「未知操作: comments」，
+/// 这种技术文案不该出现在错误卡里；除断网外一律归为「功能暂不可用」。
+String commentsLoadErrorText(Object error) {
+  if (error is ApiException && error.kind == ApiErrorKind.transport) {
+    return '网络连不上，评论暂时加载不出来。';
+  }
+  return '评论功能暂不可用，请稍后再试。';
+}
 
 /// 详情页评论区状态：公开分页列表 + 评分摘要 + 自己的评论（编辑态）+ 发表/删除。
 ///
@@ -91,7 +101,7 @@ class CommentsController extends ChangeNotifier {
       _page = 1;
     } catch (error) {
       if (_disposed) return;
-      loadError = messageOf(error);
+      loadError = commentsLoadErrorText(error);
     }
     loading = false;
     _notify();
