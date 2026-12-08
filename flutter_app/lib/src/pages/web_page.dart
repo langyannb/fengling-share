@@ -389,16 +389,14 @@ class _WebPageState extends ConsumerState<WebPage> {
   Future<HeadInfo?> _probe(String url) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null || !uri.hasAuthority) return null;
+    final headers = <String, String>{};
+    final userAgent = _userAgent;
+    if (userAgent != null) headers['user-agent'] = userAgent;
+    if (_url.isNotEmpty) headers['referer'] = _url;
     final client = http.Client();
     try {
       final response = await client
-          .head(
-            uri,
-            headers: {
-              if (_userAgent != null) 'user-agent': _userAgent!,
-              if (_url.isNotEmpty) 'referer': _url,
-            },
-          )
+          .head(uri, headers: headers)
           .timeout(const Duration(seconds: 2));
       return HeadInfo(
         statusCode: response.statusCode,
