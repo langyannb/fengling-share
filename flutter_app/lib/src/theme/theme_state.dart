@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import 'color_scheme.dart';
-
 /// 旧版 ThemeColor 的持久化值（`Settings.themeColor`）。顺序与旧版一致。
 enum PresetColor {
   blue('blue', '经典蓝', 0xFF4C8DFF),

@@ -93,7 +93,7 @@ class _AppearancePageState extends State<AppearancePage> {
                 ),
                 const _SectionGap(),
                 const _SectionHeader(
-                  icon: CupertinoIcons.desktop_computer,
+                  icon: CupertinoIcons.tv,
                   title: '纯黑模式',
                 ),
                 prism.Card(

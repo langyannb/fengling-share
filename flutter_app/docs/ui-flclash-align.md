@@ -117,11 +117,33 @@ FlClash 的选中胶囊是橙底白字（对比度 3.2:1）。本版 `onPrimary`
 
 ## 没做（实物有、本项目没有对应开关）
 
-- 纯黑模式、底栏「悬浮/固定」、选项卡动画「滑动/淡入」、字体、文本缩放：
-  `ThemeState` 里没有这些字段，画出来就是假控件，宁可不画。
-- 「配色风格」仍是 9 个胶囊 + 色彩规范分段，不是实物那种下拉行：没有现成的
-  选择器组件，加一个底部菜单属于新交互，留给下一批。
+- 底栏「悬浮/固定」、字体、文本缩放：`ThemeState` 里没有这些字段，画出来就是
+  假控件，宁可不画。底栏浮动还牵涉 `app_dock.dart`，留给独立一批。
+- 「配色风格」是 4 个胶囊（鲜明/氛围/柔和/单色），不是实物那种「标签 + 当前值 +
+  ⌄」的下拉行：取色与档位已和实物一致，只是容器不同。
+- 系统取色那个带吸管徽标的色点还没有（本项目的动态取色是独立开关）。
 - 关于页：本批没动（参照集里没有关于页的实物截图）。
+
+## 第二轮：纯黑模式 / 配色风格 / 选项卡动画（feat/appearance）
+
+取色不再自己拼：`seededColorScheme()` 换成 prism_ui 里 FlClash 用的同一份
+（`ColorStyle` = vivid/tinted/soft/monochrome），外面套 prism 的
+`toPureBlack()`。旧的 9 种 `palette_style` 与 2021/2025 色彩规范一起去掉，
+旧值按 TONAL_SPOT→鲜明、VIBRANT/FIDELITY→鲜明、EXPRESSIVE/CONTENT/RAINBOW/
+FRUIT_SALAD→氛围、NEUTRAL→柔和、MONOCHROME→单色 迁移。
+
+| 项 | 改前 | 现在 | 证明 |
+|---|---|---|---|
+| 主题模式缩略图 | 三行都画**当前**色板，深色行是浅米色 | 每行传自己那一档的色板，深色真黑、「自动」左浅右深 | `appearance_page.dart` `_modes()` 传 `schemeFor(light/dark)` |
+| 纯黑模式 | 没有 | 标准 / 纯黑两行，深色下 `surface` 变 `#000000`，容器按差值压暗 | `theme_state.pureBlack` → `toPureBlack()`；`test/theme/color_scheme_test.dart` 断言 tone 0 |
+| 主题色彩 | 18 个预设 + 自定义（色相条） | 不变（自定义仍走 `customColor` + 色相条） | 持久化键 `custom_color` |
+| 配色风格 | 9 种 monet Variant + 色彩规范分段 | 鲜明/氛围/柔和/单色 四档，色度与色相关系都不同 | 测试断言四档互不相同、鲜明色度 > 柔和 |
+| 选项卡动画 | 只有交叉淡入，无开关 | 滑动 / 淡入两项：滑动整页平移、淡入原地交叉淡入，四个 tab 仍保活 | `design/components/tab_switch.dart` + `test/design/tab_switch_test.dart` |
+| 液态玻璃 | 三档 | 不变（本轮只读设置传参，渲染未动） | `enable_blur` + `theme_glass_quality` |
+
+新增持久化键：`theme_pure_black`（bool）、`theme_tab_animation`
+（`slide`/`fade`，默认 `fade` = 原来的行为）。选项卡动画的设置由根节点的
+`TabSwitchScope` 下发，外壳页的 tab 结构不用拿控制器。
 
 ## 真机实测（PHK110，1240×2772 / 560dpi）
 
