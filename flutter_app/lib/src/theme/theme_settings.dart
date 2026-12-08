@@ -19,19 +19,19 @@ class ThemeSettingsStore {
   static const keyColor = 'theme_color';
   static const keyCustomColor = 'custom_color';
   static const keyPaletteStyle = 'palette_style';
-  static const keyColorSpec = 'color_spec';
   static const keyEnableBlur = 'enable_blur';
 
   // 新增 key（旧版没有），跟随主题设置一起落盘。
   static const keyUseDynamicColor = 'theme_use_dynamic';
   static const keyGlassQuality = 'theme_glass_quality';
+  static const keyPureBlack = 'theme_pure_black';
+  static const keyTabAnimation = 'theme_tab_animation';
 
   static const legacyKeys = [
     keyMode,
     keyColor,
     keyCustomColor,
     keyPaletteStyle,
-    keyColorSpec,
     keyEnableBlur,
   ];
 
@@ -42,18 +42,19 @@ class ThemeSettingsStore {
     final mode = _modeFromName(_prefs.getString(keyMode));
     final color = PresetColor.fromName(_prefs.getString(keyColor));
     final custom = _asInt(_prefs.get(keyCustomColor)) ?? state.customColor;
-    final style = PaletteStyle.fromName(_prefs.getString(keyPaletteStyle));
-    final spec = ColorSpecVersion.fromName(_prefs.getString(keyColorSpec));
+    final style = colorStyleFromName(_prefs.getString(keyPaletteStyle));
     final blur = _asBool(_prefs.get(keyEnableBlur)) ?? state.enableBlur;
     final dynamicColor =
         _asBool(_prefs.get(keyUseDynamicColor)) ?? state.useDynamicColor;
     final quality = _qualityFromName(_prefs.getString(keyGlassQuality));
+    final pureBlack = _asBool(_prefs.get(keyPureBlack)) ?? state.pureBlack;
     return ThemeState(
       mode: mode,
       color: color,
       customColor: custom & 0xFFFFFFFF,
       style: style,
-      spec: spec,
+      pureBlack: pureBlack,
+      tabAnimation: TabAnimation.fromName(_prefs.getString(keyTabAnimation)),
       enableBlur: blur,
       useDynamicColor: dynamicColor,
       glassQuality: quality,
@@ -64,11 +65,12 @@ class ThemeSettingsStore {
     await _prefs.setString(keyMode, state.mode.name);
     await _prefs.setString(keyColor, state.color.storageName);
     await _prefs.setInt(keyCustomColor, state.customColor & 0xFFFFFFFF);
-    await _prefs.setString(keyPaletteStyle, state.style.storageName);
-    await _prefs.setString(keyColorSpec, state.spec.storageName);
+    await _prefs.setString(keyPaletteStyle, state.style.name);
     await _prefs.setBool(keyEnableBlur, state.enableBlur);
     await _prefs.setBool(keyUseDynamicColor, state.useDynamicColor);
     await _prefs.setString(keyGlassQuality, state.glassQuality.name);
+    await _prefs.setBool(keyPureBlack, state.pureBlack);
+    await _prefs.setString(keyTabAnimation, state.tabAnimation.name);
   }
 
   /// 只补 Flutter 侧还没有的 key，已有值绝不覆盖；通道缺失时安静跳过。
@@ -106,7 +108,6 @@ class ThemeSettingsStore {
     await putString(keyMode, _asString(legacy[keyMode]));
     await putString(keyColor, _asString(legacy[keyColor]));
     await putString(keyPaletteStyle, _asString(legacy[keyPaletteStyle]));
-    await putString(keyColorSpec, _asString(legacy[keyColorSpec]));
     await putBool(keyEnableBlur, legacy[keyEnableBlur]);
 
     final custom = _asInt(legacy[keyCustomColor]);

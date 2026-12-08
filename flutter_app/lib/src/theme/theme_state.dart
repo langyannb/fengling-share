@@ -40,6 +40,19 @@ enum PresetColor {
       values.where((preset) => preset != custom).toList(growable: false);
 }
 
+/// 选项卡切换动画：FlClash 的两项，切换时真的滑动或原地淡入。
+enum TabAnimation {
+  slide('滑动'),
+  fade('淡入');
+
+  const TabAnimation(this.label);
+
+  final String label;
+
+  static TabAnimation fromName(String? name) =>
+      values.firstWhere((value) => value.name == name, orElse: () => fade);
+}
+
 @immutable
 class ThemeState {
   const ThemeState({
@@ -47,7 +60,8 @@ class ThemeState {
     required this.color,
     required this.customColor,
     required this.style,
-    required this.spec,
+    required this.pureBlack,
+    required this.tabAnimation,
     required this.enableBlur,
     required this.useDynamicColor,
     required this.glassQuality,
@@ -58,8 +72,9 @@ class ThemeState {
     // 默认种子跟 FlClash 的橙同色系：暖米白底 + 橙主色，不会像琥珀那样发橄榄。
     color: PresetColor.orange,
     customColor: 0xFF4C8DFF,
-    style: PaletteStyle.tonalSpot,
-    spec: ColorSpecVersion.v2021,
+    style: prism.ColorStyle.vivid,
+    pureBlack: false,
+    tabAnimation: TabAnimation.fade,
     enableBlur: true,
     useDynamicColor: false,
     glassQuality: prism.LiquidGlassQuality.ultra,
@@ -68,8 +83,11 @@ class ThemeState {
   final prism.ThemeMode mode;
   final PresetColor color;
   final int customColor;
-  final PaletteStyle style;
-  final ColorSpecVersion spec;
+  final prism.ColorStyle style;
+
+  /// 深色模式下把背景与浮层压到纯黑（FlClash 的「纯黑模式」）。
+  final bool pureBlack;
+  final TabAnimation tabAnimation;
   final bool enableBlur;
   final bool useDynamicColor;
   final prism.LiquidGlassQuality glassQuality;
@@ -81,8 +99,9 @@ class ThemeState {
     prism.ThemeMode? mode,
     PresetColor? color,
     int? customColor,
-    PaletteStyle? style,
-    ColorSpecVersion? spec,
+    prism.ColorStyle? style,
+    bool? pureBlack,
+    TabAnimation? tabAnimation,
     bool? enableBlur,
     bool? useDynamicColor,
     prism.LiquidGlassQuality? glassQuality,
@@ -91,7 +110,8 @@ class ThemeState {
     color: color ?? this.color,
     customColor: customColor ?? this.customColor,
     style: style ?? this.style,
-    spec: spec ?? this.spec,
+    pureBlack: pureBlack ?? this.pureBlack,
+    tabAnimation: tabAnimation ?? this.tabAnimation,
     enableBlur: enableBlur ?? this.enableBlur,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     glassQuality: glassQuality ?? this.glassQuality,
@@ -104,7 +124,8 @@ class ThemeState {
       other.color == color &&
       other.customColor == customColor &&
       other.style == style &&
-      other.spec == spec &&
+      other.pureBlack == pureBlack &&
+      other.tabAnimation == tabAnimation &&
       other.enableBlur == enableBlur &&
       other.useDynamicColor == useDynamicColor &&
       other.glassQuality == glassQuality;
@@ -115,7 +136,8 @@ class ThemeState {
     color,
     customColor,
     style,
-    spec,
+    pureBlack,
+    tabAnimation,
     enableBlur,
     useDynamicColor,
     glassQuality,

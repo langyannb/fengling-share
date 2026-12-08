@@ -48,18 +48,17 @@ class ThemeController extends ChangeNotifier {
     shaderLoaded: glassCapability.shaderLoaded,
   );
 
-  prism.ColorScheme schemeFor(Brightness brightness) {
+  prism.ColorScheme schemeFor(Brightness brightness, {bool? pureBlack}) {
     final seed = activeSeed;
-    final key =
-        '${brightness.name}|$seed|'
-        '${_state.style.storageName}|${_state.spec.storageName}';
+    final black = pureBlack ?? _state.pureBlack;
+    final key = '${brightness.name}|$seed|${_state.style.name}|$black';
     return _schemes.putIfAbsent(
       key,
       () => buildColorScheme(
         seedArgb: seed,
         brightness: brightness,
         style: _state.style,
-        spec: _state.spec,
+        pureBlack: black,
       ),
     );
   }
