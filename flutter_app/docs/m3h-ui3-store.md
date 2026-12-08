@@ -25,13 +25,18 @@
 列表卡（`StoreAppRow`，首页与分类/搜索共用）：
 
 ```
-[ 58dp 图标 18dp 圆角 + 轻阴影 ]  名称（15 semibold）
+[ 58dp 图标 18dp 圆角 + 轻阴影 ]  名称（15 semibold）      [ 安装 ]
                                   v1.2.0 · 1.2万次下载（12 弱化）
                                   [分类色点 + 分类名] [新]
-                                                         (32dp 圆形底 + 箭头)
 ```
 
 卡片之间 12dp（`AppSpacing.card`），玻璃卡在滚动时经 `ScrollGlassWatcher` 退回纯色。
+
+行尾「安装」= `download/app_download_action.dart` 的 `startAppDownload`：拿 `app_detail`
+的第一条 APK 直链 → `link_click` 换真实地址 → `DownloadController.enqueue`，入队后
+按钮原位显示「已加入」两秒；没有直链或失败才弹框说明，并让用户点卡片进详情。
+按钮有自己的手势识别器，点它不会顺带打开详情页。整卡点击（外层 `PressScale`）不变。
+行内不做下载进度与「已装」：`DownloadTask` 没有 appId/packageName，映射不可靠。
 
 ### 分类页（`ExplorePage`）
 

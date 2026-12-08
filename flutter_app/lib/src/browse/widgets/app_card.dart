@@ -1,17 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../design/components/app_card.dart' as design;
 import '../../design/motion/app_hero.dart';
 import '../../design/motion/fade_in_image_box.dart';
+import '../../download/app_download_action.dart';
 import '../../models/app_item.dart';
 import '../../theme/tokens.dart';
 import '../catalog.dart';
+import 'dialogs.dart';
 
-/// 商店式软件卡：左图标、中间名称/版本/下载数/分类标签、右侧箭头。
+/// 商店式软件卡：左图标、中间名称/版本/下载数/分类标签、右侧「安装」按钮。
 ///
 /// 首页与分类/搜索共用。图标 18dp 圆角 + 轻阴影是商店列表的层次来源；
+/// 整卡点击进详情，行尾按钮自己接手势去做下载，两者互不干扰。
 /// [heroScope] 传了才包 Hero（详情头图会从这张卡飞过去）。
 class StoreAppRow extends StatelessWidget {
   const StoreAppRow({
@@ -99,7 +104,7 @@ class StoreAppRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.xs),
-              const _ArrowButton(),
+              _InstallButton(item: item),
             ],
           ),
         ),
@@ -224,27 +229,68 @@ class _NewTag extends StatelessWidget {
   }
 }
 
-/// 右侧入口：圆形底 + 细箭头。下载动作在详情页的链接卡上，这里只表达「进去」。
-class _ArrowButton extends StatelessWidget {
-  const _ArrowButton();
+/// 行尾的下载按钮：点一下直接取直链入队（商店的「安装」就是一下，不再弹确认），
+/// 成功后在原位显示「已加入」两秒；失败或没有直链才弹框说明。
+///
+/// 命中由按钮自己的手势识别器接住，点按钮不会同时触发整卡进详情。
+class _InstallButton extends ConsumerStatefulWidget {
+  const _InstallButton({required this.item});
+
+  final AppItem item;
+
+  @override
+  ConsumerState<_InstallButton> createState() => _InstallButtonState();
+}
+
+class _InstallButtonState extends ConsumerState<_InstallButton> {
+  static const _noteDuration = Duration(seconds: 2);
+  static const _busyWidth = 56.0;
+
+  bool _busy = false;
+  bool _added = false;
+  Timer? _noteTimer;
+
+  @override
+  void dispose() {
+    _noteTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _start() async {
+    if (_busy || _added) return;
+    setState(() => _busy = true);
+    final result = await startAppDownload(ref, widget.item);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (result.outcome == AppDownloadOutcome.started) {
+      _noteTimer?.cancel();
+      setState(() => _added = true);
+      _noteTimer = Timer(_noteDuration, () {
+        if (mounted) setState(() => _added = false);
+      });
+      return;
+    }
+    await showMessage(
+      context,
+      title: result.outcome == AppDownloadOutcome.failed ? '下载失败' : '没有直链安装包',
+      message: result.message,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        shape: BoxShape.circle,
-      ),
-      child: Center(
-        child: GlyphIcon(
-          Glyphs.chevronForward,
-          size: 16,
-          color: scheme.primary,
-        ),
-      ),
+    // 忙碌与按钮同宽，取链接时不把整行文字挤一下。
+    if (_busy) {
+      return SizedBox(
+        width: _busyWidth,
+        height: prism.TonalButtonSize.compact.button,
+        child: const Center(child: prism.ActivityIndicator(size: 18)),
+      );
+    }
+    return prism.TonalButton(
+      label: _added ? '已加入' : '安装',
+      size: prism.TonalButtonSize.compact,
+      onPressed: _added ? null : _start,
     );
   }
 }
