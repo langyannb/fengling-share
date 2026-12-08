@@ -47,7 +47,8 @@
   反复重排）。出现时 WebView 让出一截，跟手机浏览器收放工具栏一致；不叠在网页上。
 - **加载态**：进度 < 10 时用 `prism.ActivityIndicator.page()` 盖住空白（页面提交后
   就撤，不挡已画出来的内容）；主文档失败用 `ErrorState` + 重试，不再白屏。
-  另外接了 `onHttpError`（服务器 4xx/5xx）与 `onWebResourceError`（只有主框架算）。
+  另外接了 `onHttpError`（只认主文档自己的 4xx/5xx，子资源 404 不打扰）与
+`onWebResourceError`（只有主框架算）。
 
 ## 三、下载识别规则
 
@@ -95,7 +96,7 @@
 `test/browser/browser_rules_test.dart`（纯规则，不需要 WebView 平台实现）：
 
 - 地址栏：去 `www.`、https 锁 / http 警示、无域名与空 URL 的退路；
-- 下载：`.apk` 忽略 query、其它后缀、`?file=a.zip` 不算下载；
+- 下载：`.apk` 忽略 query、其它后缀、`?file=a.zip` 不算下载、落盘名取 URL 末段；
 - 外链 scheme：微信 / QQ / 支付宝 / mailto / tel 的映射，`intent:` / `ftp:` 归 unknown；
 - 进度：0 → 加载中 + 首屏态，40 → 只有加载中，100 → 结束；越界钳到 0..1；
 - 外壳：工具栏出现条件（能后退/前进/可滚），失败收尾进度并隐藏工具栏，
