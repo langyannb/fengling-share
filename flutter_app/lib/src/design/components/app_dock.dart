@@ -561,7 +561,7 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
                     builder: (context, _) =>
                         _Lens(rect: lensRect(), lift: _lift.value),
                   ),
-                if (widget.destinations.isNotEmpty && glass)
+                if (widget.destinations.isNotEmpty)
                   AnimatedBuilder(
                     animation: _motion,
                     builder: (context, _) =>
