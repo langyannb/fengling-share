@@ -12,7 +12,6 @@ import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart';
 import '../design/components/app_dock.dart';
 import '../design/components/content_list_row.dart';
-import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
 import '../design/components/unread_badge.dart';
 import '../design/motion/fade_in_image_box.dart';
@@ -213,79 +212,77 @@ class _GroupsBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    return ScrollGlassWatcher(
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      slivers: [
+        CupertinoSliverRefreshControl(onRefresh: onRefresh),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.sm,
+              AppSpacing.page,
+              AppSpacing.sm,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '群聊',
+                    style: prism.AppTextStyle.headline
+                        .of(context, emphasized: true)
+                        .copyWith(color: scheme.onSurface),
+                  ),
+                ),
+                if (groups.isNotEmpty)
+                  Text(
+                    '${groups.length} 个群',
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+              ],
+            ),
+          ),
         ),
-        slivers: [
-          CupertinoSliverRefreshControl(onRefresh: onRefresh),
+        if (groups.isEmpty)
+          const SliverToBoxAdapter(
+            child: SizedBox(
+              height: 320,
+              child: EmptyState(
+                label: '还没有群组',
+                description: '管理员创建群组后会出现在这里，下拉可以刷新。',
+              ),
+            ),
+          )
+        else
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                AppSpacing.sm,
-                AppSpacing.page,
-                AppSpacing.sm,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.page,
               ),
-              child: Row(
+              child: StaggerList(
                 children: [
-                  Expanded(
-                    child: Text(
-                      '群聊',
-                      style: prism.AppTextStyle.headline
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.onSurface),
-                    ),
-                  ),
-                  if (groups.isNotEmpty)
-                    Text(
-                      '${groups.length} 个群',
-                      style: prism.AppTextStyle.caption1
-                          .of(context)
-                          .copyWith(color: scheme.onSurfaceVariant),
+                  for (final group in groups)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.card),
+                      child: _GroupRow(
+                        group: group,
+                        pinned: pinned.contains(group.id),
+                        onTap: () => onOpen(group),
+                        onJoin: () => onJoin(group),
+                        onTogglePin: () => onTogglePin(group.id),
+                        onToggleMute: () => onToggleMute(group),
+                      ),
                     ),
                 ],
               ),
             ),
           ),
-          if (groups.isEmpty)
-            const SliverToBoxAdapter(
-              child: SizedBox(
-                height: 320,
-                child: EmptyState(
-                  label: '还没有群组',
-                  description: '管理员创建群组后会出现在这里，下拉可以刷新。',
-                ),
-              ),
-            )
-          else
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.page,
-                ),
-                child: StaggerList(
-                  children: [
-                    for (final group in groups)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.card),
-                        child: _GroupRow(
-                          group: group,
-                          pinned: pinned.contains(group.id),
-                          onTap: () => onOpen(group),
-                          onJoin: () => onJoin(group),
-                          onTogglePin: () => onTogglePin(group.id),
-                          onToggleMute: () => onToggleMute(group),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          SliverToBoxAdapter(child: SizedBox(height: AppDock.insetOf(context))),
-        ],
-      ),
+        SliverToBoxAdapter(child: SizedBox(height: AppDock.insetOf(context))),
+      ],
     );
   }
 }
@@ -566,12 +563,9 @@ class _SwipeRowState extends State<_SwipeRow> {
               curve: AppMotion.fade,
               builder: (context, value, child) =>
                   Transform.translate(offset: Offset(value, 0), child: child),
-              // 左滑是水平位移，不是滚动：别让卡片继续走「滚动中玻璃降级」，
-              // 拖动时直接按纯色画，避免背景糊斑和下层按钮透出来。
-              child: ScrollGlassScope(
-                scrolling: _dx != 0,
-                child: widget.child,
-              ),
+              // 左滑只位移卡片，不换外观：拖动中保持玻璃，透出的操作按钮
+              // 由下面那层 Positioned 补背景。
+              child: widget.child,
             ),
           ),
           if (_dx != 0)

@@ -10,7 +10,6 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
-import '../design/components/scroll_glass.dart';
 import '../design/components/states.dart';
 import '../models/pm.dart';
 import '../realtime/realtime_providers.dart';
@@ -179,43 +178,41 @@ class _PmChatPageState extends ConsumerState<PmChatPage> {
         ),
       );
     }
-    return ScrollGlassWatcher(
-      child: ListView.builder(
-        controller: _scroll,
-        reverse: true,
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          AppSpacing.sm,
-          AppSpacing.page,
-          AppSpacing.sm,
-        ),
-        itemCount: entries.length + 1,
-        itemBuilder: (context, index) {
-          if (index == entries.length) {
-            return ChatOlderLoader(
-              loading: _chat.loadingOlder,
-              error: _chat.olderError,
-              hasMore: _chat.hasMoreBefore,
-              onRetry: _chat.loadOlder,
-            );
-          }
-          final position = entries.length - 1 - index;
-          final entry = entries[position];
-          return ChatMessageRow(
-            entry: entry,
-            myId: _chat.myId,
-            showTime: chatNeedsTime(
-              entry,
-              position > 0 ? entries[position - 1] : null,
-            ),
-            onRetry: () => _chat.retry(entry.clientMsgId),
-            onRecall: () => _confirmRecall(entry.id),
-            onImage: _openImage,
-            onVideo: _openVideo,
-          );
-        },
+    return ListView.builder(
+      controller: _scroll,
+      reverse: true,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.sm,
+        AppSpacing.page,
+        AppSpacing.sm,
       ),
+      itemCount: entries.length + 1,
+      itemBuilder: (context, index) {
+        if (index == entries.length) {
+          return ChatOlderLoader(
+            loading: _chat.loadingOlder,
+            error: _chat.olderError,
+            hasMore: _chat.hasMoreBefore,
+            onRetry: _chat.loadOlder,
+          );
+        }
+        final position = entries.length - 1 - index;
+        final entry = entries[position];
+        return ChatMessageRow(
+          entry: entry,
+          myId: _chat.myId,
+          showTime: chatNeedsTime(
+            entry,
+            position > 0 ? entries[position - 1] : null,
+          ),
+          onRetry: () => _chat.retry(entry.clientMsgId),
+          onRecall: () => _confirmRecall(entry.id),
+          onImage: _openImage,
+          onVideo: _openVideo,
+        );
+      },
     );
   }
 

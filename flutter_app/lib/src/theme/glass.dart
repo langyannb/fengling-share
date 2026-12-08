@@ -118,8 +118,10 @@ class GlassModeScope extends InheritedWidget {
 
 /// 演示页的玻璃卡片。
 ///
-/// shader 路径交给 prism_ui；fallback 是「半透明纯色 + 圆角 + 边框高光」，
-/// 与旧版 API<31 的观感对齐，不是把效果关掉。off 只给一块普通表面。
+/// 三种模式都由「设备能力 / 画质设置」决定，和手指动作无关：shader 交给
+/// prism_ui，fallback 是真实模糊 + 主题色半透明面（不是发白的膜），off 是
+/// 画质档位「无」时的一块主题色表面。任何一条路径在滚动、按压、回弹时都
+/// 保持不变，所以卡片不会在滑动中被换成纯色。
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -139,6 +141,7 @@ class GlassSurface extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     final corners = BorderRadius.circular(radius);
     final padded = Padding(padding: padding, child: child);
+    final dark = scheme.brightness == Brightness.dark;
     switch (mode) {
       case GlassMode.shader:
         return prism.LiquidGlass(
@@ -147,36 +150,48 @@ class GlassSurface extends StatelessWidget {
           child: padded,
         );
       case GlassMode.off:
+        // 画质「无」：一块实心度高的主题色表面，仍然带一点透，不是白色。
         return DecoratedBox(
           decoration: BoxDecoration(
-            color: scheme.surfaceContainer,
+            color: scheme.surfaceContainerHigh.withValues(
+              alpha: dark ? 0.92 : 0.94,
+            ),
             borderRadius: corners,
-            border: Border.all(color: scheme.outlineVariant),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.9),
+            ),
           ),
           child: padded,
         );
       case GlassMode.fallback:
-        final dark = scheme.brightness == Brightness.dark;
-        final tint = dark ? scheme.surfaceContainer : scheme.surfaceBright;
+        // shader 不可用的设备：真模糊 + 主题色半透明面。深浅两档都用
+        // surfaceContainer 系，不再用 surfaceBright + 白边（那会发白）。
+        final ultra =
+            prism.LiquidGlassScope.qualityOf(context) ==
+            prism.LiquidGlassQuality.ultra;
+        final blur = dark ? (ultra ? 14.0 : 8.0) : (ultra ? 16.0 : 9.0);
+        final tint = dark ? scheme.surfaceContainerHigh : scheme.surfaceContainer;
         return DecoratedBox(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                tint.withValues(alpha: dark ? 0.72 : 0.78),
-                tint.withValues(alpha: dark ? 0.52 : 0.58),
-              ],
-            ),
             borderRadius: corners,
-            border: Border.all(
-              color: const Color(
-                0xFFFFFFFF,
-              ).withValues(alpha: dark ? 0.22 : 0.62),
-            ),
             boxShadow: AppElevation.level2,
           ),
-          child: padded,
+          child: ClipRRect(
+            borderRadius: corners,
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: dark ? 0.66 : 0.72),
+                  borderRadius: corners,
+                  border: Border.all(
+                    color: scheme.outlineVariant.withValues(alpha: 0.7),
+                  ),
+                ),
+                child: padded,
+              ),
+            ),
+          ),
         );
     }
   }
