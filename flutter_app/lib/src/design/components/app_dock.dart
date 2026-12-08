@@ -541,7 +541,6 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
                 fontWeight: FontWeight.w400,
               ),
               tint: scheme.onSurfaceVariant,
-              badge: true,
               magnify: false,
             );
             final inside = _items(
@@ -551,7 +550,6 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
                 fontWeight: FontWeight.w600,
               ),
               tint: scheme.primary,
-              badge: false,
               magnify: true,
             );
             return Stack(
@@ -599,7 +597,6 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
     required _DockLayout layout,
     required TextStyle labelStyle,
     required Color tint,
-    required bool badge,
     required bool magnify,
   }) {
     Widget item(int index, AppDockDestination destination) => _DockItem(
@@ -607,7 +604,6 @@ class _DockBarState extends State<_DockBar> with TickerProviderStateMixin {
       labelStyle: labelStyle,
       tint: tint,
       selected: index == widget.selectedIndex,
-      badge: badge && destination.badge > 0,
       onTap: () => widget.onSelected(index),
     );
     return Padding(
@@ -641,7 +637,6 @@ class _DockItem extends StatelessWidget {
     required this.labelStyle,
     required this.tint,
     required this.selected,
-    required this.badge,
     required this.onTap,
   });
 
@@ -649,9 +644,6 @@ class _DockItem extends StatelessWidget {
   final TextStyle labelStyle;
   final Color tint;
   final bool selected;
-
-  /// 未读角标只画在镜头外那层：镜头里那份会被裁切，再画一遍就在玻璃下露半颗。
-  final bool badge;
   final VoidCallback onTap;
 
   @override
@@ -677,7 +669,9 @@ class _DockItem extends StatelessWidget {
                   Positioned(
                     top: -4,
                     right: -2,
-                    child: badge
+                    // 两层各画一遍、各被自己的裁切切掉一半，合起来才是整颗，
+                    // 选中项那颗也跟着镜头一起放大。
+                    child: destination.badge > 0
                         ? UnreadBadge(count: destination.badge)
                         : const SizedBox.shrink(),
                   ),

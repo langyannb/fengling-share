@@ -52,14 +52,18 @@ void main() {
 
     final from = _labelCenter(tester, '首页');
     final to = _labelCenter(tester, '群组');
+    const frame = Duration(milliseconds: 16);
     final gesture = await tester.startGesture(from);
     await tester.pump(const Duration(milliseconds: 20));
     // 40 帧走完两格：速度约 260px/s，外推不到第三格，落点确定。
     for (var step = 1; step <= 40; step++) {
-      await gesture.moveTo(Offset.lerp(from, to, step / 40)!);
-      await tester.pump(const Duration(milliseconds: 16));
+      await gesture.moveTo(
+        Offset.lerp(from, to, step / 40)!,
+        timeStamp: frame * step,
+      );
+      await tester.pump(frame);
     }
-    await gesture.up();
+    await gesture.up(timeStamp: frame * 41);
     await tester.pumpAndSettle();
 
     expect(picked, [2], reason: '松手落在「群组」');
@@ -81,13 +85,17 @@ void main() {
     _haptics();
 
     final from = _labelCenter(tester, '我的');
+    const frame = Duration(milliseconds: 16);
     final gesture = await tester.startGesture(from);
     await tester.pump(const Duration(milliseconds: 20));
     for (var step = 1; step <= 20; step++) {
-      await gesture.moveTo(from - Offset(step * 20, 0));
-      await tester.pump(const Duration(milliseconds: 16));
+      await gesture.moveTo(
+        from - Offset(step * 20, 0),
+        timeStamp: frame * step,
+      );
+      await tester.pump(frame);
     }
-    await gesture.up();
+    await gesture.up(timeStamp: frame * 21);
     await tester.pumpAndSettle();
 
     expect(picked, [0], reason: '越过首格的位移被夹住，仍选中「首页」');
