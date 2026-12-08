@@ -34,7 +34,6 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
   @override
   void initState() {
     super.initState();
-    debugPrint('[cmt] section init app=${widget.appId}');
     final session = ref.read(authSessionProvider);
     _controller = CommentsController(
       ref.read(fenglingApiProvider),
@@ -53,7 +52,6 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
 
   @override
   void dispose() {
-    debugPrint('[cmt] section dispose');
     _controller.removeListener(_onChanged);
     _controller.dispose();
     super.dispose();
@@ -421,25 +419,15 @@ class _ComposerState extends State<_Composer> {
   final _text = TextEditingController();
   int? _rating;
 
-  // DEBUG-TAP 临时埋点：查「输入框点一次掉焦点 / 评分点两次」。
-  static int _seq = 0;
-  final int _id = ++_seq;
-  final _focus = FocusNode();
-
   @override
   void initState() {
     super.initState();
-    debugPrint('[cmt] composer#$_id init');
-    _focus.addListener(
-      () => debugPrint('[cmt] composer#$_id focus=${_focus.hasFocus}'),
-    );
     WidgetsBinding.instance.addPostFrameCallback((_) => _seedIfEmpty());
   }
 
   @override
   void didUpdateWidget(_Composer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    debugPrint('[cmt] composer#$_id didUpdate');
     final mine = widget.myComment;
     if (mine == null || _text.text.trim().isNotEmpty) return;
     WidgetsBinding.instance.addPostFrameCallback((_) => _seedIfEmpty());
@@ -457,8 +445,6 @@ class _ComposerState extends State<_Composer> {
 
   @override
   void dispose() {
-    debugPrint('[cmt] composer#$_id dispose');
-    _focus.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -477,10 +463,9 @@ class _ComposerState extends State<_Composer> {
                   button: true,
                   label: '$star 星',
                   child: GestureDetector(
-                    onTap: () {
-                      debugPrint('[cmt] star tap $star');
-                      setState(() => _rating = _rating == star ? null : star);
-                    },
+                    onTap: () => setState(
+                      () => _rating = _rating == star ? null : star,
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.only(right: AppSpacing.xxs),
                       child: Icon(
@@ -511,7 +496,6 @@ class _ComposerState extends State<_Composer> {
           const SizedBox(height: AppSpacing.sm),
           prism.TextField(
             controller: _text,
-            focusNode: _focus,
             minLines: 3,
             maxLines: 6,
             maxLength: 1000,

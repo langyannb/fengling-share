@@ -107,7 +107,11 @@ class PressInvariant extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final value = context.dependOnInheritedWidgetOfExactType<_PressFactor>()?.value;
-    if (value == null || value == 1) return child;
-    return Transform.scale(scale: 1 / value, child: child);
+    // 结构必须恒定：以前未按下时直接返回 child、按下时包一层 Transform，
+    // 按下那一刻整棵子树重建 —— 输入框丢焦点、tap 被取消（「点两次才响应」）。
+    return Transform.scale(
+      scale: value == null || value == 1 ? 1 : 1 / value,
+      child: child,
+    );
   }
 }

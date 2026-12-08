@@ -151,7 +151,6 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
   @override
   Widget build(BuildContext context) {
     final app = widget.detail.app;
-    debugPrint('[cmt] detail build tab=$_tab');
     final meta = [
       if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
       if (app.downloadCount > 0) '${app.downloadCount} 次下载',
