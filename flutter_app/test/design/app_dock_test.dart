@@ -20,9 +20,10 @@ const List<AppDockDestination> _destinations = [
 Offset _labelCenter(WidgetTester tester, String label) =>
     tester.getCenter(find.text(label).first);
 
-List<String> _haptics(WidgetTester tester) {
+List<String> _haptics() {
   final kinds = <String>[];
-  final messenger = tester.binding.defaultBinaryMessenger;
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
     if (call.method == 'HapticFeedback.vibrate') {
       kinds.add('${call.arguments}');
@@ -47,7 +48,7 @@ void main() {
         ),
       ),
     );
-    final haptics = _haptics(tester);
+    final haptics = _haptics();
 
     final from = _labelCenter(tester, '首页');
     final to = _labelCenter(tester, '群组');
@@ -77,7 +78,7 @@ void main() {
         ),
       ),
     );
-    _haptics(tester);
+    _haptics();
 
     final from = _labelCenter(tester, '我的');
     final gesture = await tester.startGesture(from);
@@ -103,7 +104,7 @@ void main() {
         ),
       ),
     );
-    _haptics(tester);
+    _haptics();
 
     await tester.tap(find.text('群组').first);
     await tester.pumpAndSettle();
