@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -348,7 +350,10 @@ class _DetailBodyState extends State<_DetailBody> {
   }
 }
 
-/// 头图背景：主题色渐变 + 右侧一张放大的淡图标，不用每帧模糊。
+/// 头图背景：冷暖渐变打底，再叠一层铺满整个头图的大幅模糊图标（iOS 专辑封面式）。
+///
+/// 之前的做法是把图标缩成 200dp 卡片贴在右上角：图标里的文字被放大成半透明巨字，
+/// 还带硬边，一眼就是「贴上去的」。模糊 + 铺满后只剩一团同色系的色光。
 class _HeaderBackdrop extends StatelessWidget {
   const _HeaderBackdrop({required this.app});
 
@@ -357,38 +362,35 @@ class _HeaderBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.primaryContainer,
-            scheme.secondaryContainer,
-            scheme.surfaceContainerHigh,
-          ],
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                scheme.primaryContainer,
+                scheme.secondaryContainer,
+                scheme.surfaceContainerHigh,
+              ],
+            ),
+          ),
         ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            right: -28,
-            top: -28,
-            child: Opacity(
-              opacity: 0.22,
-              child: SizedBox.square(
-                dimension: 200,
-                child: FadeInImageBox(
-                  url: app.icon,
-                  radius: AppRadii.sheet,
-                  fit: BoxFit.cover,
-                ),
+        if (app.icon.isNotEmpty)
+          Opacity(
+            opacity: 0.55,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
+              child: FadeInImageBox(
+                url: app.icon,
+                radius: 0,
+                fallback: const SizedBox.shrink(),
               ),
             ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

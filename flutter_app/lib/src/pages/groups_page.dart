@@ -566,7 +566,12 @@ class _SwipeRowState extends State<_SwipeRow> {
               curve: AppMotion.fade,
               builder: (context, value, child) =>
                   Transform.translate(offset: Offset(value, 0), child: child),
-              child: widget.child,
+              // 左滑是水平位移，不是滚动：别让卡片继续走「滚动中玻璃降级」，
+              // 拖动时直接按纯色画，避免背景糊斑和下层按钮透出来。
+              child: ScrollGlassScope(
+                scrolling: _dx != 0,
+                child: widget.child,
+              ),
             ),
           ),
           if (_dx != 0)

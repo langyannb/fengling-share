@@ -105,11 +105,15 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
           '评论',
           trailing: _controller.total > 0 ? '${_controller.total} 条' : null,
         ),
-        _SummaryCard(
-          total: _controller.total,
-          avgRating: _controller.avgRating,
-        ),
-        const SizedBox(height: AppSpacing.card),
+        // 摘要只有真有评论时才画：列表空/加载失败各自已有自己的空态与错误态，
+        // 这里再写一遍「还没有评论」就是同屏两份。
+        if (_controller.loadError == null && _controller.total > 0) ...[
+          _SummaryCard(
+            total: _controller.total,
+            avgRating: _controller.avgRating,
+          ),
+          const SizedBox(height: AppSpacing.card),
+        ],
         if (!signedIn)
           const SignInHint(
             message: '登录后可以给这个软件评分、发表评论。',
@@ -203,7 +207,9 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
   }
 }
 
-/// 评分摘要：平均分（一位小数）+ 星形 + 评论数；没有评论时只显示空态文案。
+/// 评分摘要：平均分（一位小数）+ 星形 + 评论数。
+///
+/// 只在有评论时出现（调用处保证 total > 0），所以不再承担空态文案。
 class _SummaryCard extends StatelessWidget {
   const _SummaryCard({required this.total, required this.avgRating});
 
@@ -230,7 +236,7 @@ class _SummaryCard extends StatelessWidget {
               children: [
                 if (avg == null)
                   Text(
-                    total == 0 ? '还没有评论' : '暂无评分',
+                    '暂无评分',
                     style: prism.AppTextStyle.subheadline
                         .of(context)
                         .copyWith(color: scheme.onSurface),
@@ -239,7 +245,7 @@ class _SummaryCard extends StatelessWidget {
                   Stars(value: avgRating, size: 16, color: scheme.primary),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  total == 0 ? '来写第一条评论吧' : '$total 条评论',
+                  '$total 条评论',
                   style: prism.AppTextStyle.caption1
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),

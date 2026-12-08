@@ -1,4 +1,6 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart'
+    show SystemChannels, SystemNavigator;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -42,39 +44,60 @@ class _ShellPageState extends ConsumerState<ShellPage> {
       ref.watch(pmConversationsProvider).totalUnread,
       ref.watch(notificationsProvider).unread,
     );
-    return prism.PrismScaffold(
-      bar: PageBar(title: _titles[_index]),
-      body: _TabStack(
-        index: _index,
-        children: [
-          HomePage(onOpenCategory: _openCategory),
-          ExplorePage(key: _exploreKey),
-          const GroupsPage(),
-          ProfilePage(controller: widget.controller),
-        ],
-      ),
-      foot: AppDock(
-        selectedIndex: _index,
-        onSelected: (index) => setState(() => _index = index),
-        destinations: [
-          const AppDockDestination(
-            icon: Icon(CupertinoIcons.house_fill),
-            label: '首页',
-          ),
-          const AppDockDestination(
-            icon: Icon(CupertinoIcons.square_grid_2x2),
-            label: '分类',
-          ),
-          const AppDockDestination(
-            icon: Icon(CupertinoIcons.bubble_left),
-            label: '群组',
-          ),
-          AppDockDestination(
-            icon: const Icon(CupertinoIcons.person_crop_circle),
-            label: '我的',
-            badge: unread,
-          ),
-        ],
+    return PopScope(
+      // 根页面拦一层返回，逐级回收而不是一次退出：
+      // 键盘弹着 → 只收键盘（焦点留着）；搜索框还聚焦 → 只失焦；
+      // 都没东西可收 → 交给系统退 App。二级页面在 Navigator 里，本来就会先 pop。
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (MediaQuery.viewInsetsOf(context).bottom > 0) {
+          SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+          return;
+        }
+        final explore = _exploreKey.currentState;
+        if (explore?.searchFocused ?? false) {
+          explore?.clearSearchFocus();
+          return;
+        }
+        SystemNavigator.pop();
+      },
+      child: prism.PrismScaffold(
+        bar: PageBar(title: _titles[_index]),
+        // 键盘弹起时底栏让位：它浮在内容上，会把分类网格挤到只剩一截。
+        footHidden: MediaQuery.viewInsetsOf(context).bottom > 0,
+        body: _TabStack(
+          index: _index,
+          children: [
+            HomePage(onOpenCategory: _openCategory),
+            ExplorePage(key: _exploreKey),
+            const GroupsPage(),
+            ProfilePage(controller: widget.controller),
+          ],
+        ),
+        foot: AppDock(
+          selectedIndex: _index,
+          onSelected: (index) => setState(() => _index = index),
+          destinations: [
+            const AppDockDestination(
+              icon: Icon(CupertinoIcons.house_fill),
+              label: '首页',
+            ),
+            const AppDockDestination(
+              icon: Icon(CupertinoIcons.square_grid_2x2),
+              label: '分类',
+            ),
+            const AppDockDestination(
+              icon: Icon(CupertinoIcons.bubble_left),
+              label: '群组',
+            ),
+            AppDockDestination(
+              icon: const Icon(CupertinoIcons.person_crop_circle),
+              label: '我的',
+              badge: unread,
+            ),
+          ],
+        ),
       ),
     );
   }

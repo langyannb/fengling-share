@@ -93,6 +93,11 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     setState(() => _searchFocused = _focus.hasFocus);
   }
 
+  /// 外壳的返回键先问这里：搜索框还活着时只收键盘、失焦，不要退出 App。
+  bool get searchFocused => _focus.hasFocus;
+
+  void clearSearchFocus() => _focus.unfocus();
+
   /// 首页的分类卡/搜索入口跳过来时用：只传顶级分类（0 = 全部分类），清掉子分类、搜索与页数。
   void selectCategory(int id) {
     _debounce?.cancel();
@@ -397,6 +402,10 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
               SectionTitle('全部分类', trailing: '${tops.length} 个'),
               GridView.builder(
                 shrinkWrap: true,
+                // 不挂 PrimaryScrollController，也不吃页面的 MediaQuery padding：
+                // 之前默认 primary=true，把 body 的 bar 高度当内边距，标题下多出一大块空白。
+                primary: false,
+                padding: EdgeInsets.zero,
                 physics: const NeverScrollableScrollPhysics(),
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
@@ -520,13 +529,23 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   }
 
   Widget _chipRow(List<Widget> chips) {
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: chips.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-        itemBuilder: (_, index) => chips[index],
+    // 横向到头时右缘别硬切：最后 20dp 渐隐，滑到底不出现齐刷刷的断口。
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: const [Color(0xFF000000), Color(0xFF000000), Color(0x00000000)],
+        stops: [0, 1 - 20 / rect.width, 1],
+      ).createShader(rect),
+      child: SizedBox(
+        height: 44,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: chips.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+          itemBuilder: (_, index) => chips[index],
+        ),
       ),
     );
   }
