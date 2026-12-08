@@ -65,8 +65,15 @@ class _FakeApi extends FenglingApi {
   );
 }
 
-Widget _app(Widget home, {required List<Override> overrides}) => ProviderScope(
-  overrides: overrides,
+Widget _app(Widget home, {required SharedPreferences prefs}) => ProviderScope(
+  overrides: [
+    authSessionProvider.overrideWith((ref) => _SignedInSession(AuthStore(prefs))),
+    fenglingApiProvider.overrideWith(
+      (ref) => _FakeApi(
+        ApiClient(baseUrl: () => 'http://127.0.0.1:1', store: AuthStore(prefs)),
+      ),
+    ),
+  ],
   child: prism.PrismApp(
     locale: const Locale('zh', 'CN'),
     localizationsDelegates: const [AppUiLocalizations.delegate],
@@ -109,19 +116,8 @@ void main() {
   Future<void> pumpSection(WidgetTester tester) async {
     await tester.pumpWidget(
       _app(
-        SingleChildScrollView(
-          child: CommentSection(appId: 1),
-        ),
-        overrides: [
-          authSessionProvider.overrideWith(
-            (ref) => _SignedInSession(AuthStore(prefs)),
-          ),
-          fenglingApiProvider.overrideWith(
-            (ref) => _FakeApi(
-              ApiClient(baseUrl: () => 'http://127.0.0.1:1', store: AuthStore(prefs)),
-            ),
-          ),
-        ],
+        const SingleChildScrollView(child: CommentSection(appId: 1)),
+        prefs: prefs,
       ),
     );
     await tester.pumpAndSettle();

@@ -119,7 +119,7 @@ class _DetailBody extends ConsumerStatefulWidget {
 }
 
 class _DetailBodyState extends ConsumerState<_DetailBody>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// 内容比视口矮时补的空白：让头图能滚到完全收起，而不是停在半截。
   double _bottomFiller = 0;
 
@@ -136,6 +136,36 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
     CurveTween(curve: AppMotion.fade),
   );
 
+  /// 进页面时内容错峰上浮淡入（图标由 Hero 落位，这里只管文字与卡片）。
+  /// 路由本身的弹簧只有 ~200ms，撑不满「图标落位→内容跟上」的节奏，所以
+  /// 用一条独立的 340ms 时间线；返回时跟着路由反向。
+  late final AnimationController _enter = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+  );
+  Animation<double>? _routeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _enter.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (identical(animation, _routeAnimation)) return;
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _routeAnimation = animation?..addStatusListener(_onRouteStatus);
+  }
+
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.reverse && _enter.isAnimating) {
+      _enter.reverse();
+    }
+  }
+
   void _selectTab(int index) {
     if (index == _tab) return;
     setState(() => _tab = index);
@@ -144,6 +174,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
 
   @override
   void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _enter.dispose();
     _fade.dispose();
     super.dispose();
   }
@@ -188,7 +220,13 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
               AppSpacing.page,
               0,
             ),
-            child: _TabStrip(index: _tab, onChanged: _selectTab),
+            child: _Enter(
+              animation: _enter,
+              begin: 0.16,
+              end: 0.52,
+              rise: 10,
+              child: _TabStrip(index: _tab, onChanged: _selectTab),
+            ),
           ),
         ),
         SliverFadeTransition(
@@ -202,11 +240,22 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
             ),
             // 滚动位置留在同一个 controller 上，切回来不会跳回顶部。
             sliver: SliverList.list(
-              children: switch (_tab) {
-                1 => [CommentSection(appId: app.id)],
-                2 => [_recommendTab(app)],
-                _ => _detailChildren(app),
-              },
+              children: [
+                // 逐块错峰：图标落位的同时，下面的卡片依次上浮淡入，不是同帧全出。
+                for (final (i, child)
+                    in switch (_tab) {
+                      1 => [CommentSection(appId: app.id)],
+                      2 => [_recommendTab(app)],
+                      _ => _detailChildren(app),
+                    }.indexed)
+                  _Enter(
+                    animation: _enter,
+                    begin: (0.24 + i * 0.05).clamp(0.0, 0.9),
+                    end: (0.62 + i * 0.05).clamp(0.1, 1.0),
+                    rise: 16,
+                    child: child,
+                  ),
+              ],
             ),
           ),
         ),
@@ -445,9 +494,49 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
   }
 }
 
+/// 进页面时的入场：按 [begin]..[end] 在时间线上错峰淡入 + 轻微上浮。
+///
+/// 只改 opacity/transform，不动布局；`reduce motion` 时直接给内容。
+class _Enter extends StatelessWidget {
+  const _Enter({
+    required this.animation,
+    required this.begin,
+    required this.end,
+    required this.child,
+    this.rise = 14,
+  });
+
+  final Animation<double> animation;
+  final double begin;
+  final double end;
+  final double rise;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (disableAnimationsOf(context)) return child;
+    // 直接用 Interval 算值，不建 CurvedAnimation：后者每次 build 都会往
+    // 控制器上加监听，切 tab 反复重建会越积越多。
+    final curve = Interval(begin, end, curve: AppMotion.fade);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        final value = curve.transform(animation.value).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, rise * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
 /// 「详情 | 评论 | 推荐」：选中项文字变重，下划线滑过去。
-class _TabStrip extends StatelessWidget {
-  const _TabStrip({required this.index, required this.onChanged});
+class _TabStrip extends StatelessWidget {  const _TabStrip({required this.index, required this.onChanged});
 
   final int index;
   final ValueChanged<int> onChanged;

@@ -31,6 +31,8 @@ class AppHero extends StatelessWidget {
     if (!enabled) return child;
     return Hero(
       tag: appHeroTag(scope: scope, appId: appId),
+      // 直线插值：默认的弧线会让图标横着摆一下再落位，看着像「弹」。
+      createRectTween: (begin, end) => RectTween(begin: begin, end: end),
       child: child,
     );
   }
