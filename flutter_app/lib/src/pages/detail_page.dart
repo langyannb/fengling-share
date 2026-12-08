@@ -103,7 +103,7 @@ class _AppDetailPageState extends ConsumerState<AppDetailPage> {
   }
 }
 
-class _DetailBody extends StatefulWidget {
+class _DetailBody extends ConsumerStatefulWidget {
   const _DetailBody({
     required this.detail,
     required this.heroScope,
@@ -115,19 +115,77 @@ class _DetailBody extends StatefulWidget {
   final ScrollController controller;
 
   @override
-  State<_DetailBody> createState() => _DetailBodyState();
+  ConsumerState<_DetailBody> createState() => _DetailBodyState();
 }
 
-class _DetailBodyState extends State<_DetailBody> {
+class _DetailBodyState extends ConsumerState<_DetailBody>
+    with TickerProviderStateMixin {
   /// 内容比视口矮时补的空白：让头图能滚到完全收起，而不是停在半截。
   double _bottomFiller = 0;
+
+  /// 0 = 详情，1 = 评论，2 = 推荐。
+  int _tab = 0;
+
+  /// 切 tab 的淡入；换内容那一帧从 0 起播。
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: AppMotion.enter,
+    value: 1,
+  );
+  late final Animation<double> _fadeOpacity = _fade.drive(
+    CurveTween(curve: AppMotion.fade),
+  );
+
+  /// 进页面时内容错峰上浮淡入（图标由 Hero 落位，这里只管文字与卡片）。
+  /// 路由本身的弹簧只有 ~200ms，撑不满「图标落位→内容跟上」的节奏，所以
+  /// 用一条独立的 340ms 时间线；返回时跟着路由反向。
+  late final AnimationController _enter = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 340),
+  );
+  Animation<double>? _routeAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _enter.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.animation;
+    if (identical(animation, _routeAnimation)) return;
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _routeAnimation = animation?..addStatusListener(_onRouteStatus);
+  }
+
+  void _onRouteStatus(AnimationStatus status) {
+    if (status == AnimationStatus.reverse && _enter.isAnimating) {
+      _enter.reverse();
+    }
+  }
+
+  void _selectTab(int index) {
+    if (index == _tab) return;
+    setState(() => _tab = index);
+    if (!disableAnimationsOf(context)) _fade.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _routeAnimation?.removeStatusListener(_onRouteStatus);
+    _enter.dispose();
+    _fade.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = widget.detail.app;
-    final scheme = prism.Theme.of(context).colorScheme;
     final meta = [
       if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
+      if (app.downloadCount > 0) '${app.downloadCount} 次下载',
       if (app.rating > 0) '评分 ${app.rating.toStringAsFixed(1)}',
     ].join(' · ');
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -154,197 +212,422 @@ class _DetailBodyState extends State<_DetailBody> {
           subtitle: meta.isEmpty ? null : meta,
           badge: app.version.isEmpty ? null : 'v${app.version}',
         ),
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            AppSpacing.md,
-            AppSpacing.page,
-            96,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.xs,
+              AppSpacing.page,
+              0,
+            ),
+            child: _Enter(
+              animation: _enter,
+              begin: 0.16,
+              end: 0.52,
+              rise: 10,
+              child: _TabStrip(index: _tab, onChanged: _selectTab),
+            ),
           ),
-          sliver: SliverList.list(
-            children: [
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '介绍',
-                      style: prism.AppTextStyle.headline
-                          .of(context, emphasized: true)
-                          .copyWith(color: scheme.onSurface),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      (app.description ?? '').trim().isEmpty
-                          ? '这个软件还没有写介绍。'
-                          : app.description!.trim(),
-                      style: prism.AppTextStyle.callout
-                          .of(context)
-                          .copyWith(color: scheme.onSurface),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Row(
-                      children: [
-                        Text(
-                          '下载 ',
-                          style: prism.AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        CountUpText(
-                          value: app.downloadCount,
-                          style: prism.AppTextStyle.caption1
-                              .of(context, emphasized: true)
-                              .copyWith(color: scheme.onSurface),
-                        ),
-                        Text(
-                          ' 次',
-                          style: prism.AppTextStyle.caption1
-                              .of(context)
-                              .copyWith(color: scheme.onSurfaceVariant),
-                        ),
-                        if (app.updatedAt.isNotEmpty) ...[
-                          Text(
-                            ' · ',
-                            style: prism.AppTextStyle.caption1
-                                .of(context)
-                                .copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                          Expanded(
-                            child: Text(
-                              '更新于 ${app.updatedAt}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: prism.AppTextStyle.caption1
-                                  .of(context)
-                                  .copyWith(color: scheme.onSurfaceVariant),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              if (app.screenshots.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.card),
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionTitle(
-                        '截图',
-                        trailing: '${app.screenshots.length} 张',
-                      ),
-                      SizedBox(
-                        height: 220,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: app.screenshots.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(width: AppSpacing.xs),
-                          itemBuilder: (context, index) => FadeInImageBox(
-                            url: app.screenshots[index],
-                            width: 124,
-                            height: 220,
-                            radius: AppRadii.md,
-                          ),
-                        ),
-                      ),
-                    ],
+        ),
+        SliverFadeTransition(
+          opacity: _fadeOpacity,
+          sliver: SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              AppSpacing.md,
+              AppSpacing.page,
+              96,
+            ),
+            // 滚动位置留在同一个 controller 上，切回来不会跳回顶部。
+            sliver: SliverList.list(
+              children: [
+                // 逐块错峰：图标落位的同时，下面的卡片依次上浮淡入，不是同帧全出。
+                for (final (i, child)
+                    in switch (_tab) {
+                      1 => [CommentSection(appId: app.id)],
+                      2 => [_recommendTab(app)],
+                      _ => _detailChildren(app),
+                    }.indexed)
+                  _Enter(
+                    animation: _enter,
+                    begin: (0.24 + i * 0.05).clamp(0.0, 0.9),
+                    end: (0.62 + i * 0.05).clamp(0.1, 1.0),
+                    rise: 16,
+                    child: child,
                   ),
-                ),
               ],
-              if (widget.detail.parentPack != null) ...[
-                const SizedBox(height: AppSpacing.card),
-                AppCard(
-                  padding: EdgeInsets.zero,
-                  onTap: () => prism.BaseNavigator.push(
-                    context,
-                    AppDetailPage(appId: widget.detail.parentPack!.id),
-                  ),
-                  child: ContentListRow(
-                    leading: SizedBox.square(
-                      dimension: 44,
-                      child: FadeInImageBox(
-                        url: widget.detail.parentPack!.icon,
-                        radius: AppRadii.small,
-                      ),
-                    ),
-                    title: widget.detail.parentPack!.name,
-                    subtitle: '整合包 · 这里是其中的一个子项',
-                    badge: '整合包',
-                  ),
-                ),
-              ],
-              if (widget.detail.packItems.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.section),
-                SectionTitle(
-                  '整合包子项',
-                  trailing: '${widget.detail.packItems.length} 个',
-                ),
-                StaggerList(
-                  children: [
-                    for (final item in widget.detail.packItems)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.card,
-                        ),
-                        child: _PackItemRow(item: item),
-                      ),
-                  ],
-                ),
-              ],
-              const SizedBox(height: AppSpacing.section),
-              SectionTitle('下载', trailing: '${widget.detail.panLinks.length} 个链接'),
-              if (widget.detail.panLinks.isEmpty)
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(child: SizedBox(height: _bottomFiller)),
+      ],
+    );
+  }
+
+  /// 详情 tab：介绍、截图、整合包、下载链接、和谐反馈。
+  List<Widget> _detailChildren(AppItem app) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return [
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '介绍',
+              style: prism.AppTextStyle.headline
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              (app.description ?? '').trim().isEmpty
+                  ? '这个软件还没有写介绍。'
+                  : app.description!.trim(),
+              style: prism.AppTextStyle.callout
+                  .of(context)
+                  .copyWith(color: scheme.onSurface),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
                 Text(
-                  '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。',
-                  style: prism.AppTextStyle.footnote
+                  '下载 ',
+                  style: prism.AppTextStyle.caption1
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
-                )
-              else
-                StaggerList(
-                  children: [
-                    for (final link in widget.detail.panLinks)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.card,
-                        ),
-                        child: _PanLinkCard(link: link, appName: app.name),
-                      ),
-                  ],
                 ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
+                CountUpText(
+                  value: app.downloadCount,
+                  style: prism.AppTextStyle.caption1
+                      .of(context, emphasized: true)
+                      .copyWith(color: scheme.onSurface),
+                ),
+                Text(
+                  ' 次',
+                  style: prism.AppTextStyle.caption1
+                      .of(context)
+                      .copyWith(color: scheme.onSurfaceVariant),
+                ),
+                if (app.updatedAt.isNotEmpty) ...[
+                  Text(
+                    ' · ',
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
                   Expanded(
                     child: Text(
-                      '下载次数来自链接点击统计；链接失效请反馈。',
+                      '更新于 ${app.updatedAt}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: prism.AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ),
-                  prism.TonalButton(
-                    label: '反馈和谐',
-                    size: prism.TonalButtonSize.compact,
-                    onPressed: () => _reportHarm(
-                      context,
-                      appId: app.id,
-                      appName: app.name,
-                    ),
-                  ),
                 ],
+              ],
+            ),
+          ],
+        ),
+      ),
+      if (app.screenshots.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.card),
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SectionTitle('截图', trailing: '${app.screenshots.length} 张'),
+              SizedBox(
+                height: 220,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: app.screenshots.length,
+                  separatorBuilder: (_, _) =>
+                      const SizedBox(width: AppSpacing.xs),
+                  itemBuilder: (context, index) => FadeInImageBox(
+                    url: app.screenshots[index],
+                    width: 124,
+                    height: 220,
+                    radius: AppRadii.md,
+                  ),
+                ),
               ),
-              const SizedBox(height: AppSpacing.section),
-              CommentSection(appId: app.id),
             ],
           ),
         ),
-        SliverToBoxAdapter(child: SizedBox(height: _bottomFiller)),
       ],
+      if (widget.detail.parentPack != null) ...[
+        const SizedBox(height: AppSpacing.card),
+        AppCard(
+          padding: EdgeInsets.zero,
+          onTap: () => prism.BaseNavigator.push(
+            context,
+            AppDetailPage(appId: widget.detail.parentPack!.id),
+          ),
+          child: ContentListRow(
+            leading: SizedBox.square(
+              dimension: 44,
+              child: FadeInImageBox(
+                url: widget.detail.parentPack!.icon,
+                radius: AppRadii.small,
+              ),
+            ),
+            title: widget.detail.parentPack!.name,
+            subtitle: '整合包 · 这里是其中的一个子项',
+            badge: '整合包',
+          ),
+        ),
+      ],
+      if (widget.detail.packItems.isNotEmpty) ...[
+        const SizedBox(height: AppSpacing.section),
+        SectionTitle('整合包子项', trailing: '${widget.detail.packItems.length} 个'),
+        StaggerList(
+          children: [
+            for (final item in widget.detail.packItems)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.card),
+                child: _PackItemRow(item: item),
+              ),
+          ],
+        ),
+      ],
+      const SizedBox(height: AppSpacing.section),
+      SectionTitle('下载', trailing: '${widget.detail.panLinks.length} 个链接'),
+      if (widget.detail.panLinks.isEmpty)
+        Text(
+          '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。',
+          style: prism.AppTextStyle.footnote
+              .of(context)
+              .copyWith(color: scheme.onSurfaceVariant),
+        )
+      else
+        StaggerList(
+          children: [
+            for (final link in widget.detail.panLinks)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.card),
+                child: _PanLinkCard(link: link, appName: app.name),
+              ),
+          ],
+        ),
+      const SizedBox(height: AppSpacing.sm),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '下载次数来自链接点击统计；链接失效请反馈。',
+              style: prism.AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ),
+          prism.TonalButton(
+            label: '反馈和谐',
+            size: prism.TonalButtonSize.compact,
+            onPressed: () =>
+                _reportHarm(context, appId: app.id, appName: app.name),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.section),
+    ];
+  }
+
+  /// 推荐 tab：后端没有 related/recommend 类 action（试过 app_related /
+  /// related / recommend / app_similar 均 404），退化成「同分类的其他软件」，
+  /// 按下载量把热门的排前面。
+  Widget _recommendTab(AppItem app) {
+    final categoryId = app.categoryId ?? 0;
+    if (categoryId <= 0) {
+      return const SizedBox(
+        height: 260,
+        child: EmptyState(label: '暂时没有相关推荐', description: '这个软件还没有分类，先看详情吧。'),
+      );
+    }
+    final query = AppsQuery(categoryId: categoryId);
+    return ref
+        .watch(appsProvider(query))
+        .when(
+          loading: () => Column(
+            children: [
+              for (var i = 0; i < 3; i++)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: AppSpacing.card),
+                  child: prism.SkeletonPill(width: double.infinity, height: 64),
+                ),
+            ],
+          ),
+          error: (error, _) => SizedBox(
+            height: 220,
+            child: ErrorState(
+              message: messageOf(error),
+              onRetry: () => ref.invalidate(appsProvider(query)),
+            ),
+          ),
+          data: (list) {
+            final others = [
+              for (final item in list)
+                if (item.id != app.id) item,
+            ]..sort((a, b) => b.downloadCount.compareTo(a.downloadCount));
+            // 只挑前 20 个：整个库一个分类最多几十个，再多也没人翻到底。
+            final top = others.take(20).toList();
+            if (top.isEmpty) {
+              return const SizedBox(
+                height: 260,
+                child: EmptyState(label: '同类里还没有别的软件', description: '过几天再来看看。'),
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SectionTitle('同类热门', trailing: '${top.length} 个'),
+                for (final item in top)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.card),
+                    child: _RecommendRow(item: item),
+                  ),
+              ],
+            );
+          },
+        );
+  }
+}
+
+/// 进页面时的入场：按 [begin]..[end] 在时间线上错峰淡入 + 轻微上浮。
+///
+/// 只改 opacity/transform，不动布局；`reduce motion` 时直接给内容。
+class _Enter extends StatelessWidget {
+  const _Enter({
+    required this.animation,
+    required this.begin,
+    required this.end,
+    required this.child,
+    this.rise = 14,
+  });
+
+  final Animation<double> animation;
+  final double begin;
+  final double end;
+  final double rise;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (disableAnimationsOf(context)) return child;
+    // 直接用 Interval 算值，不建 CurvedAnimation：后者每次 build 都会往
+    // 控制器上加监听，切 tab 反复重建会越积越多。
+    final curve = Interval(begin, end, curve: AppMotion.fade);
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (context, child) {
+        final value = curve.transform(animation.value).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, rise * (1 - value)),
+            child: child,
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// 「详情 | 评论 | 推荐」：选中项文字变重，下划线滑过去。
+class _TabStrip extends StatelessWidget {  const _TabStrip({required this.index, required this.onChanged});
+
+  final int index;
+  final ValueChanged<int> onChanged;
+
+  static const _labels = ['详情', '评论', '推荐'];
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth / _labels.length;
+        return SizedBox(
+          height: 44,
+          child: Stack(
+            children: [
+              Row(
+                children: [
+                  for (var i = 0; i < _labels.length; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        selected: i == index,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => onChanged(i),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: AppMotion.enter,
+                              curve: AppMotion.fade,
+                              style: prism.AppTextStyle.subheadline
+                                  .of(context, emphasized: i == index)
+                                  .copyWith(
+                                    color: i == index
+                                        ? scheme.onSurface
+                                        : scheme.onSurfaceVariant,
+                                  ),
+                              child: Text(_labels[i]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              AnimatedPositioned(
+                duration: AppMotion.enter,
+                curve: AppMotion.fade,
+                bottom: 0,
+                left: width * index + width * 0.3,
+                width: width * 0.4,
+                height: 2.5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// 推荐条目：同分类的另一个软件，点开是它自己的详情页。
+class _RecommendRow extends StatelessWidget {
+  const _RecommendRow({required this.item});
+
+  final AppItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final meta = [
+      if (item.version.isNotEmpty) 'v${item.version}',
+      if (item.downloadCount > 0) '${item.downloadCount} 次下载',
+    ].join(' · ');
+    return AppCard(
+      padding: EdgeInsets.zero,
+      onTap: () =>
+          prism.BaseNavigator.push(context, AppDetailPage(appId: item.id)),
+      child: ContentListRow(
+        leading: SizedBox.square(
+          dimension: 44,
+          child: FadeInImageBox(url: item.icon, radius: AppRadii.small),
+        ),
+        title: item.name,
+        subtitle: meta.isEmpty ? null : meta,
+      ),
     );
   }
 }
