@@ -70,6 +70,12 @@ class _FakePlatform implements DownloadPlatform {
   Future<bool> canInstall() async => canInstallValue;
 
   @override
+  Future<bool> isInstalled(List<String> packages) async {
+    calls.add('isInstalled:${packages.join('|')}');
+    return true;
+  }
+
+  @override
   Future<void> openInstallSettings() async => calls.add('settings');
 
   @override

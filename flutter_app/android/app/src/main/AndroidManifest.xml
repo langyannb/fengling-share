@@ -12,6 +12,13 @@
     <!-- 开机自启（旧版 v1.0.36 起）：重启 / 覆盖更新后把常驻消息服务拉回来。 -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Android 11+ 的包可见性：不声明就查不到 UC 浏览器是否已安装，
+         网盘链接的「没装就引导下载」会误判成没装。包名取自 UC 官网下载配置。 -->
+    <queries>
+        <package android:name="com.UCMobile" />
+        <package android:name="com.UCMobile.intl" />
+    </queries>
+
     <application
         android:label="风铃分享"
         android:name="${applicationName}"

@@ -5,8 +5,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../browse/browse_providers.dart';
+import '../browser/browser_rules.dart';
 import '../browse/pan_type.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
@@ -493,6 +495,13 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
         await _downloadApk(url);
         return;
       }
+      // UC 网盘分享页会强推 uclink://，没装就先引导下载，别让用户点进去只看到一张空页。
+      final guide = installGuideForPanType(widget.link.panType);
+      if (guide != null && !await _installed(guide)) {
+        if (!mounted) return;
+        await _guideInstall(guide);
+        return;
+      }
       await prism.BaseNavigator.push(
         context,
         WebPage(
@@ -508,6 +517,48 @@ class _PanLinkCardState extends ConsumerState<_PanLinkCard> {
       await showMessage(context, title: '打不开链接', message: messageOf(error));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _installed(ExternalAppInstall guide) async {
+    try {
+      return await ref
+          .read(downloadPlatformProvider)
+          .isInstalled(guide.packages);
+    } catch (_) {
+      // 查不到就当装了：宁可交给系统报「没有应用」，也不要误弹下载引导。
+      return true;
+    }
+  }
+
+  /// 没装 UC：主按钮把官方安装包丢进下载中心，次按钮用系统浏览器打开网盘页。
+  Future<void> _guideInstall(ExternalAppInstall guide) async {
+    final choice = await missingAppDialog(context, guide);
+    if (!mounted) return;
+    if (choice == 2) {
+      try {
+        await ref
+            .read(downloadControllerProvider)
+            .enqueue(
+              url: guide.apkUrl,
+              fileName: guide.fileName,
+              mimeType: 'application/vnd.android.package-archive',
+              title: guide.title,
+            );
+        if (!mounted) return;
+        await prism.BaseNavigator.push(context, const DownloadCenterPage());
+      } catch (error) {
+        if (!mounted) return;
+        await showMessage(context, title: '下载失败', message: messageOf(error));
+      }
+    } else if (choice == 1) {
+      final uri = Uri.tryParse(widget.link.url);
+      if (uri == null) return;
+      try {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } catch (_) {
+        // 没有浏览器就算了，取消即可。
+      }
     }
   }
 

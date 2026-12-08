@@ -7,7 +7,10 @@ import '../download/apk_link.dart';
 /// 非 http(s) 链接归属的应用名（旧版 ExternalJumpDialog 的子集，不要删项）。
 const externalSchemes = <String, String>{
   'uclink': 'UC 浏览器',
+  'uclink2': 'UC 浏览器',
   'ucbrowser': 'UC 浏览器',
+  'ucweb': 'UC 浏览器',
+  'uc': 'UC 浏览器',
   'weixin': '微信',
   'wechat': '微信',
   'mqq': 'QQ',
@@ -124,6 +127,70 @@ BrowserLink classifyLink(String url) {
   if (app != null) return BrowserLink(BrowserLinkKind.externalApp, app);
   return const BrowserLink(BrowserLinkKind.otherScheme);
 }
+
+/// 链接的 scheme，小写；取不到返回空串。
+String schemeOf(String url) =>
+    (Uri.tryParse(url.trim())?.scheme ?? '').toLowerCase();
+
+/// 外链弹窗里显示的地址：只有 http(s) 才有真域名。
+///
+/// 自定义 scheme 的 authority（`uclink://router` 的 `router`）不是域名，
+/// 显示出来只会误导，所以一律不显示；完整 URL 需要时再复制。
+String externalLinkHost(String url) {
+  final scheme = schemeOf(url);
+  if (scheme != 'http' && scheme != 'https') return '';
+  return displayHostOf(url);
+}
+
+/// 需要某个外部 App 才能打开的外链：应用没装时引导去下载。
+///
+/// 只有确认过包名与官方下载地址的才登记，不猜（其余 scheme 仍是原来的确认弹窗）。
+class ExternalAppInstall {
+  const ExternalAppInstall({
+    required this.title,
+    required this.shortName,
+    required this.packages,
+    required this.apkUrl,
+    required this.fileName,
+  });
+
+  /// 对话框与下载任务里显示的应用名。
+  final String title;
+
+  /// 按钮上的短名（「下载 UC 网盘」）。
+  final String shortName;
+
+  /// 其中任意一个包名装了就算已安装（国内版 / 国际版包名不同）。
+  final List<String> packages;
+
+  /// 官方地址，DownloadManager 会跟随 302 拿到当前最新 APK，不会过期成死链。
+  final String apkUrl;
+  final String fileName;
+}
+
+/// UC 网盘：分享页会强制唤起 `uclink://`，由 UC 浏览器（含网盘）处理。
+///
+/// 包名取自 UC 官网下载页的客户端配置（`pkgName:"com.UCMobile"`），国际版是
+/// `com.UCMobile.intl`；下载地址是官网下载按钮的同一个 302 入口，实测跳到
+/// `UCBrowser_V19.3.2.1568_...apk`，与真机上已装的版本号一致。
+const ucBrowserInstall = ExternalAppInstall(
+  title: 'UC 网盘（UC 浏览器）',
+  shortName: 'UC 网盘',
+  packages: ['com.UCMobile', 'com.UCMobile.intl'],
+  apkUrl: 'https://download.uc.cn/download/ucbrowser?ch=uc@gw_dl',
+  fileName: 'UC浏览器.apk',
+);
+
+/// 该链接要的 App 没装时怎么引导；null 表示不做安装检测（按原样弹确认框）。
+ExternalAppInstall? installGuideFor(String url) => switch (schemeOf(url)) {
+  'uclink' || 'uclink2' || 'ucbrowser' || 'ucweb' || 'uc' => ucBrowserInstall,
+  _ => null,
+};
+
+/// 详情页的 `pan_type` 对应的安装引导：点网盘链接时就能提前判断，
+/// 不用等 UC 分享页加载完再跳 `uclink://`。其它网盘没有确认过包名，不猜。
+ExternalAppInstall? installGuideForPanType(String panType) =>
+    panType.trim().toLowerCase() == 'uc' ? ucBrowserInstall : null;
 
 /// 系统返回能做的两件事，按网页有没有历史选。
 ///

@@ -26,6 +26,7 @@ import 'email_verify_page.dart';
 import 'licenses_page.dart';
 import 'notification_settings_page.dart';
 import 'page_bar.dart';
+import 'permission_check_page.dart';
 import 'settings_sections.dart';
 
 /// 设置：账号摘要 + 账号与安全 / 外观 / 通知保活 / 存储 / 关于，
@@ -145,6 +146,15 @@ class SettingsPage extends ConsumerWidget {
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     const NotificationSettingsPage(),
+                  ),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.checkmark_shield,
+                  title: '权限检查',
+                  subtitle: '通知、安装未知应用、电池优化与自启动的真实状态',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const PermissionCheckPage(),
                   ),
                 ),
               ],

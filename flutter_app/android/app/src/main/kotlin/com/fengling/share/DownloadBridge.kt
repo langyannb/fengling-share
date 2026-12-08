@@ -91,6 +91,11 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 "remove" -> simple(result) { manager?.remove(idOf(call)) }
                 "install" -> install(idOf(call), result)
                 "canInstall" -> result.success(canInstall())
+                // 网盘引导：没装目标 App 就先引导下载它（Android 11+ 要在 manifest 里声明 <queries>）。
+                "isInstalled" -> {
+                    val packages = call.argument<List<String>>("packages") ?: emptyList()
+                    result.success(packages.any { isPackageInstalled(it) })
+                }
                 "openInstallSettings" -> {
                     openInstallSettings()
                     result.success(null)
@@ -312,6 +317,11 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private fun canInstall(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             context.packageManager.canRequestPackageInstalls()
+
+    /** 包是否已安装。Android 11+ 未在 `<queries>` 声明的包一律查不到（会被当成没装）。 */
+    private fun isPackageInstalled(packageName: String): Boolean = runCatching {
+        context.packageManager.getApplicationInfo(packageName, 0)
+    }.isSuccess
 
     private fun install(id: Long, result: MethodChannel.Result) {
         val file = fileOf(id)
