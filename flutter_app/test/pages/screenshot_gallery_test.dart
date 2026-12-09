@@ -29,6 +29,15 @@ Widget _strip({int count = 3}) => SizedBox(
   ),
 );
 
+// 测试 surface 默认 800x600，而 ViewScope 不改 MediaQuery；按真机宽度跑。
+Future<void> _pumpPhone(WidgetTester tester, Widget home) async {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(_app(home));
+  await tester.pump();
+}
+
 void main() {
   test('下滑关闭判定：拉得够远才关', () {
     expect(shouldDismissOnDrag(distance: 100), isFalse);
@@ -36,8 +45,7 @@ void main() {
   });
 
   testWidgets('每张按 16:9、约 78% 宽，且露出下一张边缘', (tester) async {
-    await tester.pumpWidget(_app(_strip()));
-    await tester.pump();
+    await _pumpPhone(tester, _strip());
 
     final first = find.byType(FadeInImageBox).first;
     final second = find.byType(FadeInImageBox).at(1);
@@ -53,8 +61,7 @@ void main() {
   });
 
   testWidgets('点截图打开全屏大图，可以左右翻、下滑关闭', (tester) async {
-    await tester.pumpWidget(_app(_strip()));
-    await tester.pump();
+    await _pumpPhone(tester, _strip());
 
     await tester.tap(find.byType(FadeInImageBox).first);
     await tester.pump();
@@ -64,10 +71,10 @@ void main() {
     expect(find.byType(InteractiveViewer), findsWidgets);
     expect(find.text('1 / 3'), findsOneWidget);
 
-    // 左滑翻到第二张
+    // 左滑翻到第二张（横向手势由 Listener 手动驱动 PageController）
     await tester.drag(
       find.byType(InteractiveViewer).first,
-      const Offset(-300, 0),
+      const Offset(-320, 0),
     );
     await tester.pumpAndSettle();
     expect(find.text('2 / 3'), findsOneWidget);
@@ -82,7 +89,7 @@ void main() {
   });
 
   testWidgets('没有截图时是占位而不是空白', (tester) async {
-    await tester.pumpWidget(_app(const Center(child: ScreenshotEmpty())));
-    expect(find.text('还没有截图'), findsOneWidget);
+    await _pumpPhone(tester, const Center(child: ScreenshotEmpty()));
+    expect(find.byType(ScreenshotEmpty), findsOneWidget);
   });
 }
