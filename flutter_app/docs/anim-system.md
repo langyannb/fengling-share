@@ -265,7 +265,7 @@ AppMotion.releaseSpring              // 300ms / 回弹 0.15（拖拽/取消回�
 ### 5.4 回归与证据
 
 - 一次点击进详情、返回回原页且来源列表滚动位置不变：原有测试 +
-  新增 `app_page_route_frames_test.dart` 的上一页位置断言。
+  新增 `app_page_route_frames_test.dart` 的「返回一次、滚动位置不变」。
 - 玻璃：`AppPageRoute` 不改 `scopePageRoute`/`SurfaceLevel`，只包一层
   transform；详情原本就是自绘转场，观感不变。
 - 底栏/键盘：未动 `ShellPage`、`AppDock`、`KeyboardInsetHold`。
@@ -295,7 +295,7 @@ AppMotion.releaseSpring              // 300ms / 回弹 0.15（拖拽/取消回�
 - **入场**：`AppPageRoute` 在 push 时给内容加 blur 12→0、opacity 0→1、
   scale 0.98→1，约 300ms，曲线用 `AppMotion.fade`；返回不做。
 - **长按**：`PressScale` 增加 500ms 长按 0.97 + `mediumImpact` + 弹簧回弹；
-  `AppCard` / `SettingsRow` / 聊天气泡接入。群聊长按菜单本身已有触觉，
-  气泡不重复给。
+  `AppCard`（含 `ContentListRow`）与聊天气泡接入。群聊长按菜单本身已有
+  触觉，气泡不重复给；设置里的分组行不改，避免长按后的松手误触发行点击。
 - **弹簧**：`AppMotion.pressSpring`（刚度 400、阻尼比 0.75）统一给按压、
   长按、返回键。
