@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
@@ -7,17 +8,25 @@ import 'package:video_player/video_player.dart';
 
 import '../theme/tokens.dart';
 
-/// 全屏播放群聊视频（网络地址）。
+/// 全屏播放（网络地址或应用私有目录里的本地文件）。
 class VideoPlayerPage extends StatefulWidget {
-  const VideoPlayerPage({
+  // 非 const：断言要比较运行时传入的 file，const 构造器只允许常量断言。
+  VideoPlayerPage({
     super.key,
-    required this.url,
+    this.url = '',
+    this.file,
     this.title = '',
     this.width = 0,
     this.height = 0,
-  });
+  }) : assert(
+         url.isNotEmpty || file != null,
+         'url 与 file 至少给一个',
+       );
 
   final String url;
+
+  /// 下载中心里的本地视频；给了它就不用 [url]。
+  final File? file;
   final String title;
   final int width;
   final int height;
@@ -27,7 +36,11 @@ class VideoPlayerPage extends StatefulWidget {
 }
 
 class _VideoPlayerPageState extends State<VideoPlayerPage> {
-  late final VideoPlayerController _controller;
+  /// 本地文件走 file 控制器；内置播放器打不开的格式（如 avi）由
+  /// 调用方引导去「用其他应用打开」。
+  late final VideoPlayerController _controller = widget.file != null
+      ? VideoPlayerController.file(widget.file!)
+      : VideoPlayerController.networkUrl(Uri.parse(widget.url));
   bool _ready = false;
   String? _error;
   Timer? _ticker;
@@ -35,7 +48,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   @override
   void initState() {
     super.initState();
-    _controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
     _open();
   }
 
@@ -50,7 +62,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = '视频加载失败，请检查网络后重试。');
+      setState(
+        () => _error = widget.file != null
+            ? '这个格式内置播放器打不开，可在下载中心用其他应用打开。'
+            : '视频加载失败，请检查网络后重试。',
+      );
     }
   }
 

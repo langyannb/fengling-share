@@ -119,6 +119,29 @@ void main() {
     expect(outcome.message, '请先允许安装未知应用');
   });
 
+  test('open 传 MIME 与路径并返回是否打开', () async {
+    late MethodCall captured;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      captured = call;
+      return true;
+    });
+    final opened = await platform().open(
+      3,
+      mimeType: 'application/zip',
+      path: '/tmp/a.zip',
+    );
+    expect(opened, isTrue);
+    expect(captured.method, 'open');
+    expect(captured.arguments['id'], 3);
+    expect(captured.arguments['mimeType'], 'application/zip');
+    expect(captured.arguments['path'], '/tmp/a.zip');
+  });
+
+  test('open 系统没有应用时返回 false', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async => false);
+    expect(await platform().open(3), isFalse);
+  });
+
   test('storage 解析两个目录占用', () async {
     messenger.setMockMethodCallHandler(channel, (call) async {
       return {'cacheBytes': 1024, 'downloadBytes': 2048};

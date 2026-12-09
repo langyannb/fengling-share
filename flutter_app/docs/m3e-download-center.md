@@ -96,3 +96,24 @@ Dart DownloadController (ChangeNotifier, 1s 轮询)
 - 真机未验证：安装器能否拉起、未知来源引导页在 ColorOS 上的实际落点、旧版记录在真实旧数据
   上的解析结果。
 - 暂停/继续不是真正的断点续传（见上）；要真暂停得换回自研下载器，那是 M4 之后的取舍。
+
+## 打开下载的文件（feat/fileopen）
+
+下载中心不再只有「安装/删除」：已完成的任务按类型给主按钮，所有非 APK 文件都走
+`FileProvider` 的 `content://` + MIME，不用 `file://`。
+
+| 类型 | 主按钮 | 行为 |
+|---|---|---|
+| 图片 `image/*` | 查看 | 应用内全屏看图：`InteractiveViewer` 双指缩放，`PageView` 左右翻同一批已下载图片 |
+| 视频 `video/*` | 播放 | 应用内 `video_player`（本地文件）；格式不支持时提示改用其他应用 |
+| 压缩包 / 文档 / 其它 | 用其他应用打开 | `ACTION_VIEW` + `FileProvider`，由系统「打开方式」选解压/阅读工具 |
+| APK | 安装 | 原逻辑不变（中文名路径仍按 URI 解析） |
+
+- 分类在 `lib/src/download/download_file_kind.dart`：MIME 优先（下载时记的 `Content-Type`），
+  空值或 `application/octet-stream` 才按后缀推；打开时给的 MIME 用 `openMimeTypeOf`。
+- 原生 `open`（`DownloadBridge.kt`）：`path` 用于旧版记录（它的 id 不在 `DownloadManager` 里），
+  没有就用任务 id 查文件；`startActivity` 抛异常 = 系统里没有能打开它的应用，返回 false，
+  页面提示「系统里没有能打开它的应用」。
+- 长按已完成的任务有同样的菜单：查看/播放/安装、用其他应用打开（图片/视频）、删除。
+- 列表缩略图：图片用 `Image.file(cacheWidth: 88)` 解 2 倍宽的缩略图，不解原图；
+  压缩包/文档/视频用 Cupertino 类型图标（视频不抽帧，避免为每行起一个解码器）。

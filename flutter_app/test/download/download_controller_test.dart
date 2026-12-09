@@ -31,6 +31,7 @@ class _FakePlatform implements DownloadPlatform {
   InstallOutcome installOutcome = const InstallOutcome(InstallStatus.ok);
   final calls = <String>[];
   final enqueued = <Map<String, Object?>>[];
+  final opened = <({int id, String mimeType, String path})>[];
   void Function(int id)? complete;
 
   @override
@@ -64,6 +65,15 @@ class _FakePlatform implements DownloadPlatform {
   Future<InstallOutcome> install(int id) async {
     calls.add('install:$id');
     return installOutcome;
+  }
+
+  bool openResult = true;
+
+  @override
+  Future<bool> open(int id, {String mimeType = '', String path = ''}) async {
+    calls.add('open:$id');
+    opened.add((id: id, mimeType: mimeType, path: path));
+    return openResult;
   }
 
   @override
@@ -236,6 +246,45 @@ void main() {
     platform.complete?.call(3);
     await Future<void>.delayed(Duration.zero);
     expect(platform.calls, contains('list'));
+  });
+
+  test('open 按记录里的 Content-Type 交给系统', () async {
+    final task = DownloadTask(
+      id: 5,
+      fileName: 'a.bin',
+      url: 'https://example.test/a.bin',
+      mimeType: 'application/x-7z-compressed',
+      totalBytes: 100,
+      downloadedBytes: 100,
+      status: DownloadStatus.done,
+      error: '',
+      filePath: '/tmp/a.bin',
+      createdAt: 0,
+      legacy: false,
+    );
+    expect(await controller.open(task), isTrue);
+    final call = platform.opened.single;
+    expect(call.id, 5);
+    expect(call.mimeType, 'application/x-7z-compressed');
+    expect(call.path, '/tmp/a.bin');
+  });
+
+  test('open 没有 Content-Type 时按后缀推 MIME', () async {
+    final task = DownloadTask(
+      id: 6,
+      fileName: '照片.JPG',
+      url: '',
+      mimeType: 'application/octet-stream',
+      totalBytes: 1,
+      downloadedBytes: 1,
+      status: DownloadStatus.done,
+      error: '',
+      filePath: '/tmp/照片.JPG',
+      createdAt: 0,
+      legacy: true,
+    );
+    await controller.open(task);
+    expect(platform.opened.single.mimeType, 'image/jpeg');
   });
 
   test('storage 透传占用', () async {
