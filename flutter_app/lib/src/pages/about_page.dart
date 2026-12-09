@@ -118,15 +118,11 @@ class _AboutBody extends StatelessWidget {
             SettingsRow(
               icon: CupertinoIcons.tags,
               title: '源码仓库',
-              subtitle: 'github.com/langyannb/fengling-share',
-              subtitleMaxLines: 1,
               onTap: () => _open(context, AboutPage.repository, '源码仓库'),
             ),
             SettingsRow(
               icon: CupertinoIcons.chat_bubble_text,
               title: '问题反馈',
-              subtitle: feedback.replaceFirst(RegExp(r'^https?://'), ''),
-              subtitleMaxLines: 1,
               onTap: () => _open(context, feedback, '问题反馈'),
             ),
           ],
@@ -153,7 +149,6 @@ class _AboutBody extends StatelessWidget {
             SettingsRow(
               icon: CupertinoIcons.doc_text,
               title: 'GPL-3.0 许可全文',
-              subtitle: '本客户端整体以 GPL-3.0 发布',
               onTap: () => prism.BaseNavigator.push(
                 context,
                 const LicensesPage(),
@@ -162,7 +157,6 @@ class _AboutBody extends StatelessWidget {
             SettingsRow(
               icon: CupertinoIcons.square_stack,
               title: '第三方组件',
-              subtitle: 'prism_ui、Flutter 及依赖的许可证声明',
               onTap: () => prism.BaseNavigator.push(
                 context,
                 const LicensesPage(),
@@ -189,18 +183,10 @@ class _AboutBody extends StatelessWidget {
             SettingsRow(
               icon: CupertinoIcons.arrow_right_arrow_left,
               title: '迁移状态',
-              subtitle: migrationSummary ?? '未运行',
+              value: migrationSummary ?? '未运行',
               showChevron: false,
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          '只读：迁移在启动时跑一次，失败会自动重试；这里只展示最近一次结果，'
-          '方便反馈问题时核对。',
-          style: prism.AppTextStyle.caption1
-              .of(context)
-              .copyWith(color: scheme.onSurfaceVariant),
         ),
         const SizedBox(height: AppSpacing.section),
         Center(
@@ -377,11 +363,6 @@ class _ContributorRows extends StatelessWidget {
               avatar: contributor.avatar,
             ),
             title: contributor.name.isEmpty ? '匿名投稿' : contributor.name,
-            subtitle: contributor.bio.trim().isNotEmpty
-                ? contributor.bio.trim()
-                : contributor.appNames.isEmpty
-                ? '投稿与整理'
-                : '投稿：${contributor.appNames.join('、')}',
             trailing: contributor.appNames.isEmpty
                 ? null
                 : Text(
@@ -453,19 +434,19 @@ class _StaticThanks extends StatelessWidget {
       SettingsRow(
         icon: CupertinoIcons.square_stack_3d_up,
         title: 'prism_ui',
-        subtitle: '界面基础库 · chen08209 · GPL-3.0',
+        value: 'GPL-3.0',
         showChevron: false,
       ),
       SettingsRow(
         icon: CupertinoIcons.paintbrush,
         title: 'FlClash',
-        subtitle: '视觉与交互参考 · concord-net · GPL-3.0',
+        value: 'GPL-3.0',
         showChevron: false,
       ),
       SettingsRow(
         icon: CupertinoIcons.hammer,
         title: 'Flutter',
-        subtitle: '客户端运行时 · flutter.dev · BSD-3-Clause',
+        value: 'BSD-3-Clause',
         showChevron: false,
       ),
     ],

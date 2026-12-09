@@ -4,7 +4,6 @@ import 'package:flutter/widgets.dart' as fw;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../theme/glass.dart';
-import '../../theme/theme_state.dart';
 import '../../theme/tokens.dart';
 
 /// 外观页顶部的整块预览：一台迷你手机，里面是同款界面的缩样。
@@ -392,53 +391,6 @@ class _ThumbBody extends fw.StatelessWidget {
     );
   }
 }
-
-/// 「选项卡动画」两行的缩略图：滑动画两屏左右错开，淡入画一屏半透明。
-class TabAnimationThumbnail extends fw.StatelessWidget {
-  const TabAnimationThumbnail(
-    this.animation, {
-    super.key,
-    this.scheme,
-    this.floating = true,
-    this.glassDock = false,
-  });
-
-  final TabAnimation animation;
-  final prism.ColorScheme? scheme;
-  final bool floating;
-  final bool glassDock;
-
-  @override
-  fw.Widget build(fw.BuildContext context) {
-    final scheme = this.scheme ?? prism.Theme.of(context).colorScheme;
-    final body = _ThumbBody(
-      scheme: scheme,
-      glassDock: glassDock,
-      floating: floating,
-      wide: false,
-    );
-    return fw.ClipRRect(
-      borderRadius: fw.BorderRadius.circular(8),
-      child: fw.SizedBox(
-        width: 44,
-        height: 30,
-        child: switch (animation) {
-          // 两个半屏：左边是上一页的右半、右边是下一页的左半。
-          TabAnimation.slide => fw.Stack(
-            fit: fw.StackFit.expand,
-            children: [
-              fw.Positioned(left: -18, width: 44, height: 30, child: body),
-              fw.Positioned(left: 18, width: 44, height: 30, child: body),
-            ],
-          ),
-          // 交叉淡入到一半：整屏都还是半透明的。
-          TabAnimation.fade => fw.Opacity(opacity: 0.55, child: body),
-        },
-      ),
-    );
-  }
-}
-
 
 class _ThumbDock extends fw.StatelessWidget {
   const _ThumbDock({

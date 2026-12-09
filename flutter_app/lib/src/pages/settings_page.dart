@@ -101,7 +101,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.lock,
                   title: '修改密码',
-                  subtitle: '需要原密码，至少 6 位',
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     const ChangePasswordPage(),
@@ -110,9 +109,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.envelope,
                   title: '验证邮箱',
-                  subtitle: user?.email.trim().isEmpty ?? true
-                      ? '还没有绑定邮箱'
-                      : user!.email.trim(),
                   value: (user?.emailVerifiedBool ?? false) ? '已验证' : '未验证',
                   onTap: () => prism.BaseNavigator.push(
                     context,
@@ -127,23 +123,10 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.paintbrush,
                   title: '主题与外观',
-                  subtitle: '模式、种子色、配色与玻璃',
                   value: mode,
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     AppearancePage(controller: controller),
-                  ),
-                ),
-                SettingsRow(
-                  icon: CupertinoIcons.rectangle_split_3x1,
-                  title: '动画效果',
-                  subtitle: '关闭后页面进出、菜单与按压全部瞬时',
-                  showChevron: false,
-                  trailing: prism.Switch(
-                    value: controller.state.animationsEnabled,
-                    onChanged: (value) => controller.update(
-                      controller.state.copyWith(animationsEnabled: value),
-                    ),
                   ),
                 ),
               ],
@@ -154,7 +137,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.bell,
                   title: '通知权限与后台保活',
-                  subtitle: '通知权限、电池优化与自启动引导',
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     const NotificationSettingsPage(),
@@ -163,7 +145,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.checkmark_shield,
                   title: '权限检查',
-                  subtitle: '通知、安装未知应用、电池优化与自启动的真实状态',
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     const PermissionCheckPage(),
@@ -178,7 +159,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.arrow_down_circle,
                   title: '下载中心',
-                  subtitle: 'APK 与版本更新的下载任务',
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     const DownloadCenterPage(),
@@ -192,7 +172,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.info_circle,
                   title: '关于风铃分享',
-                  subtitle: '版本、许可、贡献者与旧版迁移',
                   value: 'v$appVersionName',
                   onTap: () =>
                       prism.BaseNavigator.push(context, const AboutPage()),
@@ -200,7 +179,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.arrow_2_circlepath,
                   title: '检查更新',
-                  subtitle: '在关于页查看更新日志并下载',
                   value: 'v$appVersionName',
                   onTap: () =>
                       prism.BaseNavigator.push(context, const AboutPage()),
@@ -208,14 +186,12 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.doc_text,
                   title: '开源许可',
-                  subtitle: 'GPL-3.0 声明与第三方依赖',
                   onTap: () =>
                       prism.BaseNavigator.push(context, const LicensesPage()),
                 ),
                 SettingsRow(
                   icon: CupertinoIcons.hand_raised,
                   title: '隐私政策',
-                  subtitle: '收集哪些数据、第三方服务与你的权利',
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     const PrivacyPolicyPage(),
@@ -224,7 +200,6 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.arrow_right_arrow_left,
                   title: '旧版数据迁移',
-                  subtitle: migration ?? '启动时自动运行',
                   value: migrated,
                   onTap: () =>
                       prism.BaseNavigator.push(context, const AboutPage()),
@@ -237,14 +212,12 @@ class SettingsPage extends ConsumerWidget {
                 SettingsRow(
                   icon: CupertinoIcons.trash,
                   title: '清空缓存',
-                  subtitle: '只清图片缓存，下载的文件不受影响',
                   danger: true,
                   onTap: () => unawaited(clearImageCache(context)),
                 ),
                 SettingsRow(
                   icon: CupertinoIcons.square_arrow_right,
                   title: '退出登录',
-                  subtitle: '清除本机会话，需要重新输入密码',
                   danger: true,
                   onTap: () => unawaited(_logout(context, ref)),
                 ),

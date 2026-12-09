@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../design/components/settings_group.dart';
 import '../design/components/theme_preview.dart';
 import '../theme/color_scheme.dart';
 import '../theme/glass.dart';
@@ -11,10 +12,11 @@ import '../theme/theme_state.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
 
-/// 外观设置：顶部整块预览，下面按 FlClash 实物的分组节奏排。
+/// 外观设置：顶部整块预览，其余全是 FlClash 那种「行 → 弹出菜单」的选择器。
 ///
-/// 分组标题是「图标 + 文字」，可选项尽量用带缩略图的行；FlClash 有、而本项目
-/// 没有对应开关的分组（纯黑、底栏浮动、选项卡动画、字体、文本缩放）不画假控件。
+/// 多选一一律用 prism 的 `PopupAnchor` + `PopupMenu`（和长按撤回菜单同一个组件），
+/// 行右侧只显示当前值；行下面不放说明小字。开关类（纯黑、动态取色）仍然用
+/// `prism.Switch`，不塞进菜单。
 class AppearancePage extends StatefulWidget {
   const AppearancePage({super.key, required this.controller});
 
@@ -43,18 +45,7 @@ class _AppearancePageState extends State<AppearancePage> {
           listenable: _controller,
           builder: (context, _) {
             final state = _controller.state;
-            final scheme = prism.Theme.of(context).colorScheme;
-            final light = _controller.schemeFor(Brightness.light);
-            final dark = _controller.schemeFor(Brightness.dark);
-            // 纯黑两行各自画自己的色板，不看当前选择，才好对照。
-            final darkStandard = _controller.schemeFor(
-              Brightness.dark,
-              pureBlack: false,
-            );
-            final darkPure = _controller.schemeFor(
-              Brightness.dark,
-              pureBlack: true,
-            );
+            final dynamicOk = _controller.dynamicColorAvailable;
             return ListView(
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.page,
@@ -64,64 +55,49 @@ class _AppearancePageState extends State<AppearancePage> {
               ),
               children: [
                 ThemeMockup(glass: GlassModeScope.modeOf(context)),
-                const _SectionGap(),
-                const _SectionHeader(
-                  icon: CupertinoIcons.sun_max,
-                  title: '主题模式',
-                ),
-                prism.Card(
-                  radius: AppRadii.xl,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final (index, entry) in _modes(
-                        light: light,
-                        dark: dark,
-                      ).indexed) ...[
-                        if (index > 0) const _RowDivider(inset: 76),
-                        _ModeRow(
-                          label: entry.label,
-                          thumbnail: entry.thumbnail,
-                          selected: state.mode == entry.mode,
-                          onTap: () => _update(
-                            (state) => state.copyWith(mode: entry.mode),
-                          ),
-                        ),
+                SettingsGroup(
+                  title: '主题',
+                  children: [
+                    SettingsChoiceRow<prism.ThemeMode>(
+                      icon: CupertinoIcons.sun_max,
+                      title: '主题模式',
+                      value: state.mode,
+                      options: const [
+                        (prism.ThemeMode.system, '自动'),
+                        (prism.ThemeMode.light, '浅色'),
+                        (prism.ThemeMode.dark, '深色'),
                       ],
-                    ],
-                  ),
-                ),
-                const _SectionGap(),
-                const _SectionHeader(icon: CupertinoIcons.tv, title: '纯黑模式'),
-                prism.Card(
-                  radius: AppRadii.xl,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      _ModeRow(
-                        label: '标准',
-                        thumbnail: ThemeThumbnail(scheme: darkStandard),
-                        selected: !state.pureBlack,
-                        onTap: () => _update(
-                          (state) => state.copyWith(pureBlack: false),
+                      onSelected: (mode) =>
+                          _update((state) => state.copyWith(mode: mode)),
+                    ),
+                    SettingsRow(
+                      icon: CupertinoIcons.tv,
+                      title: '纯黑模式',
+                      showChevron: false,
+                      trailing: prism.Switch(
+                        value: state.pureBlack,
+                        onChanged: (value) => _update(
+                          (state) => state.copyWith(pureBlack: value),
                         ),
                       ),
-                      const _RowDivider(inset: 76),
-                      _ModeRow(
-                        label: '纯黑',
-                        thumbnail: ThemeThumbnail(scheme: darkPure),
-                        selected: state.pureBlack,
-                        onTap: () =>
-                            _update((state) => state.copyWith(pureBlack: true)),
+                    ),
+                    SettingsRow(
+                      icon: CupertinoIcons.paintbrush,
+                      title: '动态取色',
+                      showChevron: false,
+                      trailing: prism.Switch(
+                        value: state.useDynamicColor && dynamicOk,
+                        onChanged: dynamicOk
+                            ? (value) => _update(
+                                (state) =>
+                                    state.copyWith(useDynamicColor: value),
+                              )
+                            : null,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const _SectionGap(),
-                const _SectionHeader(
-                  icon: CupertinoIcons.paintbrush,
-                  title: '主题色彩',
-                ),
+                const prism.ListHeader(title: '主题色彩'),
                 prism.Card(
                   radius: AppRadii.xl,
                   padding: const EdgeInsets.all(AppSpacing.md),
@@ -177,128 +153,57 @@ class _AppearancePageState extends State<AppearancePage> {
                                       ),
                                     ),
                                   )
-                                : Text(
-                                    '选「自定义」后用色相条挑颜色',
-                                    style: prism.AppTextStyle.footnote
-                                        .of(context)
-                                        .copyWith(
-                                          color: scheme.onSurfaceVariant,
-                                        ),
-                                  ),
+                                : const SizedBox.shrink(),
                           ),
                         ],
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      _DynamicColorRow(controller: _controller),
                     ],
                   ),
                 ),
-                const _SectionGap(),
-                const _SectionHeader(
-                  icon: CupertinoIcons.square_stack_3d_up,
-                  title: '配色风格',
-                ),
-                prism.Card(
-                  radius: AppRadii.xl,
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    children: [
-                      for (final style in prism.ColorStyle.values)
-                        _StyleChip(
-                          label: style.label,
-                          selected: state.style == style,
-                          onTap: () =>
-                              _update((state) => state.copyWith(style: style)),
-                        ),
-                    ],
-                  ),
-                ),
-                const _SectionGap(),
-                const _SectionHeader(
-                  icon: CupertinoIcons.square_stack,
-                  title: '底栏',
-                ),
-                prism.Card(
-                  radius: AppRadii.xl,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final (index, entry) in _dockRows.indexed) ...[
-                        if (index > 0) const _RowDivider(inset: 76),
-                        _ModeRow(
-                          label: entry.mode.label,
-                          thumbnail: ThemeThumbnail(
-                            floating: entry.mode == DockMode.floating,
-                            wide: entry.mode == DockMode.docked,
-                          ),
-                          selected: state.dockMode == entry.mode,
-                          onTap: () => _update(
-                            (state) => state.copyWith(dockMode: entry.mode),
-                          ),
-                        ),
+                SettingsGroup(
+                  title: '界面',
+                  children: [
+                    SettingsChoiceRow<prism.ColorStyle>(
+                      icon: CupertinoIcons.square_stack_3d_up,
+                      title: '配色风格',
+                      value: state.style,
+                      options: [
+                        for (final style in prism.ColorStyle.values)
+                          (style, style.label),
                       ],
-                    ],
-                  ),
-                ),
-                const _SectionGap(),
-                const _SectionHeader(
-                  icon: CupertinoIcons.rectangle_split_3x1,
-                  title: '选项卡动画',
-                ),
-                prism.Card(
-                  radius: AppRadii.xl,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final (index, entry) in _tabAnimations.indexed) ...[
-                        if (index > 0) const _RowDivider(inset: 76),
-                        _ModeRow(
-                          label: entry.label,
-                          thumbnail: TabAnimationThumbnail(entry.animation),
-                          selected: state.tabAnimation == entry.animation,
-                          onTap: () => _update(
-                            (state) =>
-                                state.copyWith(tabAnimation: entry.animation),
-                          ),
-                        ),
+                      onSelected: (style) => _update(
+                        (state) => state.copyWith(style: style),
+                      ),
+                    ),
+                    SettingsChoiceRow<DockMode>(
+                      icon: CupertinoIcons.square_stack,
+                      title: '底栏',
+                      value: state.dockMode,
+                      options: const [
+                        (DockMode.floating, '悬浮'),
+                        (DockMode.docked, '固定'),
                       ],
-                    ],
-                  ),
-                ),
-                const _SectionGap(),
-                const _SectionHeader(icon: CupertinoIcons.drop, title: '液态玻璃'),
-                prism.Card(
-                  radius: AppRadii.xl,
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      for (final (index, entry) in _glassRows(
-                        _controller,
-                      ).indexed) ...[
-                        if (index > 0) const _RowDivider(inset: 76),
-                        _ModeRow(
-                          label: entry.label,
-                          thumbnail: entry.thumbnail,
-                          selected: entry.selected,
-                          onTap: () => _controller.update(
-                            _controller.state.copyWith(
-                              enableBlur: entry.enableBlur,
-                              glassQuality: entry.quality,
-                            ),
-                          ),
-                        ),
+                      onSelected: (mode) => _update(
+                        (state) => state.copyWith(dockMode: mode),
+                      ),
+                    ),
+                    SettingsChoiceRow<(bool, prism.LiquidGlassQuality)>(
+                      icon: CupertinoIcons.drop,
+                      title: '液态玻璃',
+                      value: (state.enableBlur, state.glassQuality),
+                      options: const [
+                        ((false, prism.LiquidGlassQuality.standard), '无'),
+                        ((true, prism.LiquidGlassQuality.standard), '标准'),
+                        ((true, prism.LiquidGlassQuality.ultra), '极致'),
                       ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  _glassStatus(_controller),
-                  style: prism.AppTextStyle.caption1
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
+                      onSelected: (tier) => _controller.update(
+                        state.copyWith(
+                          enableBlur: tier.$1,
+                          glassQuality: tier.$2,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             );
@@ -309,271 +214,12 @@ class _AppearancePageState extends State<AppearancePage> {
   }
 }
 
-class _ModeEntry {
-  const _ModeEntry(this.label, this.mode, this.thumbnail);
-
-  final String label;
-  final prism.ThemeMode mode;
-  final Widget thumbnail;
-}
-
-/// 三行各自画自己的色板：深色缩略图传深色色板，才是真的深色（以前都画当前色板）。
-List<_ModeEntry> _modes({
-  required prism.ColorScheme light,
-  required prism.ColorScheme dark,
-}) => [
-  _ModeEntry(
-    '自动',
-    prism.ThemeMode.system,
-    ThemeThumbnail(scheme: light, darkScheme: dark, split: true),
-  ),
-  _ModeEntry('浅色', prism.ThemeMode.light, ThemeThumbnail(scheme: light)),
-  _ModeEntry('深色', prism.ThemeMode.dark, ThemeThumbnail(scheme: dark)),
-];
-
-class _TabEntry {
-  const _TabEntry(this.animation);
-
-  final TabAnimation animation;
-
-  String get label => animation.label;
-}
-
-/// 底栏两档：缩略图里悬浮是离底留边的胶囊，固定是通栏贴底。
-class _DockEntry {
-  const _DockEntry(this.mode);
-
-  final DockMode mode;
-}
-
-const _dockRows = [_DockEntry(DockMode.floating), _DockEntry(DockMode.docked)];
-
-const _tabAnimations = [
-  _TabEntry(TabAnimation.slide),
-  _TabEntry(TabAnimation.fade),
-];
-
-class _GlassEntry {
-  const _GlassEntry({
-    required this.label,
-    required this.thumbnail,
-    required this.selected,
-    required this.enableBlur,
-    required this.quality,
-  });
-
-  final String label;
-  final Widget thumbnail;
-  final bool selected;
-  final bool enableBlur;
-  final prism.LiquidGlassQuality quality;
-}
-
-List<_GlassEntry> _glassRows(ThemeController controller) {
-  final state = controller.state;
-  final ultra = state.glassQuality == prism.LiquidGlassQuality.ultra;
-  return [
-    _GlassEntry(
-      label: '无',
-      thumbnail: const ThemeThumbnail(),
-      selected: !state.enableBlur,
-      enableBlur: false,
-      quality: state.glassQuality,
-    ),
-    _GlassEntry(
-      label: '标准',
-      thumbnail: const ThemeThumbnail(glassDock: true),
-      selected: state.enableBlur && !ultra,
-      enableBlur: true,
-      quality: prism.LiquidGlassQuality.standard,
-    ),
-    _GlassEntry(
-      label: '极致',
-      thumbnail: const ThemeThumbnail(glassDock: true),
-      selected: state.enableBlur && ultra,
-      enableBlur: true,
-      quality: prism.LiquidGlassQuality.ultra,
-    ),
-  ];
-}
-
-String _glassStatus(ThemeController controller) {
-  final mode = controller.glassMode;
-  final state = controller.state;
-  return switch (mode) {
-    GlassMode.shader =>
-      '当前为真实 shader 玻璃（${state.glassQuality == prism.LiquidGlassQuality.ultra ? '极致' : '标准'}）。'
-          '只作用于浮在内容之上的层：底栏、浮动按钮、返回键、弹窗与菜单；卡片和列表始终实心。',
-    GlassMode.fallback =>
-      '当前为静态降级：${controller.glassCapability.description}。'
-          '浮层改用模糊 + 半透明主题色，内容仍是实心卡。',
-    GlassMode.off => '玻璃已关闭，浮层改用实心主题色（带 1px 边）。',
-  };
-}
-
 List<List<PresetColor>> get _seedRows {
   final presets = PresetColor.presets;
   return [
     for (var i = 0; i < presets.length; i += 6)
       presets.sublist(i, i + 6 > presets.length ? presets.length : i + 6),
   ];
-}
-
-/// 分组之间的留白，和 FlClash 实物一样大：35dp 上面、22dp 下面。
-class _SectionGap extends StatelessWidget {
-  const _SectionGap();
-
-  @override
-  Widget build(BuildContext context) => const SizedBox(height: 35);
-}
-
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.icon, required this.title});
-
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
-      child: Row(
-        children: [
-          Icon(icon, size: 22, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 10),
-          Text(
-            title,
-            style: prism.AppTextStyle.headline
-                .of(context, emphasized: true)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RowDivider extends StatelessWidget {
-  const _RowDivider({required this.inset});
-
-  final double inset;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.only(left: inset, right: AppSpacing.md),
-    child: prism.Divider(height: 1, thickness: 1),
-  );
-}
-
-/// 带缩略图的一行：左缩略图、标签、右侧对勾。
-class _ModeRow extends StatelessWidget {
-  const _ModeRow({
-    required this.label,
-    required this.thumbnail,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final Widget thumbnail;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return prism.PressSurface(
-      fill: const Color(0x00000000),
-      shape: prism.AppShape.of(BorderRadius.circular(AppRadii.md)),
-      onPressed: onTap,
-      selected: selected,
-      childFills: true,
-      child: SizedBox(
-        height: 52,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: Row(
-            children: [
-              thumbnail,
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.body
-                      .of(context)
-                      .copyWith(color: scheme.onSurface),
-                ),
-              ),
-              Opacity(
-                opacity: selected ? 1 : 0,
-                child: GlyphIcon(
-                  Glyphs.check,
-                  size: 22,
-                  fill: 1,
-                  color: scheme.primary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DynamicColorRow extends StatelessWidget {
-  const _DynamicColorRow({required this.controller});
-
-  final ThemeController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = controller.state;
-    final scheme = prism.Theme.of(context).colorScheme;
-    final available = controller.dynamicColorAvailable;
-    final system = controller.systemColors;
-    final explanation = available
-        ? '取系统壁纸主色，关闭后使用上面的种子色'
-        : system == null
-        ? '这台设备读不到系统取色，只能用种子色'
-        : '系统版本低于 Android 12，只能用种子色';
-    return Row(
-      children: [
-        prism.Switch(
-          value: state.useDynamicColor && available,
-          onChanged: available
-              ? (value) =>
-                    controller.update(state.copyWith(useDynamicColor: value))
-              : null,
-          semanticLabel: '动态取色',
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '动态取色',
-                style: prism.AppTextStyle.body
-                    .of(context)
-                    .copyWith(color: scheme.onSurface),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                explanation,
-                style: prism.AppTextStyle.footnote
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }
 
 /// FlClash 的色板格：44dp 格子里 32dp 色点，选中时外环淡入、对勾弹入。
@@ -676,41 +322,6 @@ class _SeedDot extends StatelessWidget {
       decoration: ShapeDecoration(color: fill, shape: prism.AppShape.circle),
     ),
   );
-}
-
-class _StyleChip extends StatelessWidget {
-  const _StyleChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return prism.Card(
-      isSelected: selected,
-      fillsSelection: selected,
-      onPressed: onTap,
-      radius: AppRadii.pill,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      child: Text(
-        label,
-        style: prism.AppTextStyle.footnote
-            .of(context)
-            .copyWith(
-              color: selected ? scheme.onPrimary : scheme.onSurfaceVariant,
-            ),
-      ),
-    );
-  }
 }
 
 double _hueOf(int argb) => HSLColor.fromColor(Color(argb)).hue;

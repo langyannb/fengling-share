@@ -32,15 +32,15 @@ class SettingsGroup extends StatelessWidget {
   );
 }
 
-/// 一行设置项：左侧图标、标题、可选副标题，右侧值/开关/箭头。
+/// 一行设置项：左侧裸图标 + 标题，右侧值/开关/箭头，单行。
 ///
-/// 图标不再垫底色容器（FlClash 实物是裸图标）；[danger] 只染图标与标题，
-/// 业务上仍需二次确认。
+/// 行高、内边距、图标尺寸、分割线（从标题左沿起）全部由 prism 的
+/// [prism.DecorationListItem] 决定，这里不写数字；[danger] 只染图标与标题。
+/// 行下面不放说明小字：需要值就进 `value`/`trailing`。
 class SettingsRow extends StatelessWidget {
   const SettingsRow({
     super.key,
     required this.title,
-    this.subtitle,
     this.icon,
     this.leading,
     this.value,
@@ -49,11 +49,9 @@ class SettingsRow extends StatelessWidget {
     this.danger = false,
     this.enabled = true,
     this.showChevron = true,
-    this.subtitleMaxLines = 2,
   });
 
   final String title;
-  final String? subtitle;
   final IconData? icon;
 
   /// 覆盖 [icon] 的任意前导件（头像等）。
@@ -64,50 +62,43 @@ class SettingsRow extends StatelessWidget {
   final bool danger;
   final bool enabled;
   final bool showChevron;
-  final int subtitleMaxLines;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final subtitle = this.subtitle;
     final icon = this.icon;
     final leading = this.leading;
     final value = this.value;
     final trailing = this.trailing;
+    // 右端统一成「值 + 可选徽标 + 箭头」：trailing 与 value 不再互斥，
+    // 这样通知中心能同时带未读角和箭头。
+    final chevron = showChevron && onTap != null
+        ? GlyphIcon(Glyphs.chevronForward, color: scheme.onSurfaceVariant)
+        : null;
     final end =
-        trailing ??
-        (value != null
-            ? Row(
+        trailing == null && value == null && chevron == null
+            ? null
+            : Row(
                 mainAxisSize: MainAxisSize.min,
                 spacing: AppSpacing.xs,
                 children: [
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 168),
-                    child: Text(
-                      value,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
-                      style: prism.AppTextStyle.body
-                          .of(context)
-                          .copyWith(color: scheme.onSurfaceVariant),
+                  if (value != null)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 168),
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: prism.AppTextStyle.body
+                            .of(context)
+                            .copyWith(color: scheme.onSurfaceVariant),
+                      ),
                     ),
-                  ),
-                  if (showChevron && onTap != null)
-                    GlyphIcon(
-                      Glyphs.chevronForward,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  if (trailing != null) trailing,
+                  if (chevron != null) chevron,
                 ],
-              )
-            : (showChevron && onTap != null
-                  ? GlyphIcon(
-                      Glyphs.chevronForward,
-                      size: 16,
-                      color: scheme.onSurfaceVariant,
-                    )
-                  : null));
+              );
     return prism.DecorationListItem(
       leading:
           leading ??
@@ -116,7 +107,6 @@ class SettingsRow extends StatelessWidget {
               : ExcludeSemantics(
                   child: Icon(
                     icon,
-                    size: 22,
                     color: danger ? scheme.error : scheme.onSurface,
                   ),
                 )),
@@ -128,18 +118,52 @@ class SettingsRow extends StatelessWidget {
             .of(context)
             .copyWith(color: danger ? scheme.error : scheme.onSurface),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle,
-              maxLines: subtitleMaxLines,
-              overflow: TextOverflow.ellipsis,
-              style: prism.AppTextStyle.footnote
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
-            ),
       trailing: end,
       onPressed: enabled ? onTap : null,
     );
   }
+}
+
+/// 多选一的行：右侧显示当前值，点开是 prism 的弹出菜单（和长按撤回同一个
+/// `PopupMenu`），选中的那项带勾。面板外观、圆角、动画全部吃 prism 默认。
+class SettingsChoiceRow<T> extends StatelessWidget {
+  const SettingsChoiceRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.options,
+    required this.onSelected,
+    this.icon,
+  });
+
+  final String title;
+  final T value;
+
+  /// (选项值, 菜单里显示的名字)，顺序就是菜单顺序。
+  final List<(T, String)> options;
+  final ValueChanged<T> onSelected;
+  final IconData? icon;
+
+  String get _label {
+    for (final (option, label) in options) {
+      if (option == value) return label;
+    }
+    return options.first.$2;
+  }
+
+  @override
+  Widget build(BuildContext context) => prism.PopupAnchor(
+    targetBuilder: (open) =>
+        SettingsRow(icon: icon, title: title, value: _label, onTap: open),
+    popupBuilder: (_) => prism.PopupMenu(
+      items: [
+        for (final (option, label) in options)
+          prism.PopupMenuItem(
+            label: label,
+            checked: option == value,
+            onPressed: () => onSelected(option),
+          ),
+      ],
+    ),
+  );
 }

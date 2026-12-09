@@ -5,7 +5,6 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'localization.dart';
 import 'auth/auth_gate.dart';
 import 'design/components/app_dock.dart';
-import 'design/components/tab_switch.dart';
 import 'legal/privacy_consent.dart';
 import 'pages/permission_check_page.dart';
 import 'theme/glass.dart';
@@ -41,8 +40,7 @@ class FenglingApp extends StatelessWidget {
           builder: (context, child) {
             final size = MediaQuery.sizeOf(context);
             final media = MediaQuery.of(context);
-            final animationsOff =
-                media.disableAnimations || !controller.state.animationsEnabled;
+            final animationsOff = media.disableAnimations;
             // prism 的 CardPageRoute 本身不读 disableAnimations；关动画时把
             // 全局时间倍率拉大，路由弹簧也一帧到位。组件仍靠 MediaQuery。
             timeDilation = animationsOff ? 20 : 1;
@@ -54,16 +52,13 @@ class FenglingApp extends StatelessWidget {
                 child: prism.LiquidGlassScope(
                   enabled: mode == GlassMode.shader,
                   quality: controller.state.glassQuality,
-                  child: TabSwitchScope(
-                    animation: controller.state.tabAnimation,
-                    child: DockModeScope(
-                      mode: controller.state.dockMode,
-                      child: GlassModeScope(
-                        mode: mode,
-                        capability: controller.glassCapability,
-                        forced: controller.forceFallback,
-                        child: child!,
-                      ),
+                  child: DockModeScope(
+                    mode: controller.state.dockMode,
+                    child: GlassModeScope(
+                      mode: mode,
+                      capability: controller.glassCapability,
+                      forced: controller.forceFallback,
+                      child: child!,
                     ),
                   ),
                 ),

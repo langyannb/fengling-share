@@ -12,12 +12,10 @@ import '../auth/auth_errors.dart';
 import '../auth/auth_providers.dart';
 import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
-import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
-import '../design/components/app_card.dart';
 import '../design/components/app_dock.dart';
-import '../design/components/content_list_row.dart';
+import '../design/components/settings_group.dart';
 import '../design/components/unread_badge.dart';
 import '../models/user.dart';
 import '../social/social_providers.dart';
@@ -122,93 +120,70 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('消息'),
-          AppCard(
-            padding: EdgeInsets.zero,
-            onTap: _openNotifications,
-            child: ContentListRow(
-              leading: _MenuIcon(
+          SettingsGroup(
+            title: '消息',
+            children: [
+              SettingsRow(
                 icon: CupertinoIcons.bell,
-                color: scheme.primary,
+                title: '通知中心',
+                trailing: notificationUnread > 0
+                    ? UnreadBadge(count: notificationUnread)
+                    : null,
+                onTap: _openNotifications,
               ),
-              title: '通知中心',
-              subtitle: notificationUnread > 0
-                  ? '有 $notificationUnread 条未读通知'
-                  : '系统、群聊、私聊与中奖通知',
-              trailing: notificationUnread > 0
-                  ? UnreadBadge(count: notificationUnread)
-                  : null,
-              showChevron: notificationUnread == 0,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.card),
-          AppCard(
-            padding: EdgeInsets.zero,
-            onTap: _openLottery,
-            child: ContentListRow(
-              leading: _MenuIcon(
+              SettingsRow(
                 icon: CupertinoIcons.gift,
-                color: scheme.secondary,
+                title: '抽奖',
+                onTap: _openLottery,
               ),
-              title: '抽奖',
-              subtitle: '用抽奖券抽卡密，中奖记录随时可查',
-            ),
+            ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('简介'),
+          const prism.ListHeader(title: '简介'),
           Text(
             user.bio.trim().isEmpty ? '还没写简介，点「编辑资料」补一句。' : user.bio,
             style: prism.AppTextStyle.callout
                 .of(context)
                 .copyWith(color: scheme.onSurface),
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('标签'),
-          if (user.tags.isEmpty)
-            Text(
-              '还没有标签，标签由管理员设置。',
-              style: prism.AppTextStyle.footnote
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
-            )
-          else
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final tag in user.tags)
-                  prism.Chip(label: tag, selected: true),
-              ],
-            ),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('账号'),
-          prism.Card(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            child: Column(
-              children: [
-                _InfoRow(label: '用户名', value: user.username),
-                const SizedBox(height: AppSpacing.xs),
-                _InfoRow(
-                  label: '邮箱',
-                  value: user.email.trim().isEmpty ? '未绑定' : user.email,
-                  trailing: user.email.trim().isEmpty
-                      ? null
-                      : _VerifiedBadge(verified: user.emailVerifiedBool),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _InfoRow(label: '注册时间', value: user.createdAt),
-              ],
-            ),
+          const SizedBox(height: AppSpacing.md),
+          SettingsGroup(
+            title: '账号',
+            children: [
+              SettingsRow(
+                title: '用户名',
+                value: user.username,
+                showChevron: false,
+              ),
+              SettingsRow(
+                title: '邮箱',
+                value: user.email.trim().isEmpty ? '未绑定' : user.email,
+                trailing: user.email.trim().isEmpty
+                    ? null
+                    : _VerifiedBadge(verified: user.emailVerifiedBool),
+                showChevron: false,
+              ),
+              SettingsRow(
+                title: '身份',
+                value: user.role == 'admin' ? '管理员' : '普通用户',
+                showChevron: false,
+              ),
+              SettingsRow(
+                title: '注册时间',
+                value: user.createdAt,
+                showChevron: false,
+              ),
+              SettingsRow(
+                title: '标签',
+                value: user.tags.isEmpty ? '未设置' : user.tags.join(' · '),
+                showChevron: false,
+              ),
+            ],
           ),
           // 调试开关只活在 debug 包里；release 构建时 kDebugMode 是常量 false，
           // 整段被摇掉，发版包不留这个入口。
           if (kDebugMode) ...[
             const SizedBox(height: AppSpacing.lg),
-            const SectionTitle('调试'),
+            const prism.ListHeader(title: '调试'),
             const _ForceErrorRow(),
           ],
           const SizedBox(height: AppSpacing.xl),
@@ -265,13 +240,6 @@ class _GuestProfile extends ConsumerWidget {
                             .of(context, emphasized: true)
                             .copyWith(color: scheme.onSurface),
                       ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        '浏览软件与评论不需要登录。',
-                        style: prism.AppTextStyle.footnote
-                            .of(context)
-                            .copyWith(color: scheme.onSurfaceVariant),
-                      ),
                     ],
                   ),
                 ),
@@ -288,57 +256,35 @@ class _GuestProfile extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           prism.OutlinedButton(onPressed: onSettings, child: const Text('设置')),
-          const SizedBox(height: AppSpacing.lg),
-          const SectionTitle('登录后可以'),
-          AppCard(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: const [
-                _GuestAbility(icon: CupertinoIcons.star, label: '发表评论与评分'),
-                _GuestAbility(
-                  icon: CupertinoIcons.bubble_left,
-                  label: '加入群聊、私聊与发消息',
-                ),
-                _GuestAbility(icon: CupertinoIcons.bell, label: '查看通知中心'),
-                _GuestAbility(icon: CupertinoIcons.gift, label: '参与抽奖、查看中奖记录'),
-                _GuestAbility(
-                  icon: CupertinoIcons.person_crop_circle,
-                  label: '同步头像、昵称与资料',
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _GuestAbility extends StatelessWidget {
-  const _GuestAbility({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: scheme.primary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              label,
-              style: prism.AppTextStyle.footnote
-                  .of(context)
-                  .copyWith(color: scheme.onSurface),
-            ),
+          const SettingsGroup(
+            title: '登录后可以',
+            children: [
+              SettingsRow(
+                icon: CupertinoIcons.star,
+                title: '发表评论与评分',
+                showChevron: false,
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.bubble_left,
+                title: '加入群聊、私聊与发消息',
+                showChevron: false,
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.bell,
+                title: '查看通知中心',
+                showChevron: false,
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.gift,
+                title: '参与抽奖、查看中奖记录',
+                showChevron: false,
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.person_crop_circle,
+                title: '同步头像、昵称与资料',
+                showChevron: false,
+              ),
+            ],
           ),
         ],
       ),
@@ -424,73 +370,11 @@ class _ProfileHeader extends StatelessWidget {
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
-                if (user.role == 'admin') ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  prism.Chip(label: '管理员', selected: true),
-                ],
               ],
             ),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _MenuIcon extends StatelessWidget {
-  const _MenuIcon({required this.icon, required this.color});
-
-  final IconData icon;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 36,
-      height: 36,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(AppRadii.md),
-      ),
-      child: Icon(icon, size: 18, color: color),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.value, this.trailing});
-
-  final String label;
-  final String value;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        SizedBox(
-          width: 72,
-          child: Text(
-            label,
-            style: prism.AppTextStyle.footnote
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: prism.AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: scheme.onSurface),
-          ),
-        ),
-        trailing ?? const SizedBox.shrink(),
-      ],
     );
   }
 }

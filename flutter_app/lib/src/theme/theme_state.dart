@@ -38,19 +38,6 @@ enum PresetColor {
       values.where((preset) => preset != custom).toList(growable: false);
 }
 
-/// 选项卡切换动画：FlClash 的两项，切换时真的滑动或原地淡入。
-enum TabAnimation {
-  slide('滑动'),
-  fade('淡入');
-
-  const TabAnimation(this.label);
-
-  final String label;
-
-  static TabAnimation fromName(String? name) =>
-      values.firstWhere((value) => value.name == name, orElse: () => fade);
-}
-
 /// 底栏布局：悬浮（浮在内容上、左右留边、圆角完整）与固定（通栏贴底、顶上一条分隔）。
 enum DockMode {
   floating('悬浮'),
@@ -72,12 +59,10 @@ class ThemeState {
     required this.customColor,
     required this.style,
     required this.pureBlack,
-    required this.tabAnimation,
     required this.dockMode,
     required this.enableBlur,
     required this.useDynamicColor,
     required this.glassQuality,
-    this.animationsEnabled = true,
   });
 
   static const defaults = ThemeState(
@@ -87,14 +72,12 @@ class ThemeState {
     customColor: 0xFF4C8DFF,
     style: prism.ColorStyle.vivid,
     pureBlack: false,
-    tabAnimation: TabAnimation.fade,
     dockMode: DockMode.floating,
     enableBlur: true,
     useDynamicColor: false,
     // 默认标准档：极致在真机上（华为 SEA-AL00 实测）滚动掉帧 46%，标准 19%，
     // 两者都是真玻璃（折射 24/60），极致留给用户自选。
     glassQuality: prism.LiquidGlassQuality.standard,
-    animationsEnabled: true,
   );
 
   final prism.ThemeMode mode;
@@ -104,14 +87,10 @@ class ThemeState {
 
   /// 深色模式下把背景与浮层压到纯黑（FlClash 的「纯黑模式」）。
   final bool pureBlack;
-  final TabAnimation tabAnimation;
   final DockMode dockMode;
   final bool enableBlur;
   final bool useDynamicColor;
   final prism.LiquidGlassQuality glassQuality;
-
-  /// 动画总开关；关 = 根节点把 MediaQuery.disableAnimations 置 true，prism 全部瞬时。
-  final bool animationsEnabled;
 
   /// 种子色：选了自定义就用自定义值。
   int get seed => color == PresetColor.custom ? customColor : color.seed;
@@ -122,24 +101,20 @@ class ThemeState {
     int? customColor,
     prism.ColorStyle? style,
     bool? pureBlack,
-    TabAnimation? tabAnimation,
     DockMode? dockMode,
     bool? enableBlur,
     bool? useDynamicColor,
     prism.LiquidGlassQuality? glassQuality,
-    bool? animationsEnabled,
   }) => ThemeState(
     mode: mode ?? this.mode,
     color: color ?? this.color,
     customColor: customColor ?? this.customColor,
     style: style ?? this.style,
     pureBlack: pureBlack ?? this.pureBlack,
-    tabAnimation: tabAnimation ?? this.tabAnimation,
     dockMode: dockMode ?? this.dockMode,
     enableBlur: enableBlur ?? this.enableBlur,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     glassQuality: glassQuality ?? this.glassQuality,
-    animationsEnabled: animationsEnabled ?? this.animationsEnabled,
   );
 
   @override
@@ -150,13 +125,10 @@ class ThemeState {
       other.customColor == customColor &&
       other.style == style &&
       other.pureBlack == pureBlack &&
-      other.tabAnimation == tabAnimation &&
       other.dockMode == dockMode &&
       other.enableBlur == enableBlur &&
       other.useDynamicColor == useDynamicColor &&
-      other.glassQuality == glassQuality &&
-      other.animationsEnabled == animationsEnabled;
-
+      other.glassQuality == glassQuality;
   @override
   int get hashCode => Object.hash(
     mode,
@@ -164,11 +136,9 @@ class ThemeState {
     customColor,
     style,
     pureBlack,
-    tabAnimation,
     dockMode,
     enableBlur,
     useDynamicColor,
     glassQuality,
-    animationsEnabled,
   );
 }

@@ -33,13 +33,12 @@ void main() {
     expect(state.color, PresetColor.blue);
     expect(state.style, prism.ColorStyle.vivid);
     expect(state.pureBlack, isFalse);
-    expect(state.tabAnimation, TabAnimation.fade);
     expect(state.dockMode, DockMode.floating);
     expect(state.enableBlur, isTrue);
     expect(state.useDynamicColor, isFalse);
   });
 
-  test('保存后能完整读回（含纯黑与选项卡动画）', () async {
+  test('保存后能完整读回', () async {
     final store = await _store(<String, Object>{});
     final next = ThemeState.defaults.copyWith(
       mode: prism.ThemeMode.dark,
@@ -47,12 +46,10 @@ void main() {
       customColor: 0xFF112233,
       style: prism.ColorStyle.tinted,
       pureBlack: true,
-      tabAnimation: TabAnimation.slide,
       dockMode: DockMode.docked,
       enableBlur: false,
       useDynamicColor: true,
       glassQuality: prism.LiquidGlassQuality.standard,
-      animationsEnabled: false,
     );
     await store.save(next);
     expect(store.load(), next);

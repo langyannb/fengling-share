@@ -388,17 +388,18 @@ class _StorageSectionState extends ConsumerState<StorageSection> {
   @override
   Widget build(BuildContext context) {
     final usage = _usage;
-    final subtitle =
-        _error ??
-        (usage == null
-            ? (_loading ? '正在计算…' : '点一下重新计算')
-            : '图片缓存 ${formatBytes(usage.cacheBytes)} · '
-                  '下载文件 ${formatBytes(usage.downloadBytes)}');
+    // 一行说完：用量放右侧值位，不在行下面加说明。
+    final value = _loading
+        ? '计算中…'
+        : _error != null
+        ? '读取失败'
+        : usage == null
+        ? '点击计算'
+        : '${formatBytes(usage.cacheBytes + usage.downloadBytes)}';
     return SettingsRow(
       icon: CupertinoIcons.folder,
       title: '存储占用',
-      subtitle: subtitle,
-      value: _loading ? '计算中…' : null,
+      value: value,
       onTap: _loading ? null : _load,
     );
   }
