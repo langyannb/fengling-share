@@ -90,7 +90,7 @@ const _mimeByExt = <String, String>{
 };
 
 /// Content-Type 可能是 `image/png; charset=utf-8`，只取分号前的小写媒体类型。
-String mediaTypeOf(String mimeType) =>
+String _mediaTypeOf(String mimeType) =>
     mimeType.split(';').first.trim().toLowerCase();
 
 String _extensionOf(String fileName) {
@@ -103,7 +103,7 @@ DownloadFileKind downloadFileKindOf({
   required String mimeType,
   required String fileName,
 }) {
-  final mime = mediaTypeOf(mimeType);
+  final mime = _mediaTypeOf(mimeType);
   if (mime == 'application/vnd.android.package-archive') {
     return DownloadFileKind.apk;
   }
@@ -123,7 +123,7 @@ DownloadFileKind downloadFileKindOf({
 /// 打开文件时给系统的 MIME：记录里的 Content-Type 优先；`octet-stream`
 /// 或空值按后缀推，推不出用 `*/*` 让系统自己匹配。
 String openMimeTypeOf({required String mimeType, required String fileName}) {
-  final mime = mediaTypeOf(mimeType);
+  final mime = _mediaTypeOf(mimeType);
   if (mime.isNotEmpty && mime != 'application/octet-stream') return mime;
   return _mimeByExt[_extensionOf(fileName)] ?? '*/*';
 }
