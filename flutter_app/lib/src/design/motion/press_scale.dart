@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/physics.dart' show SpringSimulation;
 import 'package:flutter/gestures.dart' show kLongPressTimeout, kTouchSlop;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
