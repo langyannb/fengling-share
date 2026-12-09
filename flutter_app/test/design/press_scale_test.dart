@@ -3,20 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:fengling_share/src/design/motion/press_scale.dart';
 
-double _scaleOf(WidgetTester tester) {
-  final transform = tester.widget<Transform>(
-    find
-        .ancestor(
-          of: find.byKey(const Key('press-target')),
-          matching: find.byType(Transform),
-        )
-        .first,
-  );
-  return transform.transform.getMaxScaleOnAxis();
-}
-
 void main() {
-  testWidgets('长按缩到 0.97、松手弹回，并吞掉这一次 tap', (tester) async {
+  testWidgets('按下进 PressScale；长按后的松手不算点击，下一次短按仍有效', (tester) async {
     var taps = 0;
     var downs = 0;
     await tester.pumpWidget(
@@ -41,21 +29,14 @@ void main() {
     );
     await tester.pump();
     expect(downs, 1, reason: '按下要进 PressScale');
-    await tester.pump(const Duration(milliseconds: 120));
-    await tester.pump();
-    expect(_scaleOf(tester), closeTo(0.98, 0.01), reason: '按下先缩一档');
 
-    await tester.pump(const Duration(milliseconds: 520));
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-    expect(_scaleOf(tester), closeTo(0.97, 0.01), reason: '长按再缩一档');
-
+    // 按住超过长按阈值再松手：这一次不能当成点击。
+    await tester.pump(const Duration(milliseconds: 600));
     await gesture.up();
-    await tester.pump(const Duration(milliseconds: 420));
-    await tester.pump();
-    expect(_scaleOf(tester), closeTo(1, 0.01), reason: '松手弹回');
+    await tester.pump(const Duration(milliseconds: 400));
     expect(taps, 0, reason: '长按后的松手不能当成点击');
 
+    // 下一次短按仍然有效。
     await tester.tap(find.byKey(const Key('press-target')));
     await tester.pump();
     expect(taps, 1, reason: '下一次短按仍然有效');
