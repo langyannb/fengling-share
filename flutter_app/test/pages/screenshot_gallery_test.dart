@@ -16,16 +16,23 @@ Widget _app(Widget home) => prism.PrismApp(
     isMobile: true,
     child: child!,
   ),
-  home: home,
+  // 路由给的是 tight 390x844；不套 Align 的话 _strip 的 240 高度会被撑满，
+  // 截图条在测试里就变成整屏高，量不到真实的 16:9。
+  home: Align(alignment: Alignment.topLeft, child: home),
 );
 
 Widget _strip({int count = 3}) => SizedBox(
   width: 390,
   height: 240,
-  child: ScreenshotStrip(
-    urls: List.filled(count, ''),
-    scope: 'test',
-    appName: '测试软件',
+  // Align 给截图条 loose 约束，否则 240 的高度会一路 tight 下去，
+  // 里面按宽度算出的 16:9 高度被撑满，量不到真实比例。
+  child: Align(
+    alignment: Alignment.topLeft,
+    child: ScreenshotStrip(
+      urls: List.filled(count, ''),
+      scope: 'test',
+      appName: '测试软件',
+    ),
   ),
 );
 
