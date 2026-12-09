@@ -270,7 +270,7 @@ AppMotion.releaseSpring              // 300ms / 回弹 0.15（拖拽/取消回�
   transform；详情原本就是自绘转场，观感不变。
 - 底栏/键盘：未动 `ShellPage`、`AppDock`、`KeyboardInsetHold`。
 - 帧证：`test/nav/app_page_route_frames_test.dart`，横向/容器/自下而上
-  各 5 帧（0–320ms）；CI artifact `motion-frames-*`，仓库里的拼图：
+  各 5 帧（0–320ms，含进入模糊）；CI artifact `motion-frames-*`，仓库里的拼图：
   - `docs/screenshots/anim-motion-horizontal.png`
   - `docs/screenshots/anim-motion-container.png`
   - `docs/screenshots/anim-motion-rise.png`
@@ -278,9 +278,9 @@ AppMotion.releaseSpring              // 300ms / 回弹 0.15（拖拽/取消回�
   `anim-motion-settings.png`（动画页：全局强度 + 5 类覆盖）。
 - 落盘/重启保持：`test/theme/motion_settings_test.dart` 用 mock prefs
   保存后重新建 store 读回；未知值回落标准/跟随。
-- CI：Flutter 构建 run `280`（commit `ab9da2f`）全绿；帧 artifact
-  `motion-frames-280-ab9da2fc1c9d1ad8f0d3894e8e93b801be0013bf`
-  （`build/frames/`，含各单帧与 trace）。
+- CI：Flutter 构建 run `290`（commit `45e4188`）全绿；帧 artifact
+  `motion-frames-290-45e41882dec0ded69c0f4f88e2f40dbec4d1bbdd`
+  （`build/frames/`，含各单帧与 trace；160ms 处能看到进入模糊）。
 - 关档位：`AppPageRoute` 的 didPush/didPop 直接到端点；帧测试断言推入
   一帧后位置为 0。
 
