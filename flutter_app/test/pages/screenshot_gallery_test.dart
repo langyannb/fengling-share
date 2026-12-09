@@ -87,6 +87,37 @@ void main() {
     expect(find.byType(ScreenshotGallery), findsNothing);
   });
 
+  testWidgets('全屏大图双指可以放大', (tester) async {
+    await _pumpPhone(tester, _strip());
+
+    await tester.tap(find.byType(FadeInImageBox).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    final viewer = find.byType(InteractiveViewer).first;
+    final center = tester.getCenter(viewer);
+    final a = await tester.startGesture(
+      center - const Offset(40, 0),
+      pointer: 1,
+    );
+    final b = await tester.startGesture(
+      center + const Offset(40, 0),
+      pointer: 2,
+    );
+    await tester.pump();
+    await a.moveBy(const Offset(-80, 0));
+    await b.moveBy(const Offset(80, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+
+    final controller = tester
+        .widget<InteractiveViewer>(viewer)
+        .transformationController!;
+    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1.2));
+  });
+
   testWidgets('没有截图时是占位而不是空白', (tester) async {
     await _pumpPhone(tester, const Center(child: ScreenshotEmpty()));
     expect(find.byType(ScreenshotEmpty), findsOneWidget);
