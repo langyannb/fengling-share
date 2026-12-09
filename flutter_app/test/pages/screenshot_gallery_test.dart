@@ -57,6 +57,14 @@ void main() {
     // 下一张只露一条边，能看出可以滑。
     expect(secondLeft, greaterThan(firstRight));
     expect(secondLeft, lessThan(390));
+
+    // 框是 16:9，图在框里 cover 裁切；不能再按高度硬缩解码，
+    // 否则 2.2:1 的横向截图会被纵向拉长约 25%。
+    final box = tester.getSize(first);
+    expect(box.width / box.height, closeTo(16 / 9, 0.01));
+    final image = tester.widget<FadeInImageBox>(first);
+    expect(image.fit, BoxFit.cover);
+    expect(image.cacheHeight, isFalse);
   });
 
   testWidgets('点截图打开全屏大图，可以左右翻、下滑关闭', (tester) async {

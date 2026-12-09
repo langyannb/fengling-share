@@ -55,6 +55,8 @@ class ScreenshotStrip extends StatelessWidget {
                       RectTween(begin: begin, end: end),
                   // 尺寸钉在盒子上：ClipRRect 自己不吃 width/height，
                   // 只靠里面的图会在无界主轴里取错尺寸。
+                  // cacheHeight: false —— 源图多是 2.2:1，再按 16:9 高度解码
+                  // 会被纵向拉长；只按宽度解码，cover 在 16:9 框里裁两侧。
                   child: SizedBox(
                     width: width,
                     height: height,
@@ -62,8 +64,9 @@ class ScreenshotStrip extends StatelessWidget {
                       url: urls[index],
                       width: width,
                       height: height,
+                      cacheHeight: false,
                       radius: AppRadii.md,
-                      fit: BoxFit.fitWidth,
+                      fit: BoxFit.cover,
                     ),
                   ),
                 ),

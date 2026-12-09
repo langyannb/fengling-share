@@ -16,6 +16,7 @@ class FadeInImageBox extends StatelessWidget {
     this.height,
     this.radius = AppRadii.small,
     this.fit = BoxFit.cover,
+    this.cacheHeight = true,
     this.fallback,
   });
 
@@ -24,6 +25,10 @@ class FadeInImageBox extends StatelessWidget {
   final double? height;
   final double radius;
   final BoxFit fit;
+
+  /// 同时按高解码会把源图硬缩成 width×height，比例不同就变形；
+  /// 需要 cover 裁切的缩略图（详情截图条）传 false，只按宽度等比解码。
+  final bool cacheHeight;
 
   /// 自己指定的失败/空 URL 占位；不传就画带图标的中性块。
   final Widget? fallback;
@@ -36,7 +41,9 @@ class FadeInImageBox extends StatelessWidget {
     // 横向「精选」和长列表里一屏十几张时最明显。
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheWidth = width == null ? null : (width! * dpr).round();
-    final cacheHeight = height == null ? null : (height! * dpr).round();
+    final cacheHeightPx = !cacheHeight || height == null
+        ? null
+        : (height! * dpr).round();
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: url.isEmpty
@@ -47,7 +54,7 @@ class FadeInImageBox extends StatelessWidget {
               height: height,
               fit: fit,
               memCacheWidth: cacheWidth,
-              memCacheHeight: cacheHeight,
+              memCacheHeight: cacheHeightPx,
               fadeInDuration: const Duration(milliseconds: 200),
               placeholder: (context, _) => placeholder,
               errorWidget: (context, _, _) => placeholder,
