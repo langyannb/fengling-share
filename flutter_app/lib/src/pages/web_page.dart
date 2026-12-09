@@ -521,7 +521,7 @@ class _WebPageState extends ConsumerState<WebPage> {
     final address = BrowserAddress.of(_url);
     final page = prism.PrismScaffold(
       bar: PageBar(
-        leading: PageBar.glassCircle(
+        leading: PageBar.action(
           context,
           glyph: Glyphs.close,
           tooltip: '关闭',

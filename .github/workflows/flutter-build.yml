@@ -121,16 +121,6 @@ jobs:
         working-directory: flutter_app
         run: flutter test --reporter expanded
 
-      # 预测返回 / 普通返回的转场帧（build/frames，测试里用真路由渲染）。
-      # 真机 SEA-AL00 是 Android 10，没有预测返回通道；帧证只能在测试渲染里抓。
-      - name: 上传转场帧
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: motion-frames-${{ github.run_number }}-${{ github.sha }}
-          path: flutter_app/build/frames/
-          if-no-files-found: ignore
-          retention-days: 14
 
       - name: 编译 debug APK（仅 arm64-v8a）
         working-directory: flutter_app

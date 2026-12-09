@@ -4,8 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../auth/auth_providers.dart';
-import '../nav/app_page_route.dart';
-import '../nav/page_motion.dart';
 import '../auth/require_auth.dart';
 import '../design/components/app_card.dart';
 import '../design/components/app_dock.dart';
@@ -140,10 +138,9 @@ class PmConversationsList extends ConsumerWidget {
     WidgetRef ref,
     PmConversation conversation,
   ) async {
-    await appPush(
+    await prism.BaseNavigator.push(
       context,
       PmChatPage(convId: conversation.convId, peer: conversation.peer),
-      kind: PageMotionKind.rise,
     );
     if (!context.mounted) return;
     final controller = ref.read(pmConversationsProvider);

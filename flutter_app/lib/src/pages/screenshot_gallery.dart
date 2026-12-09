@@ -336,7 +336,7 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery> {
                 top: AppSpacing.xs,
                 right: AppSpacing.xs,
                 // 浮在照片上的工具：玻璃圆片，和返回键同一个画法。
-                child: PageBar.glassCircle(
+                child: PageBar.action(
                   context,
                   glyph: Glyphs.close,
                   tooltip: '关闭',

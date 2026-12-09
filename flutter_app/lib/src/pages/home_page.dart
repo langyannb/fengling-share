@@ -85,7 +85,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     prism.BaseNavigator.push(context, WebPage(url: url));
   }
 
-  void _openSearch() => prism.BaseNavigator.push(context, const SearchPage());
+  void _openSearch() => Navigator.of(
+    context,
+  ).push<void>(prism.FadePageRoute<void>(builder: (_) => const SearchPage()));
 
   @override
   Widget build(BuildContext context) {

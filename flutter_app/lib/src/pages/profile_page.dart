@@ -20,8 +20,6 @@ import '../design/components/app_dock.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/unread_badge.dart';
 import '../models/user.dart';
-import '../nav/app_page_route.dart';
-import '../nav/page_motion.dart';
 import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
@@ -78,10 +76,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   void _openEdit(User user) =>
       prism.BaseNavigator.push(context, EditProfilePage(user: user));
 
-  void _openSettings() => appPush(
+  void _openSettings() => prism.BaseNavigator.push(
     context,
     SettingsPage(controller: widget.controller),
-    kind: PageMotionKind.horizontal,
   );
 
   void _openNotifications() =>

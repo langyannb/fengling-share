@@ -90,9 +90,7 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
 
   Future<void> _loadGroup() async {
     try {
-      final latest = await ref
-          .read(fenglingApiProvider)
-          .socialGroup(_group.id);
+      final latest = await ref.read(fenglingApiProvider).socialGroup(_group.id);
       if (!mounted) return;
       setState(() {
         _group = latest;
@@ -216,11 +214,7 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
       });
       await _loadPreview();
       if (!mounted) return;
-      await showMessage(
-        context,
-        title: '已加入群聊',
-        message: '现在可以在群里发言了。',
-      );
+      await showMessage(context, title: '已加入群聊', message: '现在可以在群里发言了。');
     } catch (error) {
       if (!mounted) return;
       await showMessage(context, title: '加入失败', message: messageOf(error));
@@ -252,11 +246,12 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
   }
 
   Future<void> _openSearch() async {
-    final id = await prism.BaseNavigator.push<int>(
-      context,
-      GroupChatSearchPage(
-        groupName: _group.name,
-        messages: widget.chatMessages,
+    final id = await Navigator.of(context).push<int>(
+      prism.FadePageRoute<int>(
+        builder: (_) => GroupChatSearchPage(
+          groupName: _group.name,
+          messages: widget.chatMessages,
+        ),
       ),
     );
     if (id == null || !mounted) return;
@@ -339,7 +334,9 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
                 groupInitial(_group.name),
                 style: prism.AppTextStyle.title1
                     .of(context, emphasized: true)
-                    .copyWith(color: groupAvatarTextColor(_group.name, brightness)),
+                    .copyWith(
+                      color: groupAvatarTextColor(_group.name, brightness),
+                    ),
               ),
             ),
           ),
@@ -467,7 +464,9 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
     final canEdit = canEditNotice(isSiteAdmin: widget.isAdmin);
     final expanded = _noticeExpanded || !long;
     return AppCard(
-      onTap: long ? () => setState(() => _noticeExpanded = !_noticeExpanded) : null,
+      onTap: long
+          ? () => setState(() => _noticeExpanded = !_noticeExpanded)
+          : null,
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -508,9 +507,13 @@ class _GroupInfoPageState extends ConsumerState<GroupInfoPage> {
               noticeText(text),
               maxLines: expanded ? null : 3,
               overflow: expanded ? null : TextOverflow.ellipsis,
-              style: prism.AppTextStyle.footnote.of(context).copyWith(
-                color: text.isEmpty ? scheme.onSurfaceVariant : scheme.onSurface,
-              ),
+              style: prism.AppTextStyle.footnote
+                  .of(context)
+                  .copyWith(
+                    color: text.isEmpty
+                        ? scheme.onSurfaceVariant
+                        : scheme.onSurface,
+                  ),
             ),
           ),
           if (long) ...[

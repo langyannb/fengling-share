@@ -4,8 +4,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../browse/browse_providers.dart';
-import '../nav/app_page_route.dart';
-import '../nav/page_motion.dart';
 import '../models/pm.dart';
 import '../realtime/native_bridge.dart';
 import '../realtime/realtime_providers.dart';
@@ -72,18 +70,13 @@ class _NotificationTapHostState extends ConsumerState<NotificationTapHost> {
       if (groupId > 0) {
         final group = await ref.read(fenglingApiProvider).socialGroup(groupId);
         if (!mounted) return;
-        await appPush(
-          context,
-          GroupChatPage(group: group),
-          kind: PageMotionKind.rise,
-        );
+        await prism.BaseNavigator.push(context, GroupChatPage(group: group));
       } else {
         final peer = await _peerFor(pmConvId);
         if (!mounted || peer == null) return;
-        await appPush(
+        await prism.BaseNavigator.push(
           context,
           PmChatPage(convId: pmConvId, peer: peer),
-          kind: PageMotionKind.rise,
         );
       }
     } catch (_) {

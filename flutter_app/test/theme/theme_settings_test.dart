@@ -52,6 +52,7 @@ void main() {
       enableBlur: false,
       useDynamicColor: true,
       glassQuality: prism.LiquidGlassQuality.standard,
+      animationsEnabled: false,
     );
     await store.save(next);
     expect(store.load(), next);

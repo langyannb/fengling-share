@@ -23,13 +23,13 @@ void main() {
     expect(manifest, contains('@xml/file_paths'));
   });
 
-  test('关预测返回：返回一律普通 pop，由 AppPageRoute 画弹簧', () {
+  test('关预测返回：返回一律普通 pop', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     expect(
       manifest,
       contains('android:enableOnBackInvokedCallback="false"'),
-      reason: '用户不要系统预览；返回交回 Navigator.maybePop，动画由路由自己画',
+      reason: '用户不要系统预览；返回交回 Navigator.maybePop，动画由 prism 路由画',
     );
   });
 

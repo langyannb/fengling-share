@@ -1,9 +1,6 @@
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyph, GlyphIcon, Glyphs;
+import 'package:prism_ui/icons/icons.dart' show Glyph, Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
-
-import '../design/motion/press_scale.dart';
 
 /// 页面内容的起点：`PrismScaffold` 把 bar 的高度写进 body 的 MediaQuery
 /// top padding，页面得在 body 里让开这一段；在页面自己的 build 里读
@@ -61,47 +58,34 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// 返回按钮：FlClash 同款圆形玻璃片；玻璃关掉时退化成带 1px 边的纯色圆片。
-  static Widget back(BuildContext context) => circleBack(context);
-
-  static Widget circleBack(BuildContext context) => glassCircle(
+  /// 返回键照 FlClash：prism 原生 AppBarActionButton，外套
+  /// BarItemPresence + ElasticPress，尺寸用 prism 默认，不自绘玻璃/圆形。
+  static Widget back(BuildContext context) => action(
     context,
     glyph: Glyphs.backFor(prism.Theme.of(context).platform),
     tooltip: '返回',
     onPressed: () => Navigator.of(context).maybePop(),
   );
 
-  /// 网页页的关闭键等也走这一颗，只换字形和动作。
-  static Widget glassCircle(
+  static Widget circleBack(BuildContext context) => back(context);
+
+  /// 网页页的关闭键也走这一颗，只换字形和动作。
+  static Widget action(
     BuildContext context, {
     required Glyph glyph,
     required VoidCallback onPressed,
     String? tooltip,
   }) {
-    final glass = prism.LiquidGlassScope.of(context);
-    final scheme = prism.Theme.of(context).colorScheme;
-    Widget button = prism.TonalButtonTheme(
-      glass: glass,
-      child: prism.IconButton(
+    final button = prism.AppBarActionButton(
+      data: prism.IconButtonData(
+        glyph: glyph,
         onPressed: onPressed,
-        icon: GlyphIcon(glyph),
         tooltip: tooltip,
       ),
     );
-    if (!glass) {
-      button = DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: scheme.onSurface.withValues(alpha: 0.12)),
-        ),
-        child: button,
-      );
-    }
-    return PressScale(
-      pressedScale: 0.96,
-      enableLongPress: false,
-      onPressDown: HapticFeedback.selectionClick,
-      child: button,
+    return prism.TonalButtonTheme(
+      glass: prism.LiquidGlassScope.of(context),
+      child: prism.BarItemPresence(child: prism.ElasticPress(child: button)),
     );
   }
 }

@@ -6,8 +6,6 @@ import 'package:prism_ui/icons/icons.dart' show GlyphIcon, Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../auth/auth_providers.dart';
-import '../nav/app_page_route.dart';
-import '../nav/page_motion.dart';
 import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
@@ -181,11 +179,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
       if (!ok) return;
       if (!mounted) return;
     }
-    await appPush(
-      context,
-      GroupChatPage(group: group),
-      kind: PageMotionKind.rise,
-    );
+    await prism.BaseNavigator.push(context, GroupChatPage(group: group));
     if (!mounted) return;
     // 资料页可能改过置顶；回到列表时重新读本机 prefs。
     await _loadPins();

@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -6,7 +7,6 @@ import 'auth/auth_gate.dart';
 import 'design/components/app_dock.dart';
 import 'design/components/tab_switch.dart';
 import 'legal/privacy_consent.dart';
-import 'nav/page_motion.dart';
 import 'pages/permission_check_page.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
@@ -40,22 +40,28 @@ class FenglingApp extends StatelessWidget {
               : null,
           builder: (context, child) {
             final size = MediaQuery.sizeOf(context);
-            return prism.ViewScope(
-              size: size,
-              isMobile: size.width < 600,
-              child: prism.LiquidGlassScope(
-                enabled: mode == GlassMode.shader,
-                quality: controller.state.glassQuality,
-                child: TabSwitchScope(
-                  animation: controller.state.tabAnimation,
-                  child: DockModeScope(
-                    mode: controller.state.dockMode,
-                    child: GlassModeScope(
-                      mode: mode,
-                      capability: controller.glassCapability,
-                      forced: controller.forceFallback,
-                      child: PageMotionScope(
-                        settings: controller.state.motion,
+            final media = MediaQuery.of(context);
+            final animationsOff =
+                media.disableAnimations || !controller.state.animationsEnabled;
+            // prism 的 CardPageRoute 本身不读 disableAnimations；关动画时把
+            // 全局时间倍率拉大，路由弹簧也一帧到位。组件仍靠 MediaQuery。
+            SchedulerBinding.instance.timeDilation = animationsOff ? 20 : 1;
+            return MediaQuery(
+              data: media.copyWith(disableAnimations: animationsOff),
+              child: prism.ViewScope(
+                size: size,
+                isMobile: size.width < 600,
+                child: prism.LiquidGlassScope(
+                  enabled: mode == GlassMode.shader,
+                  quality: controller.state.glassQuality,
+                  child: TabSwitchScope(
+                    animation: controller.state.tabAnimation,
+                    child: DockModeScope(
+                      mode: controller.state.dockMode,
+                      child: GlassModeScope(
+                        mode: mode,
+                        capability: controller.glassCapability,
+                        forced: controller.forceFallback,
                         child: child!,
                       ),
                     ),

@@ -5,7 +5,6 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/migration_bridge.dart';
-import '../nav/page_motion.dart';
 import 'color_scheme.dart';
 import 'theme_state.dart';
 
@@ -28,10 +27,12 @@ class ThemeSettingsStore {
   static const keyPureBlack = 'theme_pure_black';
   static const keyTabAnimation = 'theme_tab_animation';
   static const keyDockMode = 'dock_mode';
-  static const keyMotionLevel = 'motion_level';
 
-  static String keyMotionKind(PageMotionKind kind) =>
-      'motion_kind_${kind.name}';
+  /// 动画总开关（新 key）。
+  static const keyMotionEnabled = 'motion_enabled';
+
+  /// 旧版的四档；只读来迁移，不再写。非 off 都当作开。
+  static const _legacyMotionLevel = 'motion_level';
 
   static const legacyKeys = [
     keyMode,
@@ -54,17 +55,8 @@ class ThemeSettingsStore {
         _asBool(_prefs.get(keyUseDynamicColor)) ?? state.useDynamicColor;
     final quality = _qualityFromName(_prefs.getString(keyGlassQuality));
     final pureBlack = _asBool(_prefs.get(keyPureBlack)) ?? state.pureBlack;
-    final overrides = <PageMotionKind, PageMotionLevel>{};
-    for (final kind in PageMotionKind.values) {
-      final level = PageMotionLevel.tryFromName(
-        _prefs.getString(keyMotionKind(kind)),
-      );
-      if (level != null) overrides[kind] = level;
-    }
-    final motion = PageMotionSettings(
-      level: PageMotionLevel.fromName(_prefs.getString(keyMotionLevel)),
-      overrides: overrides,
-    );
+    final animationsEnabled =
+        _asBool(_prefs.get(keyMotionEnabled)) ?? _legacyAnimationsEnabled();
     return ThemeState(
       mode: mode,
       color: color,
@@ -76,7 +68,7 @@ class ThemeSettingsStore {
       enableBlur: blur,
       useDynamicColor: dynamicColor,
       glassQuality: quality,
-      motion: motion,
+      animationsEnabled: animationsEnabled,
     );
   }
 
@@ -91,11 +83,14 @@ class ThemeSettingsStore {
     await _prefs.setBool(keyPureBlack, state.pureBlack);
     await _prefs.setString(keyTabAnimation, state.tabAnimation.name);
     await _prefs.setString(keyDockMode, state.dockMode.name);
-    await _prefs.setString(keyMotionLevel, state.motion.level.name);
-    for (final kind in PageMotionKind.values) {
-      final level = state.motion.overrides[kind];
-      await _prefs.setString(keyMotionKind(kind), level?.name ?? 'follow');
-    }
+    await _prefs.setBool(keyMotionEnabled, state.animationsEnabled);
+  }
+
+  /// 旧版只有 motion_level（off/light/standard/rich）：非 off 都算开，
+  /// 缺失/未知回落开。
+  bool _legacyAnimationsEnabled() {
+    final legacy = _prefs.getString(_legacyMotionLevel);
+    return legacy == null || legacy != 'off';
   }
 
   /// 只补 Flutter 侧还没有的 key，已有值绝不覆盖；通道缺失时安静跳过。

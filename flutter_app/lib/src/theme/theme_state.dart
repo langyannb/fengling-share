@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../nav/page_motion.dart';
-
 /// 旧版 ThemeColor 的持久化值（`Settings.themeColor`）。顺序与旧版一致。
 enum PresetColor {
   blue('blue', '经典蓝', 0xFF4C8DFF),
@@ -79,7 +77,7 @@ class ThemeState {
     required this.enableBlur,
     required this.useDynamicColor,
     required this.glassQuality,
-    this.motion = PageMotionSettings.defaults,
+    this.animationsEnabled = true,
   });
 
   static const defaults = ThemeState(
@@ -96,7 +94,7 @@ class ThemeState {
     // 默认标准档：极致在真机上（华为 SEA-AL00 实测）滚动掉帧 46%，标准 19%，
     // 两者都是真玻璃（折射 24/60），极致留给用户自选。
     glassQuality: prism.LiquidGlassQuality.standard,
-    motion: PageMotionSettings.defaults,
+    animationsEnabled: true,
   );
 
   final prism.ThemeMode mode;
@@ -111,7 +109,9 @@ class ThemeState {
   final bool enableBlur;
   final bool useDynamicColor;
   final prism.LiquidGlassQuality glassQuality;
-  final PageMotionSettings motion;
+
+  /// 动画总开关；关 = 根节点把 MediaQuery.disableAnimations 置 true，prism 全部瞬时。
+  final bool animationsEnabled;
 
   /// 种子色：选了自定义就用自定义值。
   int get seed => color == PresetColor.custom ? customColor : color.seed;
@@ -127,7 +127,7 @@ class ThemeState {
     bool? enableBlur,
     bool? useDynamicColor,
     prism.LiquidGlassQuality? glassQuality,
-    PageMotionSettings? motion,
+    bool? animationsEnabled,
   }) => ThemeState(
     mode: mode ?? this.mode,
     color: color ?? this.color,
@@ -139,7 +139,7 @@ class ThemeState {
     enableBlur: enableBlur ?? this.enableBlur,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     glassQuality: glassQuality ?? this.glassQuality,
-    motion: motion ?? this.motion,
+    animationsEnabled: animationsEnabled ?? this.animationsEnabled,
   );
 
   @override
@@ -155,7 +155,7 @@ class ThemeState {
       other.enableBlur == enableBlur &&
       other.useDynamicColor == useDynamicColor &&
       other.glassQuality == glassQuality &&
-      other.motion == motion;
+      other.animationsEnabled == animationsEnabled;
 
   @override
   int get hashCode => Object.hash(
@@ -169,6 +169,6 @@ class ThemeState {
     enableBlur,
     useDynamicColor,
     glassQuality,
-    motion,
+    animationsEnabled,
   );
 }
