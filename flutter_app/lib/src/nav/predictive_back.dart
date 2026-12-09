@@ -68,10 +68,7 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
   /// 取消手势的回弹。框架自带的 `handleCancelBackGesture` 是
   /// `controller.forward()`：匀速走完、末帧急停，和普通返回的弹簧不是一种
   /// 手感。这里用 prism 拖拽返回同一根释放弹簧自己走，走完再把状态还给框架。
-  late final AnimationController _release = AnimationController(
-    vsync: this,
-    duration: AppMotion.release,
-  )..addListener(_followRelease);
+  late final AnimationController _release;
 
   /// 回弹被新手势打断时，上一次的收尾必须作废；否则会在新手势中途
   /// `didStopUserGesture`。
@@ -80,6 +77,8 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
   @override
   void initState() {
     super.initState();
+    _release = AnimationController(vsync: this, duration: AppMotion.release)
+      ..addListener(_followRelease);
     WidgetsBinding.instance.addObserver(this);
   }
 
