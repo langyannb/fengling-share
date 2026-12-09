@@ -33,7 +33,8 @@ object StreamCursor {
         prefs = p
         NativeSession.init(context)
         val me = NativeSession.userId
-        val saved = p.getLong(KEY_OWNER, -1L)
+        // 旧 Compose 版把 owner 存成 Int，升级后按 Long 读会 ClassCastException 崩掉整个服务。
+        val saved = (p.all[KEY_OWNER] as? Number)?.toLong() ?: -1L
         if (saved != me) {
             runCatching { p.edit().putLong(KEY_OWNER, me).putInt(KEY_PM, 0).putInt(KEY_GROUP, 0).commit() }
             Log.i(TAG, "游标: 账号变更 -> 归零 (当前 uid=$me, 原 uid=$saved)")
