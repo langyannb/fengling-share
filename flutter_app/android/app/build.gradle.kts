@@ -64,6 +64,12 @@ android {
                 else signingConfigs.getByName("debug")
         }
     }
+
+    testOptions {
+        // 单测只覆盖纯 Kotlin 的 SafePrefs，不碰 Android 运行时；
+        // 万一误调到 Log 之类桩方法，返回默认值而不是 "not mocked"。
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 flutter {
@@ -76,4 +82,11 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     // M4-1 原生实时层：WS 长连接与旧版 Kotlin 客户端同一个实现（OkHttp WebSocket）。
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // 旧版/新版共用 SP 的类型兜底（SafePrefs）走 JVM 单测，不需要 Android 运行时。
+    testImplementation("junit:junit:4.13.2")
+}
+
+// CI 日志里直接列出每个原生用例名；Gradle 默认只在失败时打印。
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    testLogging { events("passed", "failed", "skipped") }
 }

@@ -103,6 +103,9 @@ GitHub Release 的正文。所以这里写的就是用户会看到的发布说�
 
 ### 内部
 
+- 原生读取层统一走 `SafePrefs`：旧版与新版共用的 SP（游标 / 重启计数 / 下载记录）
+  按实际类型转换，int/long/string 混写不再抛 `ClassCastException`；JVM 单测覆盖
+  12 个 key 的错误类型。
 - 引入 `prism_ui`（锁 commit `ace24ee`）、`libmonet`，`analyze` 归零；
   `NOTICE` 与 GPL-3.0 合规文件随仓库补齐。
 - 旧 Kotlin 客户端 1.1.23–1.1.26 的 WebSocket 媒体发送、已读回执、发送 outbox 与
