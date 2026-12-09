@@ -383,9 +383,14 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
   - `docs/screenshots/anim-motion-horizontal.png`
   - `docs/screenshots/anim-motion-container.png`
   - `docs/screenshots/anim-motion-rise.png`
+  - `docs/screenshots/anim-motion-right.png`（右沿预测返回 20/40/60/80%，
+    页面 dx = -72/-144/-216/-288，上一页 dx = +21.6）
 - 设置：`docs/screenshots/anim-motion-settings-entry.png`（设置里的入口）、
   `anim-motion-settings.png`（动画页：全局强度 + 5 类覆盖）。
 - 落盘/重启保持：`test/theme/motion_settings_test.dart` 用 mock prefs
   保存后重新建 store 读回；未知值回落标准/跟随。
+- CI：Flutter 构建 run `280`（commit `ab9da2f`）全绿；帧 artifact
+  `motion-frames-280-ab9da2fc1c9d1ad8f0d3894e8e93b801be0013bf`
+  （`build/frames/`，含各单帧与 trace）。
 - 关档位：`AppPageRoute` 的 didPush/didPop 直接到端点；帧测试断言推入
   一帧后位置为 0。
