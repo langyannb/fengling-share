@@ -66,6 +66,27 @@ void main() {
     expect(store.load().motion, motion);
   });
 
+  test('档位换算：关瞬时，轻更短，丰富更长', () {
+    final standard = PageMotionSpec.of(
+      PageMotionKind.horizontal,
+      PageMotionLevel.standard,
+    );
+    final light = PageMotionSpec.of(
+      PageMotionKind.horizontal,
+      PageMotionLevel.light,
+    );
+    final rich = PageMotionSpec.of(
+      PageMotionKind.horizontal,
+      PageMotionLevel.rich,
+    );
+    expect(
+      PageMotionSpec.of(PageMotionKind.horizontal, PageMotionLevel.off).instant,
+      isTrue,
+    );
+    expect(light.open, lessThan(standard.open));
+    expect(rich.open, greaterThan(standard.open));
+  });
+
   test('未知旧值回落：全局标准、覆盖跟随', () async {
     SharedPreferences.setMockInitialValues({
       ThemeSettingsStore.keyMotionLevel: 'nope',

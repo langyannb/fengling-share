@@ -329,3 +329,63 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
 - 真机：SEA-AL00（Android 10 / API 29）没有预测返回通道，录制也不可用
   （系统没有 `screenrecord`），所以只能给测试渲染帧；普通返回的弹簧曲线与
   `normal-*` 一致（同一 `CardPageRoute`、同一 `didPop` 路径）。
+
+## 5. 本轮实施（导航层 + 设置 + 三页）
+
+### 5.1 导航层
+
+`lib/src/nav/`：
+
+- `page_motion.dart`：`PageMotionLevel`（关/轻/标准/丰富）、`PageMotionKind`
+  （容器/横向/自下而上/淡入/控件长出）、`PageMotionSpec`（时长、弹簧、
+  起手缩放/位移）、`PageMotionSettings`（全局 + 覆盖）与 `PageMotionScope`。
+- `app_page_route.dart`：`AppPageRoute` 继承 prism `CardPageRoute`，保留
+  `scopePageRoute`、`KeyboardInsetHold`、玻璃层级与拖拽返回，只换
+  `buildTransitions`：
+  - 横向：`dx = 方向 * ((1 - 本页动画) - 0.3 * 下一层动画) * 宽度`；
+    右沿时整条栈镜像（上一页从右侧进）。
+  - 容器：起手 0.94 缩放 + 淡入 + 圆角收拢。
+  - 自下而上：0.10 屏升起 + 淡入 + 15% 压暗。
+  - 淡入微缩放：0.98 → 1。
+  - `off`：`didPush/didPop` 直接到端点，不做转场。
+- 上一页仍是 prism 路由时，覆盖 `dragBackOverdrag` 让它也跟着镜像/
+  停在原位，不改 prism 源码。
+- `appPush(context, page, kind:)` 在 push 这一刻从 `PageMotionScope` 解析
+  档位与覆盖；`reduce motion` 按关执行。
+
+### 5.2 设置
+
+- `ThemeState.motion` + `ThemeSettingsStore` 的 `motion_level` /
+  `motion_kind_<name>`；未知旧值全局回落标准、覆盖回落跟随。
+- 设置 → 外观 → 「页面动画」→ `MotionSettingsPage`：全局 4 档 +
+  5 类页面的「跟随/关/轻/标准/丰富」。页面自身走横向层级。
+
+### 5.3 已接入（只这三类）
+
+| 页面 | 入口 | 原型 |
+|---|---|---|
+| 设置 | `profile_page` → `SettingsPage` | 横向层级 |
+| 详情 | `openAppDetail` 的所有入口 | 容器变换 |
+| 群聊/私聊 | 群列表、通知页、通知点击、私聊列表 | 自下而上 |
+
+其余 8 页仍然走 prism `CardPageRoute`，下一轮按 §3.2 铺开。
+
+### 5.4 回归与证据
+
+- 一次点击进详情、返回回原页且来源列表滚动位置不变：原有测试 +
+  新增 `app_page_route_frames_test.dart` 的上一页位置断言。
+- 玻璃：`AppPageRoute` 不改 `scopePageRoute`/`SurfaceLevel`，只包一层
+  transform；详情原本就是自绘转场，观感不变。
+- 底栏/键盘：未动 `ShellPage`、`AppDock`、`KeyboardInsetHold`。
+- 帧证：`test/nav/app_page_route_frames_test.dart`，横向/容器/自下而上
+  各 5 帧（0–320ms）+ 右沿预测返回 4 帧（20/40/60/80%）；CI artifact
+  `motion-frames-*`，仓库里的拼图：
+  - `docs/screenshots/anim-motion-horizontal.png`
+  - `docs/screenshots/anim-motion-container.png`
+  - `docs/screenshots/anim-motion-rise.png`
+- 设置：`docs/screenshots/anim-motion-settings-entry.png`（设置里的入口）、
+  `anim-motion-settings.png`（动画页：全局强度 + 5 类覆盖）。
+- 落盘/重启保持：`test/theme/motion_settings_test.dart` 用 mock prefs
+  保存后重新建 store 读回；未知值回落标准/跟随。
+- 关档位：`AppPageRoute` 的 didPush/didPop 直接到端点；帧测试断言推入
+  一帧后位置为 0。

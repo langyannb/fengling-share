@@ -179,6 +179,29 @@ void main() {
     expect(tester.getTopLeft(find.byKey(_pageKey)).dy, closeTo(0, 0.01));
   });
 
+  testWidgets('关档位：推入瞬时到位', (tester) async {
+    _prepare(tester);
+    final navKey = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(_app(navKey));
+    await tester.pumpAndSettle();
+
+    navKey.currentState!.push(
+      AppPageRoute<void>(
+        kind: PageMotionKind.horizontal,
+        level: PageMotionLevel.off,
+        builder: (_) => const _Page(
+          key: _pageKey,
+          color: Color(0xFF1565C0),
+          row: Color(0xFF90CAF9),
+          title: '当前页',
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.getTopLeft(find.byKey(_pageKey)).dx, closeTo(0, 0.01));
+    expect(find.byKey(_pageKey), findsOneWidget);
+  });
+
   testWidgets('右沿预测返回：页面向左退，上一页从右侧进', (tester) async {
     _prepare(tester);
     final navKey = GlobalKey<NavigatorState>();
@@ -198,24 +221,30 @@ void main() {
     await tester.pumpAndSettle();
 
     await _backGesture('startBackGesture', edge: 1);
-    await _backGesture('updateBackGestureProgress', progress: 0.5, edge: 1);
-    await tester.pump();
-    final top = tester.getTopLeft(find.byKey(_pageKey)).dx;
+    final rightTrace = <double>[];
+    for (var i = 0; i < 4; i++) {
+      await _backGesture(
+        'updateBackGestureProgress',
+        progress: 0.2 * (i + 1),
+        edge: 1,
+      );
+      await tester.pump(const Duration(milliseconds: 80));
+      rightTrace.add(tester.getTopLeft(find.byKey(_pageKey)).dx);
+      await _shot(
+        tester,
+        'motion-right-${(i * 80).toString().padLeft(3, '0')}',
+      );
+    }
     final under = tester
         .getTopLeft(find.byKey(_middleKey, skipOffstage: false))
         .dx;
-    await _shot(tester, 'motion-right-000');
-    await tester.pump(const Duration(milliseconds: 80));
-    await _shot(tester, 'motion-right-080');
-    await tester.pump(const Duration(milliseconds: 80));
-    await _shot(tester, 'motion-right-160');
-    await tester.pump(const Duration(milliseconds: 80));
-    await _shot(tester, 'motion-right-240');
 
-    expect(top, lessThan(-100), reason: '右沿：页面跟着手指向左');
+    expect(rightTrace.first, greaterThan(rightTrace.last), reason: '页面持续向左');
+    expect(rightTrace.last, lessThan(-200), reason: '右沿：页面跟着手指向左');
     expect(under, greaterThan(0), reason: '右沿：上一页镜像到右侧');
     File('$_frameDir/trace-motion-right.txt').writeAsStringSync(
-      'top ${top.toStringAsFixed(1)} under ${under.toStringAsFixed(1)}\n',
+      'top ${rightTrace.map((v) => v.toStringAsFixed(1)).join(' ')} '
+      'under ${under.toStringAsFixed(1)}\n',
     );
 
     await _backGesture('cancelBackGesture');
