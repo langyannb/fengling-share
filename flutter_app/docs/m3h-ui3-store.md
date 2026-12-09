@@ -133,10 +133,18 @@ flutter test test/browse
    字段，要么单独请求一次。
 6. 首页不再有横向精选栏（精选是 tab 视图），`StoreAppTile` 目前没有调用者。
 
-## 真机截图（华为 SEA-AL00 / 1.1.29+167 / 2026-12-08）
+## 真机截图（华为 SEA-AL00 / 1.1.29+167）
 
-> 首页结构后来又改过（去掉分类墙、精选改 tab 视图、搜索进独立页），这组图是
-> **上一版首页**，等下一次上机整体重拍。
+### 改版后（`570d286` 的 release 包，2026-12-09）
+
+| 画面 | 文件 |
+|---|---|
+| 首页首屏（tab + 搜索 + banner + 列表，无分类墙；行尾「获取」） | `screenshots/store-home-v2-dark.png` |
+| 独立搜索页（输入框 + 最近搜索 + 空态） | `screenshots/store-search-dark.png` |
+| 精选 tab 视图（tab 切换后的另一屏） | `screenshots/store-featured-dark.png` |
+| 浅色对比（同一首屏） | `screenshots/store-home-v2.png` |
+
+### 改版前（2026-12-08，旧结构：tab + 分类墙 + 精选横排）
 
 | | 浅色 | 深色 |
 |---|---|---|
