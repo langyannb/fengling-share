@@ -53,12 +53,18 @@ class ScreenshotStrip extends StatelessWidget {
                   tag: screenshotHeroTag(scope, index),
                   createRectTween: (begin, end) =>
                       RectTween(begin: begin, end: end),
-                  child: FadeInImageBox(
-                    url: urls[index],
+                  // 尺寸钉在盒子上：ClipRRect 自己不吃 width/height，
+                  // 只靠里面的图会在无界主轴里取错尺寸。
+                  child: SizedBox(
                     width: width,
                     height: height,
-                    radius: AppRadii.md,
-                    fit: BoxFit.fitWidth,
+                    child: FadeInImageBox(
+                      url: urls[index],
+                      width: width,
+                      height: height,
+                      radius: AppRadii.md,
+                      fit: BoxFit.fitWidth,
+                    ),
                   ),
                 ),
               ),
