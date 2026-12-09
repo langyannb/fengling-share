@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
 /// 动效强度。全局一档，具体页面类型可以覆盖。

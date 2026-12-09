@@ -117,7 +117,7 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     // 写同一个 controller，会和接下来的 pop/预览抢。
     if (route != null && route.isCurrent) _stopRelease();
     if (!takesPredictiveBack(route, backEvent)) return false;
-    final app = route is AppPageRoute ? route as AppPageRoute : null;
+    final AppPageRoute<dynamic>? app = route is AppPageRoute ? route : null;
     if (app != null && app.level == PageMotionLevel.off) return false;
     if (app == null && !predictiveBackEdgeSupported(backEvent)) return false;
     _active = true;

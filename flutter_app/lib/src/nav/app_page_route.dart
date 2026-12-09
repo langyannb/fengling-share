@@ -1,6 +1,4 @@
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
-import 'package:flutter/physics.dart' show SpringDescription;
-import 'package:flutter/scheduler.dart' show TickerFuture;
 import 'package:flutter/services.dart' show SwipeEdge;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
