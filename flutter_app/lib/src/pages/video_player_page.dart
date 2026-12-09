@@ -10,7 +10,8 @@ import '../theme/tokens.dart';
 
 /// 全屏播放（网络地址或应用私有目录里的本地文件）。
 class VideoPlayerPage extends StatefulWidget {
-  const VideoPlayerPage({
+  // 非 const：断言要比较运行时传入的 file，const 构造器只允许常量断言。
+  VideoPlayerPage({
     super.key,
     this.url = '',
     this.file,
