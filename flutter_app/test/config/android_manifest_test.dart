@@ -23,13 +23,13 @@ void main() {
     expect(manifest, contains('@xml/file_paths'));
   });
 
-  test('开预测返回：Android 13+ 的手势才有预览', () {
+  test('关预测返回：返回一律普通 pop，由 AppPageRoute 画弹簧', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     expect(
       manifest,
-      contains('android:enableOnBackInvokedCallback="true"'),
-      reason: '不开这个，系统不会把返回手势的进度交给 Flutter，没有跟手预览',
+      contains('android:enableOnBackInvokedCallback="false"'),
+      reason: '用户不要系统预览；返回交回 Navigator.maybePop，动画由路由自己画',
     );
   });
 

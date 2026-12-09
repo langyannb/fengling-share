@@ -330,7 +330,8 @@ class _WebPageState extends ConsumerState<WebPage> {
         guide.apkUrl,
         fileName: guide.fileName,
         mimeType: 'application/vnd.android.package-archive',
-        doneHint: '安装包在后台下载，完成后在下载中心点「安装」；'
+        doneHint:
+            '安装包在后台下载，完成后在下载中心点「安装」；'
             '装好回网盘页面重新点链接。',
       );
     } else if (choice == 1) {
@@ -364,9 +365,7 @@ class _WebPageState extends ConsumerState<WebPage> {
         fallback: installable ? 'download.apk' : 'download',
       ),
       mimeType: installable ? apkMime : (head?.mimeType ?? ''),
-      doneHint: installable
-          ? '安装包在后台下载，完成后在下载中心点「安装」。'
-          : '文件在后台下载，完成后在下载中心查看。',
+      doneHint: installable ? '安装包在后台下载，完成后在下载中心点「安装」。' : '文件在后台下载，完成后在下载中心查看。',
       openCenter: installable,
     );
   }
@@ -517,15 +516,15 @@ class _WebPageState extends ConsumerState<WebPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final background =
-        _background ?? prism.SurfaceLevel.page.colorOf(scheme);
+    final background = _background ?? prism.SurfaceLevel.page.colorOf(scheme);
     final address = BrowserAddress.of(_url);
     final page = prism.PrismScaffold(
       bar: PageBar(
-        leading: prism.IconButton(
-          onPressed: _close,
-          icon: const GlyphIcon(Glyphs.close),
+        leading: PageBar.glassCircle(
+          context,
+          glyph: Glyphs.close,
           tooltip: '关闭',
+          onPressed: _close,
         ),
         titleWidget: _AddressPill(
           address: address,
@@ -579,8 +578,7 @@ class _WebPageState extends ConsumerState<WebPage> {
                         trailing: prism.TonalButton(
                           label: _copied == widget.password ? '已复制' : '复制',
                           size: prism.TonalButtonSize.compact,
-                          onPressed: () =>
-                              _copy(widget.password),
+                          onPressed: () => _copy(widget.password),
                         ),
                       ),
                     ),
@@ -650,7 +648,7 @@ class _WebPageState extends ConsumerState<WebPage> {
       // 这一页必须这样——WebView 是平台视图，不参加 Flutter 的手势竞技场，
       // prism 那个横向识别器是场上唯一的选手，横向漂移只要够就把它判成返回，
       // 上下滑动时手指画个弧就可能在滚动的同时把页面 pop 掉。
-      // 代价是浏览器这一段没有预测返回预览：返回被本页消费掉了，不是路由转场。
+      // 返回被本页消费掉了：网页有历史就退网页，没有才关页面。
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -742,9 +740,9 @@ class _UrlPanel extends StatelessWidget {
           prism.SelectableText(
             url,
             maxLines: 4,
-            style: prism.AppTextStyle.footnote.of(context).copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+            style: prism.AppTextStyle.footnote
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
           ),
           const SizedBox(height: AppSpacing.xs),
           Row(

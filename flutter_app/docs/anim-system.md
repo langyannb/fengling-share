@@ -3,7 +3,7 @@
 状态：方案稿，页面还没接。本轮只落三样东西：
 
 1. 「长按消息 → 操作面板」的参照参数，收进 `AppMotion`；
-2. 预测返回的第二轮修复 + 帧证；
+2. 预测返回的修复（2026-12-10 撤掉，见 §2）；
 3. 这份分页方案。
 
 页面转场下一轮再逐页换，先把方案给用户过。
@@ -16,11 +16,8 @@
   容器变换、横向层级、自下而上、淡入微缩放、从控件长出。
 - 设置只做 **1 个全局档位**（关 / 轻 / 标准 / 丰富），另给 5 类页面的覆盖；
   不做逐页开关（11 页 × 4 档 = 44 个组合，没人会调）。
-- 预测返回的真机预览在 SEA-AL00 上抓不到：Android 10 没有 33+ 的
-  `OnBackInvokedCallback` / 手势进度通道。帧证用真路由 + 真
-  `PredictiveBackScope` 在测试渲染里抓，见 §2.3。
-- 右边沿的预测返回暂时不跟手：prism 的转场只有一个退出方向。等 §3 的
-  `AppPageRoute` 有了认方向的转场再打开。
+- **预测返回已撤掉**（2026-12-10 用户要求）：返回一律普通 pop，没有系统
+  预览；普通 push/pop 的左右方向不受影响（见 §2）。
 
 ---
 
@@ -68,110 +65,16 @@ AppMotion.releaseSpring              // 300ms / 回弹 0.15（拖拽/取消回�
 
 ---
 
-## 2. 预测返回
+## 2. 预测返回（已撤掉）
 
-### 2.1 前两轮修了什么，为什么还不对
+2026-12-10 用户明确要求撤掉：部分页面从右往左的预览是反的，宁可不要预览。
 
-- `b90be3e`：接上 Android 13+ 手势，`progress` 翻成路由动画值。
-- `7f2610d` / `60f0cef`：重复 `start` 不再把动画写回原位；`commit` 先
-  `pop` 再交还框架，避免框架的匀速 `animateBack` 盖掉路由弹簧。
-
-用户复测仍报「一坨屎」。复查手势路径，剩下两处不是手感问题，是方向 / 曲线
-根本不对：
-
-1. **右边沿预览是反的。** prism 的页面转场只有一个方向：
-   `_dx = (1 - 动画值) * 宽度`（`page_transition.dart:770`），永远向阅读端
-   退出。Android 的返回手势左右边沿都行；从右边沿往左划时，手指向左、页面
-   向右，预览比没有还糟。
-2. **取消是匀速急停。** 框架的 `handleCancelBackGesture` 走
-   `controller.forward()`（`routes.dart:583`）：从当前值匀速走完、末帧直接
-   停住。普通返回是弹簧，两者不是一种手感；取消又恰好是用户最常做的动作
-   （划了一下又反悔）。
-
-顺手修掉一个竞态：上一次手势没有收到 `cancel/commit` 时，`_active` 会留在
-栈里；下一次手势的 `commit` 会在旧页面的 scope 上再 `pop()` 一次。
-
-### 2.2 这轮改了什么
-
-`lib/src/nav/predictive_back.dart`：
-
-- **跟手**：左边沿仍然 `1 - progress` 直接写路由动画，1:1 跟手指，不做 ease。
-- **右沿**：仍然接住手势（不接的话 `commit` 会和回弹抢同一个 controller），
-  但页面停在原位，松手按普通返回退出。`predictiveBackEdgeSupported` 一处开关，
-  等认方向的转场落地就能打开。
-- **取消**：不再调框架的 `handleCancelBackGesture` 让它匀速走；用
-  `AppMotion.releaseSpring`（300ms、回弹 0.15，和 prism 拖拽返回同一根）自己
-  驱动 `handleUpdateBackGestureProgress`，走完再交还框架收尾。新手势会停掉
-  旧回弹并作废旧的回调。
-- **取消的映射**：`handleUpdateBackGestureProgress(progress:)` 要的是路由
-  动画值（1 = 原位），不是系统的 progress。首版在回弹里传了 `1 - 值`，
-  帧证里页面越弹越退，改正后才有 §2.3 的单调回位。
-- **commit**：保持上一轮的「先 pop、再交还框架」；帧证确认松手后动画值单调
-  下降，没有回跳。
-- **陈旧 active**：`start` 时如果 `_active` 但本路由已不是栈顶，直接作废；
-  本页是栈顶时任何新返回都先停回弹。
-- `reduce motion`：取消直接回位，不做弹簧。
-
-### 2.3 帧证
-
-抓法（`test/nav/predictive_back_frames_test.dart`）：
-
-- 真的 `prism.CardPageRoute` + 真的 `PredictiveBackScope`，页面内容是色块 +
-  24 行列表；
-- 走 `flutter/backgesture` 平台通道，和真机是同一组事件；
-- 每个场景按 0/60/120/180/240/300ms 各抓 6 帧（`RepaintBoundary.toImage`）；
-- CI 把 `build/frames/` 作为 `motion-frames-*` artifact 上传。
-
-四组：
-
-| 组 | 动作 | 期望 |
-|---|---|---|
-| `follow-*` | 左边沿跟手 0→5/6 屏 | 动画值 = 1 - 手指进度，逐帧线性 |
-| `normal-*` | 普通返回 | 单调下降，300ms 基本退完 |
-| `commit-*` | 拖到 50% 松手 | 从 0.5 接着弹簧走，单调下降，不回跳 |
-| `cancel-*` | 拖到 50% 取消 | 单调回位，第一段位移明显大于最后一段（减速） |
-
-实测读数（每格 60ms，第一帧在 pump 后约一帧）：
-
-| 组 | 0 | 60 | 120 | 180 | 240 | 300ms |
-|---|---|---|---|---|---|---|
-| follow | 1.000 | 0.833 | 0.667 | 0.500 | 0.333 | 0.167 |
-| normal | 0.846 | 0.385 | 0.150 | 0.054 | 0.019 | 0.006 |
-| commit | 0.423 | 0.192 | 0.075 | 0.027 | 0.009 | 0.003 |
-| cancel | 0.500 | 0.694 | 0.893 | 0.978 | 1.000 | 1.000 |
-
-`commit` 从 0.5 起手，到 300ms 只剩 0.003，没有回跳；`cancel` 单调回到 1，
-前 60ms 走了 0.194、最后 60ms 只走 0.022，是弹簧不是匀速。
-
-帧图（每张 6 帧横排，左→右 0/60/…/300ms）：
-
-- `docs/screenshots/anim-predictive-follow.png`
-- `docs/screenshots/anim-predictive-normal.png`
-- `docs/screenshots/anim-predictive-commit.png`
-- `docs/screenshots/anim-predictive-cancel.png`
-
-帧证直接抓出了这轮的一个实现 bug：取消回弹把**系统方向**的 `1 - 值` 传给了
-`handleUpdateBackGestureProgress`（它要的是路由值，1 = 原位），页面越弹越退。
-第一版帧里 `cancel` 从 0.5 一路掉到 0；改正后才出现上表的单调回位。
-
-**真机限制（必须说清）**：预测返回要 Android 13+（API 33），SEA-AL00 是
-Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
-`startBackGesture`。这台机器也没有 `screenrecord`，普通返回的 60ms 连拍同样
-抓不了，所以四组帧全部来自测试渲染。测试渲染和真机共用同一套 Dart 转场与
-同一组手势事件，差的是 Skia/Impeller 的合成；位置、曲线、有没有回跳都对得上。
-
-### 2.4 还没解决的
-
-- **右沿仍然没有预览**。要真正修，需要转场知道 `swipeEdge`：右沿时页面向左退、
-  上一页从右侧进。§3 的 `AppPageRoute` 第一版就带上这个。
-- **没有接手指速度**。`PredictiveBackEvent` 只有 `progress` 与 `touchOffset`；
-  下一轮可以用 `touchOffset` 的差分估算速度，松手时喂给弹簧。
-- **视频/全屏图**：`VideoPlayerPage` 和 `ScreenshotGallery` 没有 `PageBody`，
-  也就没有 `PredictiveBackScope`，手势进来会退回普通返回。它们本来就是
-  全屏媒体页，等 §3 的导航层统一挂 scope 再处理。
-- 真机验收（有 Android 13+ 设备时）：系统里开预测返回，从左右边沿各划一次，
-  看页面是否跟手、松手是否只有一段弹簧、取消是否减速；再和
-  `docs/screenshots/anim-predictive-normal.png` 对比。
+- `AndroidManifest` 的 `android:enableOnBackInvokedCallback` 改为 `false`；
+- 删除 `PredictiveBackScope`、`lib/src/nav/predictive_back.dart` 和全部
+  `flutter/backgesture` 测试；
+- 系统返回 / 手势返回一律走 `Navigator.maybePop`，动画仍是
+  `AppPageRoute` 的弹簧；
+- 普通 push/pop 的左右方向不变：横向层级仍是右进右出。
 
 ---
 
@@ -266,8 +169,8 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
     设置与工具                 跟随 / ...
 ```
 
-- **关**：所有新转场 `Duration.zero`；预测返回仍 pop，但不做预览；保留
-  系统/无障碍的即时反馈。
+- **关**：所有新转场 `Duration.zero`；返回仍 pop；保留系统/无障碍的
+  即时反馈。
 - **轻**：时长为标准的 0.7 倍，弹簧不做过冲（回弹参数归零）。
 - **标准**：§3.2 的数值。
 - **丰富**：时长 1.15 倍，容器变换加 1–2% 过冲，列表 stagger 从 40ms 到 60ms。
@@ -296,13 +199,13 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
   `SpringDescription`，需要淡入就用 `AppMotion.fade`。
 - `prism.dropletSpring` 只通过 `AppMotion.settle` 使用；新转场不要各自
   new 一根弹簧。
-- 不引新依赖；不碰 `prism_ui` 的锁 commit。认方向的转场写成 app 侧的
+- 不引新依赖；不碰 `prism_ui` 的锁 commit。页面转场写成 app 侧的
   `AppPageRoute`（`PageRoute` + 自己的 `buildTransitions`），只在导航层使用。
 
 ### 3.5 落地顺序
 
 1. **导航层**（不碰页面内容）：`AppPageRoute` + `AppNavigator.push(context,
-   page, kind)`，先把预测返回的方向、`PopScope`、reduce motion 统一；
+   page, kind)`，先把普通返回、`PopScope`、reduce motion 统一；
    页面里只把 `BaseNavigator.push` 换成 `AppNavigator.push`（一行）。
 2. **B 横向层级**：设置、外观、关于、群资料、通知——同一套参数，先验证。
 3. **C 自下而上**：群聊、私聊、浏览器、下载中心、抽奖。
@@ -313,22 +216,12 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
 
 ---
 
-## 4. 本轮证据
+## 4. 上一轮证据（已随功能撤掉）
 
-- 修复 commit：`33414ea`（`fix(predictive-back): cancel 的进度传了系统方向…`；
-  前一提交 `6bd2d7b` 是方向/取消/参照参数）
-- CI：Flutter 构建 run `264`（run id `48277774281`，commit `33414ea`），
-  静态检查 / 单元测试 / 转场帧都通过
-- 帧 artifact：`motion-frames-264-33414eab6ab85e518dd36ceea8f24c52eed39bcf`
-  （`build/frames/`，含 24 张单帧与两份 trace）
-- 已拷入仓库的拼图：
-  - `docs/screenshots/anim-predictive-follow.png`
-  - `docs/screenshots/anim-predictive-normal.png`
-  - `docs/screenshots/anim-predictive-commit.png`
-  - `docs/screenshots/anim-predictive-cancel.png`
-- 真机：SEA-AL00（Android 10 / API 29）没有预测返回通道，录制也不可用
-  （系统没有 `screenrecord`），所以只能给测试渲染帧；普通返回的弹簧曲线与
-  `normal-*` 一致（同一 `CardPageRoute`、同一 `didPop` 路径）。
+预测返回的帧图与读数已删除，`docs/screenshots/anim-predictive-*` 不再存在。
+本轮证据见 §5.4 / §5.5。
+
+---
 
 ## 5. 本轮实施（导航层 + 设置 + 三页）
 
@@ -342,14 +235,13 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
 - `app_page_route.dart`：`AppPageRoute` 继承 prism `CardPageRoute`，保留
   `scopePageRoute`、`KeyboardInsetHold`、玻璃层级与拖拽返回，只换
   `buildTransitions`：
-  - 横向：`dx = 方向 * ((1 - 本页动画) - 0.3 * 下一层动画) * 宽度`；
-    右沿时整条栈镜像（上一页从右侧进）。
+  - 横向：`dx = ((1 - 本页动画) - 0.3 * 下一层动画) * 宽度`；右进右出。
   - 容器：起手 0.94 缩放 + 淡入 + 圆角收拢。
   - 自下而上：0.10 屏升起 + 淡入 + 15% 压暗。
   - 淡入微缩放：0.98 → 1。
   - `off`：`didPush/didPop` 直接到端点，不做转场。
-- 上一页仍是 prism 路由时，覆盖 `dragBackOverdrag` 让它也跟着镜像/
-  停在原位，不改 prism 源码。
+- 上一页仍是 prism 路由时，覆盖 `dragBackOverdrag` 让它在容器/自下而上/
+  淡入时停在原位，不改 prism 源码。
 - `appPush(context, page, kind:)` 在 push 这一刻从 `PageMotionScope` 解析
   档位与覆盖；`reduce motion` 按关执行。
 
@@ -378,13 +270,10 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
   transform；详情原本就是自绘转场，观感不变。
 - 底栏/键盘：未动 `ShellPage`、`AppDock`、`KeyboardInsetHold`。
 - 帧证：`test/nav/app_page_route_frames_test.dart`，横向/容器/自下而上
-  各 5 帧（0–320ms）+ 右沿预测返回 4 帧（20/40/60/80%）；CI artifact
-  `motion-frames-*`，仓库里的拼图：
+  各 5 帧（0–320ms）；CI artifact `motion-frames-*`，仓库里的拼图：
   - `docs/screenshots/anim-motion-horizontal.png`
   - `docs/screenshots/anim-motion-container.png`
   - `docs/screenshots/anim-motion-rise.png`
-  - `docs/screenshots/anim-motion-right.png`（右沿预测返回 20/40/60/80%，
-    页面 dx = -72/-144/-216/-288，上一页 dx = +21.6）
 - 设置：`docs/screenshots/anim-motion-settings-entry.png`（设置里的入口）、
   `anim-motion-settings.png`（动画页：全局强度 + 5 类覆盖）。
 - 落盘/重启保持：`test/theme/motion_settings_test.dart` 用 mock prefs
@@ -394,3 +283,19 @@ Android 10（API 29，`ro.build.version.sdk=29`），系统不会发
   （`build/frames/`，含各单帧与 trace）。
 - 关档位：`AppPageRoute` 的 didPush/didPop 直接到端点；帧测试断言推入
   一帧后位置为 0。
+
+### 5.5 2026-12-10 调整
+
+- **撤掉预测返回**：见 §2。
+- **返回键**：`PageBar.back` / `circleBack` 统一成 FlClash 同款圆形玻璃
+  （`TonalButtonTheme(glass: ...)` + prism `IconButton` +
+  `Glyphs.backFor(platform)`）；玻璃关掉时退化成带 1px 边的纯色圆片。
+  按下 0.96 + `HapticFeedback.selectionClick`，松手 `AppMotion.pressSpring`。
+  网页页的关闭键走 `PageBar.glassCircle`。
+- **入场**：`AppPageRoute` 在 push 时给内容加 blur 12→0、opacity 0→1、
+  scale 0.98→1，约 300ms，曲线用 `AppMotion.fade`；返回不做。
+- **长按**：`PressScale` 增加 500ms 长按 0.97 + `mediumImpact` + 弹簧回弹；
+  `AppCard` / `SettingsRow` / 聊天气泡接入。群聊长按菜单本身已有触觉，
+  气泡不重复给。
+- **弹簧**：`AppMotion.pressSpring`（刚度 400、阻尼比 0.75）统一给按压、
+  长按、返回键。

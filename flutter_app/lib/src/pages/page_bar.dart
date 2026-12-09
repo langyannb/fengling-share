@@ -1,26 +1,22 @@
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
+import 'package:prism_ui/icons/icons.dart' show Glyph, GlyphIcon, Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../nav/predictive_back.dart';
+import '../design/motion/press_scale.dart';
 
 /// 页面内容的起点：`PrismScaffold` 把 bar 的高度写进 body 的 MediaQuery
 /// top padding，页面得在 body 里让开这一段；在页面自己的 build 里读
 /// MediaQuery 拿不到它（那时还在 scaffold 外面），所以要包一层 widget。
-///
-/// 顺带在这里挂 [PredictiveBackScope]：每页一份，手势进来只有当前路由那份
-/// 应答，页面自己的转场就能跟手。
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => PredictiveBackScope(
-    child: Padding(
-      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-      child: child,
-    ),
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+    child: child,
   );
 }
 
@@ -65,33 +61,47 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// 返回按钮（CardPageRoute 自带左滑返回，这只补可见的入口）。
-  static Widget back(BuildContext context) => prism.IconButton(
-    onPressed: () => Navigator.of(context).maybePop(),
-    icon: const GlyphIcon(Glyphs.chevronBack),
+  /// 返回按钮：FlClash 同款圆形玻璃片；玻璃关掉时退化成带 1px 边的纯色圆片。
+  static Widget back(BuildContext context) => circleBack(context);
+
+  static Widget circleBack(BuildContext context) => glassCircle(
+    context,
+    glyph: Glyphs.backFor(prism.Theme.of(context).platform),
     tooltip: '返回',
+    onPressed: () => Navigator.of(context).maybePop(),
   );
 
-  /// 外观/设置用的圆形返回键：FlClash 实物里是一枚落在页面上的圆片。
-  static Widget circleBack(BuildContext context) {
+  /// 网页页的关闭键等也走这一颗，只换字形和动作。
+  static Widget glassCircle(
+    BuildContext context, {
+    required Glyph glyph,
+    required VoidCallback onPressed,
+    String? tooltip,
+  }) {
+    final glass = prism.LiquidGlassScope.of(context);
     final scheme = prism.Theme.of(context).colorScheme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: prism.PressSurface(
-        fill: prism.SurfaceLevel.card.colorOf(scheme),
-        shape: prism.AppShape.circle,
-        onPressed: () => Navigator.of(context).maybePop(),
-        child: SizedBox.square(
-          dimension: 40,
-          child: Center(
-            child: GlyphIcon(
-              Glyphs.chevronBack,
-              size: 20,
-              color: scheme.onSurface,
-            ),
-          ),
-        ),
+    Widget button = prism.TonalButtonTheme(
+      glass: glass,
+      child: prism.IconButton(
+        onPressed: onPressed,
+        icon: GlyphIcon(glyph),
+        tooltip: tooltip,
       ),
+    );
+    if (!glass) {
+      button = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: scheme.onSurface.withValues(alpha: 0.12)),
+        ),
+        child: button,
+      );
+    }
+    return PressScale(
+      pressedScale: 0.96,
+      enableLongPress: false,
+      onPressDown: HapticFeedback.selectionClick,
+      child: button,
     );
   }
 }

@@ -1,5 +1,6 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
-import 'package:flutter/services.dart' show SwipeEdge;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -7,9 +8,9 @@ import '../design/tokens.dart';
 import 'page_motion.dart';
 
 /// 页面转场：在 prism `CardPageRoute` 的路由作用域、键盘 inset、玻璃层级
-/// 之上，只换「页面怎么进来」，并让预测返回认得方向。
+/// 之上，只换「页面怎么进来」。
 ///
-/// - `horizontal`：整页横向滑入/退出；右沿手势时镜像（退出向左、上一页从右进）。
+/// - `horizontal`：整页横向滑入/退出（右进右出）。
 /// - `container`：原地放大 + 淡入 + 圆角收拢（详情）。
 /// - `rise`：自下而上 + 压暗（聊天/任务页）。
 /// - `fade`：淡入 + 微缩放（工具页）。
@@ -28,22 +29,12 @@ class AppPageRoute<T> extends prism.CardPageRoute<T> {
 
   PageMotionSpec get spec => PageMotionSpec.of(kind, level);
 
-  /// 右沿手势时镜像整个横向转场。全局一份：同一时间只有一个手势，
-  /// 所有在栈里的横向路由都跟着翻面，返回时上一页才会从正确的一侧进。
-  static final ValueNotifier<bool> gestureMirrored = ValueNotifier(false);
-
-  /// 谁在控制镜像。旧路由退场还没销毁时，新手势可能已经在下一层开始，
-  /// 旧路由不能把新的镜像状态清掉。
-  static AppPageRoute<dynamic>? _mirrorOwner;
-
   /// 给下面那层 prism 路由看的「被盖住多少」。
   ///
   /// prism 的上一页用 `secondary + coveringOverdrag` 算自己的位置；把这个
   /// notifier 覆盖掉，就能让 prism 的上一页也镜像/停在原位，而不必改它。
   final _underParallax = ValueNotifier<double>(0);
 
-  bool _gesture = false;
-  bool _mirrored = false;
   bool _disposed = false;
 
   @override
@@ -72,10 +63,6 @@ class AppPageRoute<T> extends prism.CardPageRoute<T> {
   void dispose() {
     _disposed = true;
     animation?.removeListener(_syncParallax);
-    if (identical(_mirrorOwner, this)) {
-      gestureMirrored.value = false;
-      _mirrorOwner = null;
-    }
     _underParallax.dispose();
     super.dispose();
   }
@@ -94,40 +81,11 @@ class AppPageRoute<T> extends prism.CardPageRoute<T> {
     return popped;
   }
 
-  /// 预测返回开始时由 [PredictiveBackScope] 调用。
-  void beginGesture(SwipeEdge edge) {
-    if (_disposed) return;
-    _gesture = true;
-    // 只有横向层级认方向；其它原型左右沿都是同一个动画。
-    _mirrored = kind == PageMotionKind.horizontal && edge == SwipeEdge.right;
-    _mirrorOwner = this;
-    gestureMirrored.value = _mirrored;
-    _syncParallax();
-  }
-
-  /// 手势取消/页面销毁时复位；提交时让它在退场弹簧走完、路由销毁时复位。
-  void endGesture() {
-    if (_disposed || !_gesture) return;
-    _gesture = false;
-    _mirrored = false;
-    if (identical(_mirrorOwner, this)) {
-      gestureMirrored.value = false;
-      _mirrorOwner = null;
-    }
-    _syncParallax();
-  }
-
   void _syncParallax() {
     if (_disposed) return;
     final value = (animation?.value ?? 1).clamp(0.0, 1.0);
-    // 目标：上一页被盖住时停在哪。横向左沿 -0.3 屏、右沿 +0.3 屏；
-    // 容器/自下而上/淡入时上一页不动。
-    final target = switch (kind) {
-      PageMotionKind.horizontal => _mirrored ? -value : value,
-      _ => 0.0,
-    };
-    // prism 的 secondary 就是本页的 animation，所以 overdrag = target - value。
-    _underParallax.value = target - value;
+    // 横向：上一页用 prism 自己的 0.3 屏错开；容器/自下而上/淡入让上一页停住。
+    _underParallax.value = kind == PageMotionKind.horizontal ? 0 : -value;
   }
 
   @override
@@ -161,7 +119,46 @@ class AppPageRoute<T> extends prism.CardPageRoute<T> {
       ),
       PageMotionKind.popup => child,
     };
-    return dragBackDetector(page);
+    return dragBackDetector(_EnterPolish(animation: animation, child: page));
+  }
+}
+
+/// 页面进入时内容从模糊到清晰：blur 12 → 0、opacity 0 → 1、scale 0.98 → 1。
+/// 只在 push（animation 正向）做一次，返回不做。
+class _EnterPolish extends StatelessWidget {
+  const _EnterPolish({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (context, child) {
+        if (disableAnimationsOf(context) ||
+            animation.status != AnimationStatus.forward) {
+          return child!;
+        }
+        final value = animation.value.clamp(0.0, 1.0);
+        if (value >= 1) return child!;
+        final t = AppMotion.fade.transform(value);
+        return Opacity(
+          opacity: t,
+          child: Transform.scale(
+            scale: 0.98 + 0.02 * t,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 12 * (1 - t),
+                sigmaY: 12 * (1 - t),
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -183,7 +180,7 @@ Future<T?> appPush<T>(
 ///
 /// 一页进来和退出去的公式写在同一个 transform 里：
 /// `dx = 方向 * ((1 - 本页动画) - 0.3 * 下一层动画) * 宽度`。
-/// 这样推入、返回、预测返回、取消都沿用同一个公式，不需要另写分支。
+/// 这样推入和返回沿用同一个公式，不需要另写分支。
 class _HorizontalTransition extends StatelessWidget {
   const _HorizontalTransition({
     required this.animation,
@@ -199,35 +196,29 @@ class _HorizontalTransition extends StatelessWidget {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final radius = prism.displayRadiusOf(context);
-    return ValueListenableBuilder<bool>(
-      valueListenable: AppPageRoute.gestureMirrored,
-      builder: (context, mirrored, _) {
-        final sign = mirrored ? -1.0 : 1.0;
-        return AnimatedBuilder(
-          animation: Listenable.merge([animation, secondaryAnimation]),
-          child: child,
-          builder: (context, child) {
-            final value = animation.value.clamp(0.0, 1.0);
-            final under = secondaryAnimation.value.clamp(0.0, 1.0);
-            final dx = sign * ((1 - value) - 0.3 * under) * width;
-            if (dx.abs() < 0.01) return child!;
-            return Transform.translate(
-              offset: Offset(dx, 0),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0x0F000000),
-                      blurRadius: 16,
-                      offset: Offset(-sign * 2, 0),
-                    ),
-                  ],
+    return AnimatedBuilder(
+      animation: Listenable.merge([animation, secondaryAnimation]),
+      child: child,
+      builder: (context, child) {
+        final value = animation.value.clamp(0.0, 1.0);
+        final under = secondaryAnimation.value.clamp(0.0, 1.0);
+        final dx = ((1 - value) - 0.3 * under) * width;
+        if (dx.abs() < 0.01) return child!;
+        return Transform.translate(
+          offset: Offset(dx, 0),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0F000000),
+                  blurRadius: 16,
+                  offset: Offset(-2, 0),
                 ),
-                child: ClipRRect(borderRadius: radius, child: child),
-              ),
-            );
-          },
+              ],
+            ),
+            child: ClipRRect(borderRadius: radius, child: child),
+          ),
         );
       },
     );

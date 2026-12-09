@@ -105,7 +105,11 @@ abstract final class AppMotion {
     seconds: 0.45,
   );
 
-  /// 短距离回弹（拖拽返回松手、预测返回取消）：300ms、回弹 0.15。
+  /// 按压/长按/按钮的统一弹簧：刚度 400、阻尼比 0.75，带一点点过冲。
+  static final SpringDescription pressSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 0.75);
+
+  /// 短距离回弹（拖拽返回松手）：300ms、回弹 0.15。
   static final SpringDescription releaseSpring =
       SpringDescription.withDurationAndBounce(
         duration: const Duration(milliseconds: 300),

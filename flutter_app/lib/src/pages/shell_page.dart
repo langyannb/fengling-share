@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
-import 'package:flutter/services.dart'
-    show SystemChannels, SystemNavigator;
+import 'package:flutter/services.dart' show SystemChannels, SystemNavigator;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -46,7 +45,7 @@ class _ShellPageState extends ConsumerState<ShellPage> {
       //
       // 二级分类不是路由，是分类页自己的状态，Navigator 里看不到它，
       // 所以得在这里显式问一次，否则返回会直接被当成「到根了」退出 App。
-      // 根路由是首个路由，本来就没有预测返回预览，这段不影响第 3 条。
+      // 根路由是首个路由，这段不影响第 3 条。
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;

@@ -145,9 +145,14 @@ class PageMotionSpec {
     return PageMotionSpec(
       open: open,
       close: close,
-      spring: SpringDescription.withDurationAndBounce(
-        duration: open,
-        bounce: level == PageMotionLevel.rich ? 0.08 : 0.0,
+      spring: SpringDescription.withDampingRatio(
+        mass: 1,
+        stiffness: switch (level) {
+          PageMotionLevel.light => 520,
+          PageMotionLevel.rich => 300,
+          _ => 400,
+        },
+        ratio: 0.75,
       ),
       startScale: switch (kind) {
         PageMotionKind.container => switch (level) {

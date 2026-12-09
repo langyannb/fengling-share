@@ -2,46 +2,22 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'package:fengling_share/src/nav/app_page_route.dart';
 import 'package:fengling_share/src/nav/page_motion.dart';
-import 'package:fengling_share/src/nav/predictive_back.dart';
 
-/// 转场帧证：横向层级 / 容器变换 / 自下而上各 5 帧（0–320ms），
-/// 再加右沿预测返回 4 帧。页面内容是色块 + 列表，转场用的是真的
-/// [AppPageRoute] 与真的 prism 上一页。
+/// 转场帧证：横向层级 / 容器变换 / 自下而上各 5 帧（0–320ms）。
+/// 页面内容是色块 + 列表，转场用的是真的 [AppPageRoute] 与真的 prism 上一页。
 ///
 /// 设备 SEA-AL00 没有 screenrecord，连拍只能在测试渲染里抓。
 
 const _captureKey = Key('capture');
 const _underKey = Key('under');
 const _pageKey = Key('page');
-const _middleKey = Key('middle');
 const _frameDir = 'build/frames';
-
-Future<void> _backGesture(
-  String method, {
-  double progress = 0,
-  int edge = 0,
-}) async {
-  final arguments = switch (method) {
-    'startBackGesture' || 'updateBackGestureProgress' => <String, Object?>{
-      'progress': progress,
-      'swipeEdge': edge,
-      'touchOffset': <double>[2, 300],
-    },
-    _ => null,
-  };
-  final data = SystemChannels.backGesture.codec.encodeMethodCall(
-    MethodCall(method, arguments),
-  );
-  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-      .handlePlatformMessage(SystemChannels.backGesture.name, data, (_) {});
-}
 
 Widget _app(GlobalKey<NavigatorState> navKey, {ScrollController? source}) =>
     WidgetsApp(
@@ -67,7 +43,6 @@ Widget _app(GlobalKey<NavigatorState> navKey, {ScrollController? source}) =>
 
 AppPageRoute<void> _route(
   PageMotionKind kind, {
-  bool scope = false,
   Key key = _pageKey,
   String title = '当前页',
   Color color = const Color(0xFF1565C0),
@@ -75,10 +50,7 @@ AppPageRoute<void> _route(
 }) => AppPageRoute<void>(
   kind: kind,
   level: PageMotionLevel.standard,
-  builder: (_) {
-    final page = _Page(key: key, color: color, row: row, title: title);
-    return scope ? PredictiveBackScope(child: page) : page;
-  },
+  builder: (_) => _Page(key: key, color: color, row: row, title: title),
 );
 
 Future<void> _shot(WidgetTester tester, String name) async {
@@ -225,56 +197,6 @@ void main() {
     expect(find.byKey(_pageKey), findsNothing, reason: '返回一次只退一层');
     expect(find.byKey(_underKey), findsOneWidget);
     expect(source.offset, closeTo(before, 0.5), reason: '来源列表滚动位置不变');
-  });
-
-  testWidgets('右沿预测返回：页面向左退，上一页从右侧进', (tester) async {
-    _prepare(tester);
-    final navKey = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(_app(navKey));
-    await tester.pumpAndSettle();
-    navKey.currentState!.push(
-      _route(
-        PageMotionKind.horizontal,
-        key: _middleKey,
-        title: '中间页',
-        color: const Color(0xFF6A1B9A),
-        row: const Color(0xFFCE93D8),
-      ),
-    );
-    await tester.pumpAndSettle();
-    navKey.currentState!.push(_route(PageMotionKind.horizontal, scope: true));
-    await tester.pumpAndSettle();
-
-    await _backGesture('startBackGesture', edge: 1);
-    final rightTrace = <double>[];
-    for (var i = 0; i < 4; i++) {
-      await _backGesture(
-        'updateBackGestureProgress',
-        progress: 0.2 * (i + 1),
-        edge: 1,
-      );
-      await tester.pump(const Duration(milliseconds: 80));
-      rightTrace.add(tester.getTopLeft(find.byKey(_pageKey)).dx);
-      await _shot(
-        tester,
-        'motion-right-${(i * 80).toString().padLeft(3, '0')}',
-      );
-    }
-    final under = tester
-        .getTopLeft(find.byKey(_middleKey, skipOffstage: false))
-        .dx;
-
-    expect(rightTrace.first, greaterThan(rightTrace.last), reason: '页面持续向左');
-    expect(rightTrace.last, lessThan(-200), reason: '右沿：页面跟着手指向左');
-    expect(under, greaterThan(0), reason: '右沿：上一页镜像到右侧');
-    File('$_frameDir/trace-motion-right.txt').writeAsStringSync(
-      'top ${rightTrace.map((v) => v.toStringAsFixed(1)).join(' ')} '
-      'under ${under.toStringAsFixed(1)}\n',
-    );
-
-    await _backGesture('cancelBackGesture');
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byKey(_pageKey)).dx, closeTo(0, 0.5));
   });
 }
 

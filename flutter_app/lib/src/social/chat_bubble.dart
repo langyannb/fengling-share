@@ -7,6 +7,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/widgets/remote_image.dart';
 import '../design/motion/fade_in_image_box.dart';
+import '../design/motion/press_scale.dart';
 import '../models/social.dart';
 import '../theme/tokens.dart';
 import 'chat_store.dart';
@@ -281,7 +282,7 @@ class ChatMessageRow extends StatelessWidget {
         message?.quoteNickname ?? pending?.quoteNickname ?? '';
     final quoteContent = message?.quoteContent ?? pending?.quoteContent ?? '';
     final hasQuote = quoteId > 0 && quoteNickname.isNotEmpty && !recalled;
-    final bubble = GestureDetector(
+    Widget bubble = GestureDetector(
       onTap: failed ? onRetry : null,
       // 群聊的长按交给 ContextMenuRegion；这里只给私聊留原位撤回。
       onLongPress:
@@ -383,6 +384,13 @@ class ChatMessageRow extends StatelessWidget {
       ),
     );
 
+    // 长按气泡缩到 0.97；群里长按菜单自己已经给过触觉，这里不重复。
+    bubble = PressScale(
+      pressedScale: 1,
+      longPressScale: 0.97,
+      longPressHaptic: menuBuilder == null,
+      child: bubble,
+    );
     return entry.status == SendStatus.pending
         ? Opacity(opacity: 0.7, child: bubble)
         : bubble;
