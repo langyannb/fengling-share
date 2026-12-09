@@ -126,6 +126,9 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     if (route != null && route.isCurrent) _stopRelease();
     if (!takesPredictiveBack(route, backEvent)) return false;
     _active = true;
+    debugPrint(
+      'PB start edge=${backEvent.swipeEdge} progress=${backEvent.progress} route=${route.hashCode}',
+    );
     _tracksFinger =
         predictiveBackEdgeSupported(backEvent) && backEvent.progress < 1;
     _value = _tracksFinger ? (1 - backEvent.progress).clamp(0.0, 1.0) : 1.0;
@@ -136,12 +139,16 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
   @override
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (!_active || !_tracksFinger) return;
+    debugPrint(
+      'PB update progress=${backEvent.progress} value=${(1 - backEvent.progress).clamp(0.0, 1.0)}',
+    );
     _value = (1 - backEvent.progress).clamp(0.0, 1.0);
     _route?.handleUpdateBackGestureProgress(progress: _value);
   }
 
   @override
   void handleCancelBackGesture() {
+    debugPrint('PB cancel active=$_active value=$_value');
     if (!_active) return;
     _active = false;
     final route = _route;
@@ -162,6 +169,9 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     _release
         .animateWith(SpringSimulation(AppMotion.releaseSpring, from, 1, 0))
         .whenCompleteOrCancel(() {
+          debugPrint(
+            'PB release done epoch=$epoch current=$_releaseEpoch value=$_release.value',
+          );
           // 新手势已经接管：让它继续，别在这里提前结束 user gesture。
           if (!mounted || epoch != _releaseEpoch) return;
           route.handleUpdateBackGestureProgress(progress: 0);
@@ -171,6 +181,9 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
 
   @override
   void handleCommitBackGesture() {
+    debugPrint(
+      'PB commit active=$_active value=$_value route=${_route?.hashCode}',
+    );
     if (!_active) return;
     _active = false;
     final route = _route;
