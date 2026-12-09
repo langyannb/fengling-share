@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
+import '../nav/app_page_route.dart';
+import '../nav/page_motion.dart';
 import '../browse/widgets/dialogs.dart' show messageOf, showMessage;
 import '../design/components/app_dock.dart';
 import '../design/components/app_card.dart';
@@ -128,9 +130,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               ),
             ),
           SliverToBoxAdapter(child: _footer(context, controller)),
-          SliverToBoxAdapter(
-            child: SizedBox(height: AppDock.insetOf(context)),
-          ),
+          SliverToBoxAdapter(child: SizedBox(height: AppDock.insetOf(context))),
         ],
       ),
     );
@@ -238,7 +238,11 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     try {
       final group = await ref.read(fenglingApiProvider).socialGroup(groupId);
       if (!mounted) return;
-      await prism.BaseNavigator.push(context, GroupChatPage(group: group));
+      await appPush(
+        context,
+        GroupChatPage(group: group),
+        kind: PageMotionKind.rise,
+      );
     } catch (error) {
       if (!mounted) return;
       await showMessage(context, title: '打不开群聊', message: messageOf(error));
@@ -264,9 +268,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         await showMessage(context, title: '打不开私聊', message: '会话不存在或已失效。');
         return;
       }
-      await prism.BaseNavigator.push(
+      await appPush(
         context,
         PmChatPage(convId: convId, peer: peer),
+        kind: PageMotionKind.rise,
       );
     } catch (error) {
       if (!mounted) return;

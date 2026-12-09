@@ -13,6 +13,8 @@ import '../config/app_info.dart';
 import '../config/legacy_migration.dart';
 import '../design/components/settings_group.dart';
 import '../legal/privacy_policy.dart';
+import '../nav/app_page_route.dart';
+import '../nav/page_motion.dart';
 import '../models/user.dart';
 import '../realtime/realtime_providers.dart';
 import '../theme/theme_controller.dart';
@@ -24,6 +26,7 @@ import 'download_center_page.dart';
 import 'edit_profile_page.dart';
 import 'email_verify_page.dart';
 import 'licenses_page.dart';
+import 'motion_settings_page.dart';
 import 'notification_settings_page.dart';
 import 'page_bar.dart';
 import 'permission_check_page.dart';
@@ -132,6 +135,17 @@ class SettingsPage extends ConsumerWidget {
                   onTap: () => prism.BaseNavigator.push(
                     context,
                     AppearancePage(controller: controller),
+                  ),
+                ),
+                SettingsRow(
+                  icon: CupertinoIcons.rectangle_split_3x1,
+                  title: '页面动画',
+                  subtitle: '强度与各类页面的打开方式',
+                  value: controller.state.motion.level.label,
+                  onTap: () => appPush(
+                    context,
+                    MotionSettingsPage(controller: controller),
+                    kind: PageMotionKind.horizontal,
                   ),
                 ),
               ],

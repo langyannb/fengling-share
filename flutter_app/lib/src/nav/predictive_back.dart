@@ -3,6 +3,8 @@ import 'package:flutter/services.dart' show PredictiveBackEvent, SwipeEdge;
 import 'package:flutter/widgets.dart';
 
 import '../design/tokens.dart';
+import 'app_page_route.dart';
+import 'page_motion.dart';
 
 /// 这个页面该不该接住一次预测返回：只有栈顶、能 pop、且不是按钮触发的
 /// 返回才有手势可以跟。
@@ -18,11 +20,10 @@ bool takesPredictiveBack(
     route.isCurrent &&
     route.popGestureEnabled;
 
-/// 只有从左边沿起手的预览是对的。
+/// 普通 prism 页面只有从左边沿起手的预览是对的。
 ///
-/// prism 的页面转场只认「向阅读端退出去」一个方向（`(1 - 动画值) * 宽度`）。
-/// 从右边沿往左划时手指向左、页面却向右，预览比没有还糟，所以先让它退回
-/// 普通返回；等导航层有了认方向的转场再放开（见 docs/anim-system.md）。
+/// 它们只认「向阅读端退出去」一个方向；[AppPageRoute] 自己会认方向，
+/// 不经过这里。
 bool predictiveBackEdgeSupported(PredictiveBackEvent event) =>
     event.swipeEdge == SwipeEdge.left;
 
@@ -58,11 +59,13 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
   /// 路由动画值：1 停在原位、0 已经退出去；系统的 progress 正好相反。
   double _value = 1;
 
+  /// 这一次手势是不是 [AppPageRoute]（认方向的那类）。
+  AppPageRoute<dynamic>? _appRoute;
+
   /// 这一次手势要不要让页面跟手指走。
   ///
-  /// 从右边沿起手时不跟：prism 的转场只会往右退，跟手就是手指向左、页面
-  /// 向右。这里仍然接住手势（否则 commit 会和回弹抢同一个动画），只是把
-  /// 页面停在原位，松手再按普通返回退出。
+  /// [AppPageRoute] 左右沿都跟；普通 prism 页面只有左边沿跟手，右沿会把
+  /// 页面停在原位、松手按普通返回退出（它的转场只会往右退，反着跟更糟）。
   bool _tracksFinger = true;
 
   /// 取消手势的回弹。框架自带的 `handleCancelBackGesture` 是
@@ -87,16 +90,6 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     super.didChangeDependencies();
     final route = ModalRoute.of(context);
     _route = route is PageRoute ? route : null;
-  }
-
-  @override
-  void dispose() {
-    _releaseEpoch++;
-    _release
-      ..removeListener(_followRelease)
-      ..dispose();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
   }
 
   void _followRelease() {
@@ -124,10 +117,14 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     // 写同一个 controller，会和接下来的 pop/预览抢。
     if (route != null && route.isCurrent) _stopRelease();
     if (!takesPredictiveBack(route, backEvent)) return false;
+    final app = route is AppPageRoute ? route as AppPageRoute : null;
+    if (app != null && app.level == PageMotionLevel.off) return false;
+    if (app == null && !predictiveBackEdgeSupported(backEvent)) return false;
     _active = true;
-    _tracksFinger =
-        predictiveBackEdgeSupported(backEvent) && backEvent.progress < 1;
+    _appRoute = app;
+    _tracksFinger = app != null || backEvent.progress < 1;
     _value = _tracksFinger ? (1 - backEvent.progress).clamp(0.0, 1.0) : 1.0;
+    app?.beginGesture(backEvent.swipeEdge);
     route!.handleStartBackGesture(progress: _value);
     return true;
   }
@@ -147,6 +144,7 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     if (route == null) return;
     // 手势期间页面已经不是栈顶（别处导航走了）：只收尾，不再回弹。
     if (!route.isCurrent) {
+      _finishGesture();
       route.handleCancelBackGesture();
       return;
     }
@@ -154,6 +152,7 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     if (from >= 1 || disableAnimationsOf(context)) {
       route.handleUpdateBackGestureProgress(progress: 1);
       route.handleCancelBackGesture();
+      _finishGesture();
       return;
     }
     final epoch = ++_releaseEpoch;
@@ -165,6 +164,7 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
           if (!mounted || epoch != _releaseEpoch) return;
           route.handleUpdateBackGestureProgress(progress: 1);
           route.handleCancelBackGesture();
+          _finishGesture();
         });
   }
 
@@ -180,6 +180,22 @@ class _PredictiveBackScopeState extends State<PredictiveBackScope>
     // 看起来就是「顿一下再退」。
     navigator.pop();
     route.handleCommitBackGesture();
+  }
+
+  void _finishGesture() {
+    _appRoute?.endGesture();
+    _appRoute = null;
+  }
+
+  @override
+  void dispose() {
+    _releaseEpoch++;
+    _finishGesture();
+    _release
+      ..removeListener(_followRelease)
+      ..dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/migration_bridge.dart';
+import '../nav/page_motion.dart';
 import 'color_scheme.dart';
 import 'theme_state.dart';
 
@@ -27,6 +28,10 @@ class ThemeSettingsStore {
   static const keyPureBlack = 'theme_pure_black';
   static const keyTabAnimation = 'theme_tab_animation';
   static const keyDockMode = 'dock_mode';
+  static const keyMotionLevel = 'motion_level';
+
+  static String keyMotionKind(PageMotionKind kind) =>
+      'motion_kind_${kind.name}';
 
   static const legacyKeys = [
     keyMode,
@@ -49,6 +54,17 @@ class ThemeSettingsStore {
         _asBool(_prefs.get(keyUseDynamicColor)) ?? state.useDynamicColor;
     final quality = _qualityFromName(_prefs.getString(keyGlassQuality));
     final pureBlack = _asBool(_prefs.get(keyPureBlack)) ?? state.pureBlack;
+    final overrides = <PageMotionKind, PageMotionLevel>{};
+    for (final kind in PageMotionKind.values) {
+      final level = PageMotionLevel.tryFromName(
+        _prefs.getString(keyMotionKind(kind)),
+      );
+      if (level != null) overrides[kind] = level;
+    }
+    final motion = PageMotionSettings(
+      level: PageMotionLevel.fromName(_prefs.getString(keyMotionLevel)),
+      overrides: overrides,
+    );
     return ThemeState(
       mode: mode,
       color: color,
@@ -60,6 +76,7 @@ class ThemeSettingsStore {
       enableBlur: blur,
       useDynamicColor: dynamicColor,
       glassQuality: quality,
+      motion: motion,
     );
   }
 
@@ -74,6 +91,11 @@ class ThemeSettingsStore {
     await _prefs.setBool(keyPureBlack, state.pureBlack);
     await _prefs.setString(keyTabAnimation, state.tabAnimation.name);
     await _prefs.setString(keyDockMode, state.dockMode.name);
+    await _prefs.setString(keyMotionLevel, state.motion.level.name);
+    for (final kind in PageMotionKind.values) {
+      final level = state.motion.overrides[kind];
+      await _prefs.setString(keyMotionKind(kind), level?.name ?? 'follow');
+    }
   }
 
   /// 只补 Flutter 侧还没有的 key，已有值绝不覆盖；通道缺失时安静跳过。

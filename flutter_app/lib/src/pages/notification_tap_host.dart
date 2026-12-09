@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
+import '../nav/app_page_route.dart';
+import '../nav/page_motion.dart';
 import '../models/pm.dart';
 import '../realtime/native_bridge.dart';
 import '../realtime/realtime_providers.dart';
@@ -28,7 +30,8 @@ class NotificationTapHost extends ConsumerStatefulWidget {
   final Widget child;
 
   @override
-  ConsumerState<NotificationTapHost> createState() => _NotificationTapHostState();
+  ConsumerState<NotificationTapHost> createState() =>
+      _NotificationTapHostState();
 }
 
 class _NotificationTapHostState extends ConsumerState<NotificationTapHost> {
@@ -70,13 +73,18 @@ class _NotificationTapHostState extends ConsumerState<NotificationTapHost> {
       if (groupId > 0) {
         final group = await ref.read(fenglingApiProvider).socialGroup(groupId);
         if (!mounted) return;
-        await prism.BaseNavigator.push(context, GroupChatPage(group: group));
+        await appPush(
+          context,
+          GroupChatPage(group: group),
+          kind: PageMotionKind.rise,
+        );
       } else {
         final peer = await _peerFor(pmConvId);
         if (!mounted || peer == null) return;
-        await prism.BaseNavigator.push(
+        await appPush(
           context,
           PmChatPage(convId: pmConvId, peer: peer),
+          kind: PageMotionKind.rise,
         );
       }
     } catch (_) {

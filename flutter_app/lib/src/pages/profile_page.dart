@@ -20,6 +20,8 @@ import '../design/components/app_dock.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/unread_badge.dart';
 import '../models/user.dart';
+import '../nav/app_page_route.dart';
+import '../nav/page_motion.dart';
 import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
@@ -76,9 +78,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   void _openEdit(User user) =>
       prism.BaseNavigator.push(context, EditProfilePage(user: user));
 
-  void _openSettings() => prism.BaseNavigator.push(
+  void _openSettings() => appPush(
     context,
     SettingsPage(controller: widget.controller),
+    kind: PageMotionKind.horizontal,
   );
 
   void _openNotifications() =>
@@ -287,10 +290,7 @@ class _GuestProfile extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          prism.OutlinedButton(
-            onPressed: onSettings,
-            child: const Text('设置'),
-          ),
+          prism.OutlinedButton(onPressed: onSettings, child: const Text('设置')),
           const SizedBox(height: AppSpacing.lg),
           const SectionTitle('登录后可以'),
           AppCard(
@@ -298,7 +298,10 @@ class _GuestProfile extends ConsumerWidget {
             child: Column(
               children: const [
                 _GuestAbility(icon: CupertinoIcons.star, label: '发表评论与评分'),
-                _GuestAbility(icon: CupertinoIcons.bubble_left, label: '加入群聊、私聊与发消息'),
+                _GuestAbility(
+                  icon: CupertinoIcons.bubble_left,
+                  label: '加入群聊、私聊与发消息',
+                ),
                 _GuestAbility(icon: CupertinoIcons.bell, label: '查看通知中心'),
                 _GuestAbility(icon: CupertinoIcons.gift, label: '参与抽奖、查看中奖记录'),
                 _GuestAbility(

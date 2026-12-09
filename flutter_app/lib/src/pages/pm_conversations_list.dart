@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../auth/auth_providers.dart';
+import '../nav/app_page_route.dart';
+import '../nav/page_motion.dart';
 import '../auth/require_auth.dart';
 import '../design/components/app_card.dart';
 import '../design/components/app_dock.dart';
@@ -35,10 +37,7 @@ class PmConversationsList extends ConsumerWidget {
           AppSpacing.page,
           AppSpacing.page,
         ),
-        child: SignInHint(
-          message: '私聊需要登录：登录后才能看会话和发消息。',
-          action: '使用私聊',
-        ),
+        child: SignInHint(message: '私聊需要登录：登录后才能看会话和发消息。', action: '使用私聊'),
       );
     }
     final controller = ref.watch(pmConversationsProvider);
@@ -84,9 +83,7 @@ class PmConversationsList extends ConsumerWidget {
                   children: [
                     for (final conversation in items)
                       Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.card,
-                        ),
+                        padding: const EdgeInsets.only(bottom: AppSpacing.card),
                         child: _PmConversationRow(
                           conversation: conversation,
                           onTap: () => _open(context, ref, conversation),
@@ -97,9 +94,7 @@ class PmConversationsList extends ConsumerWidget {
               ),
             ),
           SliverToBoxAdapter(child: _footer(context, controller)),
-          SliverToBoxAdapter(
-            child: SizedBox(height: AppDock.insetOf(context)),
-          ),
+          SliverToBoxAdapter(child: SizedBox(height: AppDock.insetOf(context))),
         ],
       ),
     );
@@ -145,9 +140,10 @@ class PmConversationsList extends ConsumerWidget {
     WidgetRef ref,
     PmConversation conversation,
   ) async {
-    await prism.BaseNavigator.push(
+    await appPush(
       context,
       PmChatPage(convId: conversation.convId, peer: conversation.peer),
+      kind: PageMotionKind.rise,
     );
     if (!context.mounted) return;
     final controller = ref.read(pmConversationsProvider);
