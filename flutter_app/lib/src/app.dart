@@ -1,4 +1,4 @@
-import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -45,7 +45,7 @@ class FenglingApp extends StatelessWidget {
                 media.disableAnimations || !controller.state.animationsEnabled;
             // prism 的 CardPageRoute 本身不读 disableAnimations；关动画时把
             // 全局时间倍率拉大，路由弹簧也一帧到位。组件仍靠 MediaQuery。
-            SchedulerBinding.instance.timeDilation = animationsOff ? 20 : 1;
+            timeDilation = animationsOff ? 20 : 1;
             return MediaQuery(
               data: media.copyWith(disableAnimations: animationsOff),
               child: prism.ViewScope(
