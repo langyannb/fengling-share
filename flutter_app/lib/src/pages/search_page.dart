@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
@@ -104,16 +103,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     _focus.unfocus();
   }
 
-  void _clear() {
-    _debounce?.cancel();
-    _controller.clear();
-    setState(() {
-      _keyword = '';
-      _shown = _pageSize;
-    });
-    _focus.requestFocus();
-  }
-
   Future<void> _remember(String term) async {
     final next = await _historyStore.add(term);
     if (!mounted) return;
@@ -141,16 +130,6 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           hintText: '搜索软件',
           onChanged: _updateKeyword,
           onSubmitted: _submit,
-          trailing: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _controller,
-            builder: (context, value, _) => value.text.isEmpty
-                ? const SizedBox(width: 32, height: 32)
-                : prism.IconButton(
-                    onPressed: _clear,
-                    icon: const GlyphIcon(Glyphs.close, size: 16),
-                    tooltip: '清空',
-                  ),
-          ),
         ),
       ),
       body: PageBody(child: _body()),

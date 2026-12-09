@@ -294,16 +294,29 @@ class _InstallButtonState extends ConsumerState<_InstallButton> {
       );
     }
     if (directApkUrl(widget.item) == null) {
+      return _primaryButton('获取', widget.onOpen);
+    }
+    if (_added) {
+      // 成功反馈弱化：灰色「已加入」两秒，不再抢主色。
       return prism.TonalButton(
-        label: '获取',
+        label: '已加入',
         size: prism.TonalButtonSize.compact,
-        onPressed: widget.onOpen,
+        onPressed: null,
       );
     }
-    return prism.TonalButton(
-      label: _added ? '已加入' : '安装',
+    return _primaryButton('安装', _start);
+  }
+
+  /// 主色实心按钮：整行唯一的色彩落点。tonal 在深浅两档都太弱，行里看不出
+  /// 可点；实心 primary + onPrimary 两种主题都够显眼。
+  Widget _primaryButton(String label, VoidCallback? onPressed) {
+    return prism.TonalButtonTheme(
+      grouped: true,
       size: prism.TonalButtonSize.compact,
-      onPressed: _added ? null : _start,
+      child: prism.FilledButton(
+        onPressed: onPressed,
+        child: Text(label),
+      ),
     );
   }
 }

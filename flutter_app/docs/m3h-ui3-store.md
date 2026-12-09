@@ -44,10 +44,11 @@ tab 的另外两个视图。
 卡片之间 12dp（`AppSpacing.card`），玻璃卡在滚动时经 `ScrollGlassWatcher` 退回纯色。
 
 行尾按钮看列表数据里有没有 `apk_url`（`download/app_download_action.dart` 的
-`directApkUrl`）：没有就是「获取」，点一下等同于点整卡 → 进详情页，由详情页的网盘/
-下载链接处理；有 `.apk` 直链才显示「安装」并直接 `DownloadController.enqueue`，
-入队后原位显示「已加入」两秒。服务端现在不返回 `apk_url`（95 个 app 全是网盘分享），
-所以线上看到的是「获取」；后端补字段后自动变回「安装」。
+`directApkUrl`）：没有就是「获取」（主色实心，整行唯一的色彩落点），点一下等同于点
+整卡 → 进详情页，由详情页的网盘/下载链接处理；有 `.apk` 直链才显示「安装」并直接
+`DownloadController.enqueue`，入队后原位显示两秒灰色的「已加入」。
+服务端现在不返回 `apk_url`（95 个 app 全是网盘分享），所以线上看到的是「获取」；
+后端补字段后自动变回「安装」。
 按钮有自己的手势识别器，点它不会顺带打开详情页。整卡点击（外层 `PressScale`）不变。
 行内不做下载进度与「已装」：`DownloadTask` 没有 appId/packageName，映射不可靠。
 
