@@ -16,7 +16,6 @@ import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart' as design;
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
-import '../design/motion/stagger_list.dart';
 import '../models/app_item.dart';
 import '../models/category.dart';
 import '../realtime/realtime_providers.dart' show sharedPreferencesProvider;
@@ -66,10 +65,8 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   /// 搜索是全局的，不受当前分类限制。
   int get _categoryId => categoryQueryId(_top, _child);
 
-  AppsQuery get _query => AppsQuery(
-    categoryId: _searching ? 0 : _categoryId,
-    keyword: _keyword,
-  );
+  AppsQuery get _query =>
+      AppsQuery(categoryId: _searching ? 0 : _categoryId, keyword: _keyword);
 
   @override
   void initState() {
@@ -349,9 +346,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
         CupertinoSliverRefreshControl(onRefresh: _refresh),
         SliverToBoxAdapter(child: _historyArea()),
         if (_searching)
-          SliverToBoxAdapter(
-            child: _paneTitle('「$_keyword」的结果', count),
-          )
+          SliverToBoxAdapter(child: _paneTitle('「$_keyword」的结果', count))
         else if (_top == 0)
           SliverToBoxAdapter(child: _paneTitle('全部软件', count))
         else
@@ -414,10 +409,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
             runSpacing: AppSpacing.xs,
             children: [
               for (final term in _history)
-                prism.Chip(
-                  label: term,
-                  onPressed: () => _applySearch(term),
-                ),
+                prism.Chip(label: term, onPressed: () => _applySearch(term)),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
@@ -577,7 +569,8 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              StaggerList(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final item in shown)
                     StoreAppRow(
@@ -604,9 +597,13 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
                 Center(
                   child: Text(
                     '已经到底了',
-                    style: prism.AppTextStyle.caption1.of(context).copyWith(
-                      color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(
+                          color: prism.Theme.of(context)
+                              .colorScheme
+                              .onSurfaceVariant,
+                        ),
                   ),
                 ),
             ],
@@ -641,9 +638,13 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
               const SizedBox(height: AppSpacing.md),
               Text(
                 '按分类找找',
-                style: prism.AppTextStyle.caption1.of(context).copyWith(
-                  color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                style: prism.AppTextStyle.caption1
+                    .of(context)
+                    .copyWith(
+                      color: prism.Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                    ),
               ),
               const SizedBox(height: AppSpacing.xs),
               Wrap(

@@ -16,7 +16,6 @@ import '../design/components/app_dock.dart';
 import '../design/components/states.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
-import '../design/motion/stagger_list.dart';
 import '../models/app_item.dart';
 import '../models/banner.dart';
 import '../nav/detail_route.dart';
@@ -125,10 +124,9 @@ class _HomePageState extends ConsumerState<HomePage> {
         CupertinoSliverRefreshControl(onRefresh: _refresh),
         SliverList.list(
           children: [
-            // 首屏一次性错峰入场：tab → 搜索 → 轮播 → 列表。只在进页面时播一次，
-            // 换 tab / 下拉刷新都不会重播（StaggerList 的 state 留在原处）。
-            StaggerList(
-              animateCount: 4,
+            // 首屏内容直接出现，不做错峰入场。
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: AppSpacing.xs),
                 Padding(

@@ -17,7 +17,6 @@ import '../design/components/content_list_row.dart';
 import '../design/components/states.dart';
 import '../design/components/unread_badge.dart';
 import '../design/motion/fade_in_image_box.dart';
-import '../design/motion/stagger_list.dart';
 import '../models/social.dart';
 import '../realtime/realtime_providers.dart';
 import '../social/group_list_rules.dart';
@@ -267,7 +266,8 @@ class _GroupsBody extends StatelessWidget {
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
-              child: StaggerList(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   for (final group in groups)
                     Padding(

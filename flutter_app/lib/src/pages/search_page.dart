@@ -13,7 +13,6 @@ import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/states.dart';
 import '../design/motion/cross_fade_async.dart';
-import '../design/motion/stagger_list.dart';
 import '../models/app_item.dart';
 import '../models/category.dart';
 import '../nav/detail_route.dart';
@@ -198,20 +197,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             runSpacing: AppSpacing.xs,
             children: [
               for (final term in _history)
-                prism.Chip(
-                  label: term,
-                  onPressed: () => _applySearch(term),
-                ),
+                prism.Chip(label: term, onPressed: () => _applySearch(term)),
             ],
           ),
           const SizedBox(height: AppSpacing.section),
         ],
         const SizedBox(
           height: 260,
-          child: EmptyState(
-            label: '搜索软件',
-            description: '输入软件名或关键词，不用先挑分类。',
-          ),
+          child: EmptyState(label: '搜索软件', description: '输入软件名或关键词，不用先挑分类。'),
         ),
       ],
     );
@@ -228,7 +221,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
       children: [
         SectionTitle('「$_keyword」的结果', trailing: '${all.length} 个'),
-        StaggerList(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final item in shown)
               StoreAppRow(
@@ -255,9 +249,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           Center(
             child: Text(
               '已经到底了',
-              style: prism.AppTextStyle.caption1.of(context).copyWith(
-                color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+              style: prism.AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(
+                    color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
             ),
           ),
       ],
@@ -289,9 +285,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           Text(
             '按分类找找',
             textAlign: TextAlign.center,
-            style: prism.AppTextStyle.caption1.of(context).copyWith(
-              color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            style: prism.AppTextStyle.caption1
+                .of(context)
+                .copyWith(
+                  color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Wrap(
@@ -300,10 +298,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             runSpacing: AppSpacing.xs,
             children: [
               for (final term in suggestions)
-                prism.Chip(
-                  label: term,
-                  onPressed: () => _applySearch(term),
-                ),
+                prism.Chip(label: term, onPressed: () => _applySearch(term)),
             ],
           ),
         ],

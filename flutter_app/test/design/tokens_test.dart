@@ -35,7 +35,7 @@ void main() {
     expect(AppElevation.overlay, AppElevation.level2);
   });
 
-  test('动效时长是正的，stagger 间隔 40ms', () {
+  test('动效时长是正的', () {
     for (final duration in [
       AppMotion.enter,
       AppMotion.exit,
@@ -45,7 +45,6 @@ void main() {
     ]) {
       expect(duration, greaterThan(Duration.zero));
     }
-    expect(AppMotion.stagger, const Duration(milliseconds: 40));
   });
 
   test('玻璃层级只区分纯色/卡片/浮层', () {

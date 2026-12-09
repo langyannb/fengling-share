@@ -19,10 +19,9 @@ import '../design/components/content_list_row.dart';
 import '../design/components/skeleton_group.dart';
 import '../design/components/states.dart';
 import '../design/motion/app_hero.dart';
-import '../design/motion/count_up_text.dart';
+import '../design/motion/format_count.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
-import '../design/motion/stagger_list.dart';
 import '../download/apk_link.dart';
 import '../download/download_providers.dart';
 import '../models/app_detail.dart';
@@ -86,11 +85,7 @@ class _AppDetailPageState extends ConsumerState<AppDetailPage> {
       body: PageBody(
         child: CrossFadeAsync<AppDetail>(
           value: detail,
-          loading: const SkeletonGroup(
-            header: true,
-            blockHeight: 220,
-            rows: 3,
-          ),
+          loading: const SkeletonGroup(header: true, blockHeight: 220, rows: 3),
           onRetry: () => ref.invalidate(appDetailProvider(widget.appId)),
           error: (error, retry) =>
               ErrorState(message: messageOf(error), onRetry: retry),
@@ -138,36 +133,6 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
     CurveTween(curve: AppMotion.fade),
   );
 
-  /// 进页面时内容错峰上浮淡入（图标由 Hero 落位，这里只管文字与卡片）。
-  /// 路由本身的弹簧只有 ~200ms，撑不满「图标落位→内容跟上」的节奏，所以
-  /// 用一条独立的 340ms 时间线；返回时跟着路由反向。
-  late final AnimationController _enter = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 340),
-  );
-  Animation<double>? _routeAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-    _enter.forward();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final animation = ModalRoute.of(context)?.animation;
-    if (identical(animation, _routeAnimation)) return;
-    _routeAnimation?.removeStatusListener(_onRouteStatus);
-    _routeAnimation = animation?..addStatusListener(_onRouteStatus);
-  }
-
-  void _onRouteStatus(AnimationStatus status) {
-    if (status == AnimationStatus.reverse && _enter.isAnimating) {
-      _enter.reverse();
-    }
-  }
-
   void _selectTab(int index) {
     if (index == _tab) return;
     setState(() => _tab = index);
@@ -176,8 +141,6 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
 
   @override
   void dispose() {
-    _routeAnimation?.removeStatusListener(_onRouteStatus);
-    _enter.dispose();
     _fade.dispose();
     super.dispose();
   }
@@ -222,13 +185,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
               AppSpacing.page,
               0,
             ),
-            child: _Enter(
-              animation: _enter,
-              begin: 0.16,
-              end: 0.52,
-              rise: 10,
-              child: _TabStrip(index: _tab, onChanged: _selectTab),
-            ),
+            child: _TabStrip(index: _tab, onChanged: _selectTab),
           ),
         ),
         SliverFadeTransition(
@@ -243,20 +200,11 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
             // 滚动位置留在同一个 controller 上，切回来不会跳回顶部。
             sliver: SliverList.list(
               children: [
-                // 逐块错峰：图标落位的同时，下面的卡片依次上浮淡入，不是同帧全出。
-                for (final (i, child)
-                    in switch (_tab) {
-                      1 => [CommentSection(appId: app.id)],
-                      2 => [_recommendTab(app)],
-                      _ => _detailChildren(app),
-                    }.indexed)
-                  _Enter(
-                    animation: _enter,
-                    begin: (0.24 + i * 0.05).clamp(0.0, 0.9),
-                    end: (0.62 + i * 0.05).clamp(0.1, 1.0),
-                    rise: 16,
-                    child: child,
-                  ),
+                ...switch (_tab) {
+                  1 => [CommentSection(appId: app.id)],
+                  2 => [_recommendTab(app)],
+                  _ => _detailChildren(app),
+                },
               ],
             ),
           ),
@@ -298,8 +246,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
                       .of(context)
                       .copyWith(color: scheme.onSurfaceVariant),
                 ),
-                CountUpText(
-                  value: app.downloadCount,
+                Text(
+                  formatCount(app.downloadCount),
                   style: prism.AppTextStyle.caption1
                       .of(context, emphasized: true)
                       .copyWith(color: scheme.onSurface),
@@ -359,10 +307,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
         const SizedBox(height: AppSpacing.card),
         AppCard(
           padding: EdgeInsets.zero,
-          onTap: () => openAppDetail(
-            context,
-            appId: widget.detail.parentPack!.id,
-          ),
+          onTap: () =>
+              openAppDetail(context, appId: widget.detail.parentPack!.id),
           child: ContentListRow(
             leading: SizedBox.square(
               dimension: 44,
@@ -380,7 +326,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
       if (widget.detail.packItems.isNotEmpty) ...[
         const SizedBox(height: AppSpacing.section),
         SectionTitle('整合包子项', trailing: '${widget.detail.packItems.length} 个'),
-        StaggerList(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final item in widget.detail.packItems)
               Padding(
@@ -400,7 +347,8 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
               .copyWith(color: scheme.onSurfaceVariant),
         )
       else
-        StaggerList(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final link in widget.detail.panLinks)
               Padding(
@@ -495,46 +443,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
 /// 进页面时的入场：按 [begin]..[end] 在时间线上错峰淡入 + 轻微上浮。
 ///
 /// 只改 opacity/transform，不动布局；`reduce motion` 时直接给内容。
-class _Enter extends StatelessWidget {
-  const _Enter({
-    required this.animation,
-    required this.begin,
-    required this.end,
-    required this.child,
-    this.rise = 14,
-  });
-
-  final Animation<double> animation;
-  final double begin;
-  final double end;
-  final double rise;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (disableAnimationsOf(context)) return child;
-    // 直接用 Interval 算值，不建 CurvedAnimation：后者每次 build 都会往
-    // 控制器上加监听，切 tab 反复重建会越积越多。
-    final curve = Interval(begin, end, curve: AppMotion.fade);
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) {
-        final value = curve.transform(animation.value).clamp(0.0, 1.0);
-        return Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(0, rise * (1 - value)),
-            child: child,
-          ),
-        );
-      },
-      child: child,
-    );
-  }
-}
-
 /// 「详情 | 评论 | 推荐」：选中项文字变重，下划线滑过去。
-class _TabStrip extends StatelessWidget {  const _TabStrip({required this.index, required this.onChanged});
+class _TabStrip extends StatelessWidget {
+  const _TabStrip({required this.index, required this.onChanged});
 
   final int index;
   final ValueChanged<int> onChanged;

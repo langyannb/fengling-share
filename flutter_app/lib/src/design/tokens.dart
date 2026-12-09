@@ -75,9 +75,6 @@ abstract final class AppMotion {
   /// 松手回弹（与 [settle] 的 0.45s 对齐）。
   static const Duration release = Duration(milliseconds: 450);
 
-  /// 列表 stagger 间隔。
-  static const Duration stagger = Duration(milliseconds: 40);
-
   /// 数字滚动。
   static const Duration count = Duration(milliseconds: 600);
 

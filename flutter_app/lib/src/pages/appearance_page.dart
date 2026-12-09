@@ -92,10 +92,7 @@ class _AppearancePageState extends State<AppearancePage> {
                   ),
                 ),
                 const _SectionGap(),
-                const _SectionHeader(
-                  icon: CupertinoIcons.tv,
-                  title: '纯黑模式',
-                ),
+                const _SectionHeader(icon: CupertinoIcons.tv, title: '纯黑模式'),
                 prism.Card(
                   radius: AppRadii.xl,
                   padding: EdgeInsets.zero,
@@ -105,8 +102,9 @@ class _AppearancePageState extends State<AppearancePage> {
                         label: '标准',
                         thumbnail: ThemeThumbnail(scheme: darkStandard),
                         selected: !state.pureBlack,
-                        onTap: () =>
-                            _update((state) => state.copyWith(pureBlack: false)),
+                        onTap: () => _update(
+                          (state) => state.copyWith(pureBlack: false),
+                        ),
                       ),
                       const _RowDivider(inset: 76),
                       _ModeRow(
@@ -211,9 +209,8 @@ class _AppearancePageState extends State<AppearancePage> {
                         _StyleChip(
                           label: style.label,
                           selected: state.style == style,
-                          onTap: () => _update(
-                            (state) => state.copyWith(style: style),
-                          ),
+                          onTap: () =>
+                              _update((state) => state.copyWith(style: style)),
                         ),
                     ],
                   ),
@@ -349,10 +346,7 @@ class _DockEntry {
   final DockMode mode;
 }
 
-const _dockRows = [
-  _DockEntry(DockMode.floating),
-  _DockEntry(DockMode.docked),
-];
+const _dockRows = [_DockEntry(DockMode.floating), _DockEntry(DockMode.docked)];
 
 const _tabAnimations = [
   _TabEntry(TabAnimation.slide),
@@ -510,11 +504,8 @@ class _ModeRow extends StatelessWidget {
                       .copyWith(color: scheme.onSurface),
                 ),
               ),
-              AnimatedOpacity(
+              Opacity(
                 opacity: selected ? 1 : 0,
-                duration: disableAnimationsOf(context)
-                    ? Duration.zero
-                    : AppMotion.enter,
                 child: GlyphIcon(
                   Glyphs.check,
                   size: 22,
@@ -607,8 +598,6 @@ class _SeedSwatch extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final badge = this.badge;
-    final reduced = disableAnimationsOf(context);
-    final duration = reduced ? Duration.zero : AppMotion.enter;
     final check = fill.computeLuminance() > 0.5
         ? const Color(0xFF000000)
         : const Color(0xFFFFFFFF);
@@ -628,9 +617,8 @@ class _SeedSwatch extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              AnimatedOpacity(
+              Opacity(
                 opacity: selected ? 1 : 0,
-                duration: duration,
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
                     shape: prism.AppShape.circle.copyWith(
@@ -641,10 +629,8 @@ class _SeedSwatch extends StatelessWidget {
                 ),
               ),
               _SeedDot(fill: fill),
-              AnimatedScale(
+              Transform.scale(
                 scale: selected ? 1 : 0,
-                duration: duration,
-                curve: AppMotion.settle,
                 child: GlyphIcon(Glyphs.check, size: 18, fill: 1, color: check),
               ),
               if (badge != null)

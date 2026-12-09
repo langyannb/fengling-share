@@ -6,9 +6,9 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../design/components/app_card.dart';
+import '../design/motion/format_count.dart';
 import '../design/components/content_list_row.dart';
 import '../design/components/states.dart';
-import '../design/motion/count_up_text.dart';
 import '../models/lottery.dart';
 import '../models/social.dart' show formatGroupTime;
 import '../social/lottery_controller.dart';
@@ -144,8 +144,8 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
                               .copyWith(color: scheme.onSurfaceVariant),
                         ),
                         const SizedBox(height: AppSpacing.xxs),
-                        CountUpText(
-                          value: info.myQuota < 0 ? 0 : info.myQuota,
+                        Text(
+                          formatCount(info.myQuota < 0 ? 0 : info.myQuota),
                           style: prism.AppTextStyle.title1
                               .of(context, emphasized: true)
                               .copyWith(color: scheme.primary),

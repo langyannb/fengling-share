@@ -13,7 +13,6 @@ import '../design/components/content_list_row.dart';
 import '../design/components/states.dart';
 import '../design/components/unread_badge.dart';
 import '../design/motion/fade_in_image_box.dart';
-import '../design/motion/stagger_list.dart';
 import '../models/pm.dart';
 import '../models/social.dart' show formatGroupTime;
 import '../social/pm_conversations_controller.dart';
@@ -79,7 +78,8 @@ class PmConversationsList extends ConsumerWidget {
                   AppSpacing.page,
                   0,
                 ),
-                child: StaggerList(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final conversation in items)
                       Padding(
