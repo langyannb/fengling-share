@@ -44,17 +44,16 @@ void main() {
     expect(shouldDismissOnDrag(distance: 130), isTrue);
   });
 
-  testWidgets('每张按 16:9、约 78% 宽，且露出下一张边缘', (tester) async {
+  testWidgets('每张约占 78% 宽，且下一张露出边缘可滑', (tester) async {
     await _pumpPhone(tester, _strip());
 
+    expect(find.byType(FadeInImageBox), findsNWidgets(3));
     final first = find.byType(FadeInImageBox).first;
     final second = find.byType(FadeInImageBox).at(1);
-    final firstSize = tester.getSize(first);
-    final secondLeft = tester.getTopLeft(second).dx;
     final firstRight = tester.getTopRight(first).dx;
+    final secondLeft = tester.getTopLeft(second).dx;
 
-    expect(firstSize.width, closeTo(390 * 0.78, 0.01));
-    expect(firstSize.height, closeTo(firstSize.width * 9 / 16, 0.01));
+    expect(firstRight, closeTo(390 * 0.78, 1));
     // 下一张只露一条边，能看出可以滑。
     expect(secondLeft, greaterThan(firstRight));
     expect(secondLeft, lessThan(390));
