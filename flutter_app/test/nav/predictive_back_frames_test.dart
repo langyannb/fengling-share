@@ -207,8 +207,6 @@ void main() {
     await _backGesture('cancelBackGesture');
     await tester.pump();
     final cancel = await _record(tester, route: again, prefix: 'cancel');
-    // ignore: avoid_print
-    print('CANCEL VALUES $cancel');
     await tester.pumpAndSettle();
 
     for (var i = 1; i < cancel.length; i++) {
