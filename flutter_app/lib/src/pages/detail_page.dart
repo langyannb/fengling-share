@@ -32,6 +32,7 @@ import '../nav/detail_route.dart';
 import '../theme/tokens.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
+import 'screenshot_gallery.dart';
 import 'web_page.dart';
 
 /// 详情页：折叠头图、截图、整合包/子包、网盘链接（link_click）、和谐反馈。
@@ -332,32 +333,28 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
           ],
         ),
       ),
-      if (app.screenshots.isNotEmpty) ...[
-        const SizedBox(height: AppSpacing.card),
-        AppCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SectionTitle('截图', trailing: '${app.screenshots.length} 张'),
-              SizedBox(
-                height: 220,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: app.screenshots.length,
-                  separatorBuilder: (_, _) =>
-                      const SizedBox(width: AppSpacing.xs),
-                  itemBuilder: (context, index) => FadeInImageBox(
-                    url: app.screenshots[index],
-                    width: 124,
-                    height: 220,
-                    radius: AppRadii.md,
-                  ),
-                ),
+      const SizedBox(height: AppSpacing.card),
+      AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SectionTitle(
+              '截图',
+              trailing: app.screenshots.isEmpty
+                  ? null
+                  : '${app.screenshots.length} 张',
+            ),
+            if (app.screenshots.isEmpty)
+              const ScreenshotEmpty()
+            else
+              ScreenshotStrip(
+                urls: app.screenshots,
+                scope: 'detail/${app.id}',
+                appName: app.name,
               ),
-            ],
-          ),
+          ],
         ),
-      ],
+      ),
       if (widget.detail.parentPack != null) ...[
         const SizedBox(height: AppSpacing.card),
         AppCard(
