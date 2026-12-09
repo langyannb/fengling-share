@@ -44,10 +44,11 @@ tab 的另外两个视图。
 卡片之间 12dp（`AppSpacing.card`），玻璃卡在滚动时经 `ScrollGlassWatcher` 退回纯色。
 
 行尾按钮看列表数据里有没有 `apk_url`（`download/app_download_action.dart` 的
-`directApkUrl`）：没有就是「获取」，点一下等同于点整卡 → 进详情页，由详情页的网盘/
-下载链接处理；有 `.apk` 直链才显示「安装」并直接 `DownloadController.enqueue`，
-入队后原位显示「已加入」两秒。服务端现在不返回 `apk_url`（95 个 app 全是网盘分享），
-所以线上看到的是「获取」；后端补字段后自动变回「安装」。
+`directApkUrl`）：没有就是「获取」（主色实心，整行唯一的色彩落点），点一下等同于点
+整卡 → 进详情页，由详情页的网盘/下载链接处理；有 `.apk` 直链才显示「安装」并直接
+`DownloadController.enqueue`，入队后原位显示两秒灰色的「已加入」。
+服务端现在不返回 `apk_url`（95 个 app 全是网盘分享），所以线上看到的是「获取」；
+后端补字段后自动变回「安装」。
 按钮有自己的手势识别器，点它不会顺带打开详情页。整卡点击（外层 `PressScale`）不变。
 行内不做下载进度与「已装」：`DownloadTask` 没有 appId/packageName，映射不可靠。
 
@@ -133,10 +134,18 @@ flutter test test/browse
    字段，要么单独请求一次。
 6. 首页不再有横向精选栏（精选是 tab 视图），`StoreAppTile` 目前没有调用者。
 
-## 真机截图（华为 SEA-AL00 / 1.1.29+167 / 2026-12-08）
+## 真机截图（华为 SEA-AL00 / 1.1.29+167）
 
-> 首页结构后来又改过（去掉分类墙、精选改 tab 视图、搜索进独立页），这组图是
-> **上一版首页**，等下一次上机整体重拍。
+### 改版后（`570d286` 的 release 包，2026-12-09）
+
+| 画面 | 文件 |
+|---|---|
+| 首页首屏（tab + 搜索 + banner + 列表，无分类墙；行尾「获取」） | `screenshots/store-home-v2-dark.png` |
+| 独立搜索页（输入框 + 最近搜索 + 空态） | `screenshots/store-search-dark.png` |
+| 精选 tab 视图（tab 切换后的另一屏） | `screenshots/store-featured-dark.png` |
+| 浅色对比（同一首屏） | `screenshots/store-home-v2.png` |
+
+### 改版前（2026-12-08，旧结构：tab + 分类墙 + 精选横排）
 
 | | 浅色 | 深色 |
 |---|---|---|
