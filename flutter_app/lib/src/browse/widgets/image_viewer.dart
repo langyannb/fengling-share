@@ -1,7 +1,7 @@
-import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:prism_ui/icons/icons.dart' show Glyphs;
 
+import '../../pages/page_bar.dart';
 import '../../theme/tokens.dart';
 import 'remote_image.dart';
 
@@ -42,14 +42,12 @@ class FullScreenImage extends StatelessWidget {
             Positioned(
               top: AppSpacing.xs,
               right: AppSpacing.xs,
-              child: prism.IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(
-                  CupertinoIcons.xmark_circle_fill,
-                  color: Color(0xCCFFFFFF),
-                  size: 30,
-                ),
+              // 浮在照片上的工具：玻璃圆片，和返回键同一个画法。
+              child: PageBar.glassCircle(
+                context,
+                glyph: Glyphs.close,
                 tooltip: '关闭',
+                onPressed: () => Navigator.of(context).pop(),
               ),
             ),
           ],

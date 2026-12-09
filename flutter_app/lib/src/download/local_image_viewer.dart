@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
+import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../pages/page_bar.dart';
+import '../theme/glass.dart';
 import '../theme/tokens.dart';
 
 /// 下载中心的全屏看图：黑底、双指缩放、左右翻同一批已下载的图片。
@@ -87,14 +90,12 @@ class _LocalImageViewerState extends State<LocalImageViewer> {
             Positioned(
               top: AppSpacing.xs,
               right: AppSpacing.xs,
-              child: prism.IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(
-                  CupertinoIcons.xmark_circle_fill,
-                  color: Color(0xCCFFFFFF),
-                  size: 30,
-                ),
+              // 浮在照片上的工具：玻璃圆片，和返回键同一个画法。
+              child: PageBar.glassCircle(
+                context,
+                glyph: Glyphs.close,
                 tooltip: '关闭',
+                onPressed: () => Navigator.of(context).pop(),
               ),
             ),
             if (total > 1)
@@ -103,9 +104,17 @@ class _LocalImageViewerState extends State<LocalImageViewer> {
                 right: 0,
                 bottom: AppSpacing.md,
                 child: Center(
-                  child: Text(
-                    '${_index + 1} / $total',
-                    style: const TextStyle(color: Color(0xCCFFFFFF)),
+                  child: GlassSurface(
+                    layer: AppGlassLayer.glass,
+                    radius: AppRadii.pill,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.xxs,
+                    ),
+                    child: Text(
+                      '${_index + 1} / $total',
+                      style: prism.AppTextStyle.caption1.of(context),
+                    ),
                   ),
                 ),
               ),

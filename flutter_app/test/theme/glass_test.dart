@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import 'package:fengling_share/src/design/components/app_card.dart';
+import 'package:fengling_share/src/design/tokens.dart';
 import 'package:fengling_share/src/theme/color_scheme.dart';
 import 'package:fengling_share/src/theme/glass.dart';
 
@@ -92,28 +94,75 @@ void main() {
   });
 
   testWidgets('fallback 玻璃在没有 shader 的测试环境里也能画出来', (tester) async {
-    final scheme = buildColorScheme(
-      seedArgb: 0xFF4C8DFF,
-      brightness: Brightness.light,
-      style: prism.ColorStyle.vivid,
-      pureBlack: false,
-    );
     await tester.pumpWidget(
-      prism.Theme(
-        data: prism.ThemeData(colorScheme: scheme),
-        child: const Directionality(
-          textDirection: TextDirection.ltr,
-          child: Center(
-            child: GlassSurface(
-              mode: GlassMode.fallback,
-              child: Text('fallback glass'),
-            ),
-          ),
+      _host(
+        mode: GlassMode.fallback,
+        child: const GlassSurface(
+          layer: AppGlassLayer.glass,
+          child: Text('fallback glass'),
         ),
       ),
     );
 
     expect(find.text('fallback glass'), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('内容卡永远实心：shader 可用时也不出现玻璃', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        mode: GlassMode.shader,
+        child: const AppCard(child: Text('card')),
+      ),
+    );
+
+    expect(find.byType(prism.LiquidGlass), findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
+  });
+
+  testWidgets('浮层在画质关闭时退成实心，不画模糊', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        mode: GlassMode.off,
+        child: const GlassSurface(
+          layer: AppGlassLayer.glass,
+          child: Text('dock'),
+        ),
+      ),
+    );
+
+    expect(find.byType(prism.LiquidGlass), findsNothing);
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.text('dock'), findsOneWidget);
+  });
+}
+
+/// 一条最小链路：主题 + 玻璃档位 + liquid glass 开关，卡片/浮层都靠它取色。
+Widget _host({required GlassMode mode, required Widget child}) {
+  final scheme = buildColorScheme(
+    seedArgb: 0xFF4C8DFF,
+    brightness: Brightness.light,
+    style: prism.ColorStyle.vivid,
+    pureBlack: false,
+  );
+  return prism.Theme(
+    data: prism.ThemeData(colorScheme: scheme),
+    child: Directionality(
+      textDirection: TextDirection.ltr,
+      child: prism.LiquidGlassScope(
+        enabled: mode == GlassMode.shader,
+        child: GlassModeScope(
+          mode: mode,
+          capability: const GlassCapability(
+            shaderSupported: true,
+            shaderLoaded: true,
+            reason: 'test',
+          ),
+          forced: false,
+          child: Center(child: child),
+        ),
+      ),
+    ),
+  );
 }

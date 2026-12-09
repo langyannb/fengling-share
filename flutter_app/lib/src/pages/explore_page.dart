@@ -705,8 +705,7 @@ class _RailItem extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
       child: design.AppCard(
-        glass: AppGlassLayer.flat,
-        radius: AppRadii.md,
+          radius: AppRadii.md,
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.xs,
           vertical: AppSpacing.sm,

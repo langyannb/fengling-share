@@ -47,11 +47,7 @@ void main() {
     }
   });
 
-  test('玻璃层级只区分纯色/卡片/浮层', () {
-    expect(AppGlassLayer.values, [
-      AppGlassLayer.flat,
-      AppGlassLayer.card,
-      AppGlassLayer.overlay,
-    ]);
+  test('玻璃层级只有实心与玻璃两档', () {
+    expect(AppGlassLayer.values, [AppGlassLayer.solid, AppGlassLayer.glass]);
   });
 }

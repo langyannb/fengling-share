@@ -5,12 +5,14 @@ import '../../theme/glass.dart';
 import '../../theme/tokens.dart';
 import '../motion/press_scale.dart';
 
-/// 内容卡片：玻璃面 + 统一圆角、内边距与按压反馈。
+/// 内容卡片：实心主题面 + 统一圆角、内边距与按压反馈。
 ///
-/// 外观只由「画质档位」决定，滚动与按压都不换面：以前滚动中会退回纯色，
-/// 手指一动卡片就闪一下白，滑到顶/底回弹时更是停在纯色上。现在只有
-/// [AppGlassLayer.flat]（搜索框这类本来就不要玻璃的）和画质为「无」时才画
-/// 平面，其余一律走同一条玻璃路径。
+/// 内容不浮于任何东西之上，所以永远实心（玻璃只给浮层，见 `docs/glass-zoning.md`）。
+/// 底色走 prism 的 `raisedSurfaceLevel`：浅色 `surfaceBright`、深色
+/// `surfaceContainer`、纯黑模式自动再压一档；玻璃时代卡片底色来自 shader 的
+/// tint，改成实心后深浅两档的色差全靠这一档，不要在这里另行调透明度。
+///
+/// 深色下相邻卡只剩色差，补 [solidEdgeOf] 那条 1px 边把边界钉住（浅色靠阴影就够）。
 ///
 /// 点击一律由外层 [PressScale] 接，卡片的命中结构不随外观变化。
 class AppCard extends StatelessWidget {
@@ -20,7 +22,6 @@ class AppCard extends StatelessWidget {
     this.onTap,
     this.padding = const EdgeInsets.all(AppSpacing.md),
     this.radius = AppRadii.card,
-    this.glass = AppGlassLayer.card,
     this.fill,
   });
 
@@ -28,32 +29,35 @@ class AppCard extends StatelessWidget {
   final VoidCallback? onTap;
   final EdgeInsets padding;
   final double radius;
-  final AppGlassLayer glass;
 
-  /// 平面路径的填充色；玻璃路径由 prism 的 tint 决定。
+  /// 覆盖默认的主题面（分类胶囊这类要自带底色）；给了就不再加分界边。
   final Color? fill;
 
   @override
   Widget build(BuildContext context) {
-    final mode = GlassModeScope.modeOf(context);
+    final scheme = prism.Theme.of(context).colorScheme;
     // 只有卡片的「面」跟着按压缩，里面的图标和文字反向缩放、原地不动。
     final content = PressInvariant(child: child);
+    final card = prism.Card(
+      radius: radius,
+      padding: padding,
+      fill: fill,
+      // 点击由外层接：inert 保留正常内容色，只关掉 prism 自己的按压。
+      inert: true,
+      child: content,
+    );
+    final edge = fill == null ? solidEdgeOf(scheme) : null;
     return PressScale(
       onTap: onTap,
-      child: glass == AppGlassLayer.flat || mode == GlassMode.off
-          ? prism.Card(
-              radius: radius,
-              padding: padding,
-              fill: fill,
-              // 点击由外层接：inert 保留正常内容色，只关掉 prism 自己的按压。
-              inert: true,
-              child: content,
-            )
-          : GlassSurface(
-              mode: mode,
-              radius: radius,
-              padding: padding,
-              child: content,
+      child: edge == null
+          ? card
+          : DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: edge),
+              ),
+              child: card,
             ),
     );
   }

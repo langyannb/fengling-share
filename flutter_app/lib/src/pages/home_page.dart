@@ -273,7 +273,6 @@ class _SearchEntry extends StatelessWidget {
     return design.AppCard(
       padding: EdgeInsets.zero,
       radius: AppRadii.pill,
-      glass: AppGlassLayer.flat,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -521,7 +520,6 @@ class _BannerCard extends StatelessWidget {
     final title = banner.title.isNotEmpty ? banner.title : banner.appName ?? '';
     final subtitle = banner.appName ?? '';
     return design.AppCard(
-      glass: AppGlassLayer.flat,
       padding: EdgeInsets.zero,
       radius: AppRadii.card,
       onTap: onTap,

@@ -24,6 +24,7 @@ import '../social/chat_store.dart';
 import '../social/chat_timeline.dart';
 import '../social/group_rules.dart';
 import '../social/social_providers.dart';
+import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'group_info_page.dart';
 import 'page_bar.dart';
@@ -937,32 +938,32 @@ class _JumpToBottomButton extends StatelessWidget {
     final label = count > 99 ? '99+ 条新消息' : '$count 条新消息';
     return GestureDetector(
       onTap: () => onTap(),
+      // 浮在消息之上：玻璃；画质关掉时 GlassSurface 自己退成实心圆片。
       child: Container(
         height: 40,
         constraints: const BoxConstraints(minWidth: 40),
-        padding: EdgeInsets.symmetric(
-          horizontal: count > 0 ? AppSpacing.sm : 0,
-        ),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: AppRadii.circular(AppRadii.pill),
-          boxShadow: AppElevation.overlay,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            GlyphIcon(Glyphs.chevronDown, size: 18, color: scheme.onSurface),
-            if (count > 0) ...[
-              const SizedBox(width: AppSpacing.xxs),
-              Text(
-                label,
-                style: prism.AppTextStyle.caption1
-                    .of(context, emphasized: true)
-                    .copyWith(color: scheme.primary),
-              ),
+        child: GlassSurface(
+          layer: AppGlassLayer.glass,
+          radius: AppRadii.pill,
+          padding: EdgeInsets.symmetric(
+            horizontal: count > 0 ? AppSpacing.sm : 0,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              GlyphIcon(Glyphs.chevronDown, size: 18, color: scheme.onSurface),
+              if (count > 0) ...[
+                const SizedBox(width: AppSpacing.xxs),
+                Text(
+                  label,
+                  style: prism.AppTextStyle.caption1
+                      .of(context, emphasized: true)
+                      .copyWith(color: scheme.primary),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

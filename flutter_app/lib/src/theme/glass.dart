@@ -145,22 +145,22 @@ prism.LiquidGlassStyle _tunedStyle(
   hairlineSide: s.hairlineSide,
 );
 
-/// 演示页的玻璃卡片。
+/// 浮层的「玻璃面」：只有浮在内容之上的东西（底栏以外）才用它。
 ///
-/// 三种模式都由「设备能力 / 画质设置」决定，和手指动作无关：shader 交给
-/// prism_ui，fallback 是真实模糊 + 主题色半透明面（不是发白的膜），off 是
-/// 画质档位「无」时的一块主题色表面。任何一条路径在滚动、按压、回弹时都
-/// 保持不变，所以卡片不会在滑动中被换成纯色。
+/// 两个档位由组件自己声明（见 [AppGlassLayer]），能不能给玻璃由设备决定：
+/// 画质「无」或 [AppGlassLayer.solid] 画实心，shader 可用画玻璃，没有 shader
+/// 退到内部的 frosted（真模糊 + 主题色半透明面，不是发白的膜）。任何一条路径
+/// 在滚动、按压、回弹时都不变，所以浮层不会在滑动中被换成纯色。
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
-    required this.mode,
+    required this.layer,
     required this.child,
     this.radius = AppRadii.xl,
     this.padding = const EdgeInsets.all(AppSpacing.md),
   });
 
-  final GlassMode mode;
+  final AppGlassLayer layer;
   final Widget child;
   final double radius;
   final EdgeInsets padding;
@@ -168,68 +168,99 @@ class GlassSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final mode = GlassModeScope.modeOf(context);
     final corners = BorderRadius.circular(radius);
     final padded = Padding(padding: padding, child: child);
     final dark = scheme.brightness == Brightness.dark;
+    if (layer == AppGlassLayer.solid || mode == GlassMode.off) {
+      final edge = solidEdgeOf(scheme);
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: prism.SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+          borderRadius: corners,
+          border: edge == null ? null : Border.all(color: edge),
+          boxShadow: AppElevation.level2,
+        ),
+        child: padded,
+      );
+    }
     final ultra =
         prism.LiquidGlassScope.qualityOf(context) ==
         prism.LiquidGlassQuality.ultra;
-    switch (mode) {
-      case GlassMode.shader:
+    return switch (mode) {
+      GlassMode.shader => prism.LiquidGlass(
         // 三档必须真的分档：prism 的 quality 只对带 haze/色散的样式生效，
         // `regular` 在标准档下会被原样返回（空操作），所以档位落在这里。
-        final resting = _tunedStyle(
+        style: _tunedStyle(
           prism.LiquidGlassStyle.regular(scheme),
           refraction: ultra ? 60 : 24,
           bevel: ultra ? 20 : 10,
           blur: ultra ? 2.5 : 2.2,
-        );
-        return prism.LiquidGlass(
-          style: resting,
-          borderRadius: corners,
-          child: padded,
-        );
-      case GlassMode.off:
-        // 画质「无」：一块实心度高的主题色表面，仍然带一点透，不是白色。
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh.withValues(
-              alpha: dark ? 0.92 : 0.94,
-            ),
-            borderRadius: corners,
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.9),
-            ),
-          ),
-          child: padded,
-        );
-      case GlassMode.fallback:
-        // shader 不可用的设备：真模糊 + 主题色半透明面。深浅两档都用
-        // surfaceContainer 系，不再用 surfaceBright + 白边（那会发白）。
-        final blur = dark ? (ultra ? 14.0 : 8.0) : (ultra ? 16.0 : 9.0);
-        final tint = dark ? scheme.surfaceContainerHigh : scheme.surfaceContainer;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: corners,
-            boxShadow: AppElevation.level2,
-          ),
-          child: ClipRRect(
-            borderRadius: corners,
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: dark ? 0.66 : 0.72),
-                  borderRadius: corners,
-                  border: Border.all(
-                    color: scheme.outlineVariant.withValues(alpha: 0.7),
-                  ),
-                ),
-                child: padded,
+        ),
+        borderRadius: corners,
+        child: padded,
+      ),
+      // 要玻璃但设备给不了 shader：真模糊 + 主题色半透明面，深浅两档都用
+      // surfaceContainer 系，不再用 surfaceBright + 白边（那会发白）。
+      _ => _FrostedSurface(
+        radius: radius,
+        blur: dark ? (ultra ? 14.0 : 8.0) : (ultra ? 16.0 : 9.0),
+        tint: dark ? scheme.surfaceContainerHigh : scheme.surfaceContainer,
+        alpha: dark ? 0.66 : 0.72,
+        child: padded,
+      ),
+    };
+  }
+}
+
+/// 实心面的 1px 边：浅色靠阴影分界，深色才需要；纯黑模式卡与页底的色差更小。
+Color? solidEdgeOf(prism.ColorScheme scheme) {
+  if (scheme.brightness != Brightness.dark) return null;
+  final pureBlack = scheme.surface.toARGB32() == 0xFF000000;
+  return scheme.outlineVariant.withValues(alpha: pureBlack ? 0.16 : 0.10);
+}
+
+/// 无 shader 时的内部降级：模糊 + 半透明主题色。组件看不到这一层。
+class _FrostedSurface extends StatelessWidget {
+  const _FrostedSurface({
+    required this.radius,
+    required this.blur,
+    required this.tint,
+    required this.alpha,
+    required this.child,
+  });
+
+  final double radius;
+  final double blur;
+  final Color tint;
+  final double alpha;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final corners = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: corners,
+        boxShadow: AppElevation.level2,
+      ),
+      child: ClipRRect(
+        borderRadius: corners,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: alpha),
+              borderRadius: corners,
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
               ),
             ),
+            child: child,
           ),
-        );
-    }
+        ),
+      ),
+    );
   }
 }

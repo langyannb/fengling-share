@@ -402,9 +402,12 @@ String _glassStatus(ThemeController controller) {
   final state = controller.state;
   return switch (mode) {
     GlassMode.shader =>
-      '当前为真实 shader 玻璃（${state.glassQuality == prism.LiquidGlassQuality.ultra ? '极致' : '标准'}）。',
-    GlassMode.fallback => '当前为静态降级：${controller.glassCapability.description}。',
-    GlassMode.off => '玻璃已关闭，浮层改用纯色。',
+      '当前为真实 shader 玻璃（${state.glassQuality == prism.LiquidGlassQuality.ultra ? '极致' : '标准'}）。'
+          '只作用于浮在内容之上的层：底栏、浮动按钮、返回键、弹窗与菜单；卡片和列表始终实心。',
+    GlassMode.fallback =>
+      '当前为静态降级：${controller.glassCapability.description}。'
+          '浮层改用模糊 + 半透明主题色，内容仍是实心卡。',
+    GlassMode.off => '玻璃已关闭，浮层改用实心主题色（带 1px 边）。',
   };
 }
 

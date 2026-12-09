@@ -4,6 +4,8 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../design/motion/fade_in_image_box.dart';
 import '../design/tokens.dart';
+import '../theme/glass.dart';
+import 'page_bar.dart';
 
 /// 截图与全屏大图共用的 Hero tag；index 保证同一页多张不撞 tag。
 String screenshotHeroTag(String scope, int index) => 'screenshot/$scope/$index';
@@ -333,14 +335,12 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery> {
               Positioned(
                 top: AppSpacing.xs,
                 right: AppSpacing.xs,
-                child: prism.IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const GlyphIcon(
-                    Glyphs.close,
-                    size: 26,
-                    color: Color(0xCCFFFFFF),
-                  ),
+                // 浮在照片上的工具：玻璃圆片，和返回键同一个画法。
+                child: PageBar.glassCircle(
+                  context,
+                  glyph: Glyphs.close,
                   tooltip: '关闭',
+                  onPressed: () => Navigator.of(context).pop(),
                 ),
               ),
               if (widget.urls.length > 1)
@@ -349,11 +349,16 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery> {
                   left: 0,
                   right: 0,
                   child: Center(
-                    child: Text(
-                      '${_index + 1} / ${widget.urls.length}',
-                      style: const TextStyle(
-                        color: Color(0xCCFFFFFF),
-                        fontSize: 13,
+                    child: GlassSurface(
+                      layer: AppGlassLayer.glass,
+                      radius: AppRadii.pill,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                        vertical: AppSpacing.xxs,
+                      ),
+                      child: Text(
+                        '${_index + 1} / ${widget.urls.length}',
+                        style: prism.AppTextStyle.caption1.of(context),
                       ),
                     ),
                   ),

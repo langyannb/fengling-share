@@ -180,53 +180,39 @@ ElasticPress 少「膨胀」和「goo 融合」，但在纯色/玻璃圆片上�
 都不用动），只把「这一块要不要玻璃」从默认值改成显式声明：
 
 ```dart
-// lib/src/design/tokens.dart:134，替换现有的 flat / card / overlay
+// lib/src/design/tokens.dart:128，替换原来的 flat / card / overlay
 enum AppGlassLayer {
   solid,  // 内容：纯实心
   glass,  // 浮层：shader 玻璃（设备给不了时由 GlassSurface 内部 fallback 顶上）
 }
-
-// lib/src/theme/glass.dart，新增（纯函数，好测）
-/// 只有「要玻璃」且「shader 可用」才是玻璃；其余一律实心。
-AppGlassLayer resolveGlassLayer(AppGlassLayer wanted, GlassMode mode) =>
-    wanted == AppGlassLayer.glass && mode == GlassMode.shader
-        ? AppGlassLayer.glass
-        : AppGlassLayer.solid;
 ```
 
-- 组件只写「我想要哪档」；能不能满足由 `resolveGlassLayer` 回答，它回答的是
-  **「这块现在到底有没有玻璃」**，给调用方用（按钮补不补 rim 边、测试断言、将来任何
-  需要判「有没有玻璃」的地方）。
-  `GlassMode.off` 与 `GlassMode.fallback` 都答「没有」，不再有第三种「给组件看的档位」。
-- `GlassSurface` 的入参从 `mode: GlassMode` 改成 `layer: AppGlassLayer`。它**不**用
-  `resolveGlassLayer` 选渲染路径——`fallback` 只对「本来要玻璃」的块有意义，所以要
-  同时看 `layer` 和 `mode`：
+- `GlassSurface` 的入参从 `mode: GlassMode` 改成 `layer: AppGlassLayer`，判断收在
+  它内部一处——`fallback` 只对「本来要玻璃」的块有意义，所以必须同时看 `layer` 和
+  `mode`，不能只看画质：
 
 ```dart
-// glass.dart:177 那段 switch 原地改，三条渲染路径一行不重写
+// lib/src/theme/glass.dart:175（实装）
 final mode = GlassModeScope.modeOf(context);
 if (layer == AppGlassLayer.solid || mode == GlassMode.off) {
-  return _Solid(...);                            // 内容：实心（现状 off 分支）
+  return <实心：floatingOf + solidEdgeOf 的 1px 边 + level2 阴影>;
 }
 return switch (mode) {
-  GlassMode.shader => prism.LiquidGlass(...),    // 现状 shader 分支
-  _ => _Frosted(...),                            // 现状 fallback 分支，内部专用
+  GlassMode.shader => prism.LiquidGlass(...),    // 原 shader 分支
+  _ => _FrostedSurface(...),                     // 原 fallback 分支，现私有
 };
 ```
 
-  即**对外两档、对内三条渲染路径**：`_Frosted` 变成私有，只有「要玻璃 + 无 shader」
-  这一种情况会走到它。`_Solid` 就是把现在 `GlassMode.off` 分支（`glass.dart:192`）
-  提取出来的小函数。
-- 浮层组件要一句判断时用：
+  即**对外两档、对内三条渲染路径**：`_FrostedSurface` 是私有类，只有「要玻璃 +
+  无 shader」会走到它；实心路径由 `off` 分支和 `solid` 档共用。
+- 实心面的分界边只有一条规则，`solidEdgeOf(scheme)`（`glass.dart:217`）：浅色返回
+  null（靠阴影），深色 `outlineVariant @10%`，纯黑模式 `@16%`。AppCard 与
+  GlassSurface 共用，别在两处各写一遍。
 
-```dart
-// GlassModeScope 上的静态方法
-static bool allowsGlass(BuildContext context) =>
-    modeOf(context) == GlassMode.shader;
-```
-
-  返回键已经在用等价写法 `LiquidGlassScope.of(context)`，这里收口成一个函数，
-  免得每个浮层各自判断。
+> **与初稿的差异**：初稿里的 `resolveGlassLayer` / `allowsGlass` 两个纯函数没有落地。
+> 实施时确认它们没有第二个调用方（判断只在 `GlassSurface` 内部需要一次，返回键用的是
+> 已有的 `LiquidGlassScope.of`），加上去就是死代码，与「净代码量应为负」冲突。
+> 等价判断现在是 `GlassSurface` 里的一行 `if`。
 
 ### 5.2 各组件怎么改
 
@@ -236,7 +222,7 @@ static bool allowsGlass(BuildContext context) =>
 | `GlassSurface` | 入参 `mode` → `layer`；内部按 5.1 拆成 `_Frosted`（私有）+ `_Solid`（私有）。调用点换血：`BrowseErrorView` 离开（改 `AppCard`），换来 5 个浮动按钮/页码 + 浏览器工具栏 |
 | `AppDock._DockSurface` | **不动**。它已经按 `mode` 三分支，且 blur 18/8、tint `.72/.88`、rim 都是真机调过的值，合并进 `GlassSurface` 只会把数丢一半。枚举改名与它无关（它用的是 `GlassMode`） |
 | `PageBar.back` / `circleBack` / `glassCircle` | **已在工作区实现**（`TonalButtonTheme(glass:)` + `PressScale` + 非玻璃时 1px 圆边），本方案沿用，不改 |
-| 浮动按钮（新消息 / 看图 / 画廊） | `GlassSurface(layer: AppGlassLayer.glass, radius: pill)` + `PressScale`；非玻璃时它自己就是实心圆片 |
+| 浮动按钮（新消息 / 看图 / 画廊关闭键） | 关闭键直接复用 `PageBar.glassCircle`（玻璃 + `PressScale` + 非玻璃时的 1px 圆边，一套画法一处维护）；新消息与页码用 `GlassSurface(layer: AppGlassLayer.glass, radius: pill)` |
 | `web_page.dart` 工具栏 | `prism.Card`（实心）→ `GlassSurface(layer: AppGlassLayer.glass, radius: AppRadii.card)` |
 | `BrowseErrorView` | `GlassSurface` → `AppCard` |
 | 弹窗/菜单 | 不动（prism 自己按 scope 决定） |
@@ -256,6 +242,7 @@ static bool allowsGlass(BuildContext context) =>
 | `lib/src/pages/group_chat_page.dart`、`screenshot_gallery.dart`、`image_viewer.dart`、`local_image_viewer.dart` | 浮动按钮换 `GlassSurface(layer: glass)` | 各 ~10 行 |
 | `lib/src/pages/appearance_page.dart` | 三档文案（`:405`）：说明玻璃只作用于浮层 | 3 行 |
 | 其余 33 处 `AppCard` 调用点 | **不动**（参数默认值变了就自动落地） | 0 行 |
+| `test/design/tokens_test.dart`、`test/theme/glass_test.dart` | 枚举断言改成两档；补「内容卡在 shader 可用时也不出现玻璃」「画质关闭时浮层不画模糊」两条 | ~+60 行 |
 
 净效果是删除 > 新增：`AppGlassLayer` 从 3 个语义模糊的名字变成 2 个明确的名字，
 `AppCard` 少一个参数与一个分支，`GlassSurface` 的 third-state 判断
@@ -352,3 +339,14 @@ static bool allowsGlass(BuildContext context) =>
   说明文字（头图版本徽标、公告条）算 `solid`。
 - 浏览器工具栏是唯一的灰区（见 R10），允许真机后单点退回实心，不因此恢复第三档。
 - 待拍：无。实施按第五节执行，前置条件是 `page_bar` / `press_scale` 那批先合入。
+
+## 十、落地记录（实施后回填）
+
+- 已按本表实施：`AppCard` 去掉 `glass` 参数、`GlassSurface` 吃 `layer`、A 组 5 个浮层
+  换玻璃、错误态改实心、外观页文案点明「只作用于浮层」。
+- 底栏 `_DockSurface`、prism 组件、`_Lens` 的托盘色一行未动。
+- 关闭键没有各写一份：三个看图页统一调 `PageBar.glassCircle`，避免三份 rim/按压逻辑。
+- 页码做成玻璃胶囊（原先只是白字压在照片上，亮图上看不清）。
+- 代码量：产品代码净增约 15 行（两处原本不存在的页码胶囊 + `_FrostedSurface` 从内联
+  提成私有类），测试净增约 80 行；删除的是 `AppCard` 的玻璃分支、`BrowseErrorView` 的
+  玻璃卡、三处 `glass:` 实参。

@@ -15,6 +15,7 @@ import '../browse/widgets/dialogs.dart';
 import '../design/components/states.dart';
 import '../design/tokens.dart';
 import '../download/download_providers.dart';
+import '../theme/glass.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
 
@@ -797,9 +798,10 @@ class _BrowserToolbar extends StatelessWidget {
           AppSpacing.page,
           AppSpacing.xs,
         ),
-        child: prism.Card(
+        // 浮在网页之上的工具排：玻璃；画质关掉时 GlassSurface 自己退成实心。
+        child: GlassSurface(
+          layer: AppGlassLayer.glass,
           radius: AppRadii.card,
-          inert: true,
           padding: const EdgeInsets.symmetric(
             horizontal: AppSpacing.xs,
             vertical: AppSpacing.xxs,

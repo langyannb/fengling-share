@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../../theme/glass.dart';
+import '../../design/components/app_card.dart';
 import '../../theme/tokens.dart';
 
 /// 分组标题 + 右侧说明（首页 / 详情共用）。
@@ -76,7 +76,7 @@ class BrowseSkeleton extends StatelessWidget {
   }
 }
 
-/// 错误态：玻璃卡片 + 明确文案 + 重试。文案来自 ApiException.message。
+/// 错误态：实心卡片 + 明确文案 + 重试。文案来自 ApiException.message。
 class BrowseErrorView extends StatelessWidget {
   const BrowseErrorView({
     super.key,
@@ -93,8 +93,7 @@ class BrowseErrorView extends StatelessWidget {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
-        child: GlassSurface(
-          mode: GlassModeScope.modeOf(context),
+        child: AppCard(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

@@ -121,10 +121,12 @@ abstract final class AppMotion {
       );
 }
 
-/// 玻璃层级：内容密集或滚动中退化为纯色，只让卡片/浮层用玻璃。
+/// 玻璃层级：只有「浮在内容之上的层」才要玻璃（底栏、浮动按钮、弹窗），
+/// 内容本身一律实心——照片/网页上的**按钮**算浮层，照片自己的**说明条**算内容。
 ///
-/// 真正的 shader/fallback 判定在 [GlassModeScope]，组件只选层级。
-enum AppGlassLayer { flat, card, overlay }
+/// 设备能不能给玻璃由 [GlassModeScope] 决定；无 shader 时玻璃退到
+/// GlassSurface 内部的 frosted，组件只声明意图，看不到第三档。
+enum AppGlassLayer { solid, glass }
 
 /// 无障碍「减少动效」开关；没有 MediaQuery 时按未开启处理（测试环境）。
 bool disableAnimationsOf(BuildContext context) =>
