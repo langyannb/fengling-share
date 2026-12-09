@@ -37,3 +37,20 @@
 
 - 已撤：`android:enableOnBackInvokedCallback="false"`；系统返回 / 手势返回
   一律 `Navigator.maybePop`，没有系统预览。
+
+## 真机帧（2026-12-10）
+
+真机 SEA-AL00，release 包 commit `b9ff4f9`（CI run 299），scrcpy 录制后逐帧导出：
+
+- `docs/screenshots/native-settings-in.png` / `native-settings-out.png`
+- `docs/screenshots/native-detail-in.png` / `native-detail-out.png`
+- `docs/screenshots/native-chat-in.png` / `native-chat-out.png`
+- `docs/screenshots/native-back-button.png`
+
+观察：
+
+- 设置 / 详情 / 群聊的进出都是 prism `CardPageRoute` 原生横滑，没有暗一瞬间（设置首帧亮度
+  226 → 222，不是 0→1 的整页 opacity）；没有整页模糊/缩放。
+- 返回键是 prism 原生 `AppBarActionButton`，尺寸默认；没有自绘 44/48 圆片。
+- 这一版设置页还带着旧的「动画效果」开关（另一条会话正在删 UI），数据层
+  `animationsEnabled` / `motion_enabled` 兼容保留。
