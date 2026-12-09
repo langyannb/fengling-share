@@ -12,6 +12,10 @@ double _scaleOf(WidgetTester tester) {
         )
         .first,
   );
+  final all = find.byType(Transform).evaluate().toList();
+  debugPrint(
+    'PS transforms ${all.map((e) => (e.widget as Transform).transform.getMaxScaleOnAxis()).toList()}',
+  );
   return transform.transform.getMaxScaleOnAxis();
 }
 
