@@ -43,25 +43,27 @@ Future<void> _backGesture(
       .handlePlatformMessage(SystemChannels.backGesture.name, data, (_) {});
 }
 
-Widget _app(GlobalKey<NavigatorState> navKey) => WidgetsApp(
-  color: const Color(0xFFEEEEEE),
-  navigatorKey: navKey,
-  pageRouteBuilder: <T>(settings, builder) =>
-      prism.CardPageRoute<T>(settings: settings, builder: builder),
-  home: const _Page(
-    key: _underKey,
-    color: Color(0xFF2E7D32),
-    row: Color(0xFFA5D6A7),
-    title: '上一页',
-  ),
-  builder: (context, child) => prism.Theme(
-    data: prism.ThemeData(brightness: Brightness.light),
-    child: RepaintBoundary(
-      key: _captureKey,
-      child: child ?? const SizedBox.shrink(),
-    ),
-  ),
-);
+Widget _app(GlobalKey<NavigatorState> navKey, {ScrollController? source}) =>
+    WidgetsApp(
+      color: const Color(0xFFEEEEEE),
+      navigatorKey: navKey,
+      pageRouteBuilder: <T>(settings, builder) =>
+          prism.CardPageRoute<T>(settings: settings, builder: builder),
+      home: _Page(
+        key: _underKey,
+        color: const Color(0xFF2E7D32),
+        row: const Color(0xFFA5D6A7),
+        title: '上一页',
+        scroll: source,
+      ),
+      builder: (context, child) => prism.Theme(
+        data: prism.ThemeData(brightness: Brightness.light),
+        child: RepaintBoundary(
+          key: _captureKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
+      ),
+    );
 
 AppPageRoute<void> _route(
   PageMotionKind kind, {
@@ -202,6 +204,29 @@ void main() {
     expect(find.byKey(_pageKey), findsOneWidget);
   });
 
+  testWidgets('容器页返回一次，上一页滚动位置不变', (tester) async {
+    _prepare(tester);
+    final navKey = GlobalKey<NavigatorState>();
+    final source = ScrollController();
+    addTearDown(source.dispose);
+    await tester.pumpWidget(_app(navKey, source: source));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    final before = source.offset;
+    expect(before, greaterThan(0));
+
+    navKey.currentState!.push(_route(PageMotionKind.container));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsOneWidget);
+
+    navKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    expect(find.byKey(_pageKey), findsNothing, reason: '返回一次只退一层');
+    expect(find.byKey(_underKey), findsOneWidget);
+    expect(source.offset, closeTo(before, 0.5), reason: '来源列表滚动位置不变');
+  });
+
   testWidgets('右沿预测返回：页面向左退，上一页从右侧进', (tester) async {
     _prepare(tester);
     final navKey = GlobalKey<NavigatorState>();
@@ -259,11 +284,13 @@ class _Page extends StatelessWidget {
     required this.color,
     required this.row,
     required this.title,
+    this.scroll,
   });
 
   final Color color;
   final Color row;
   final String title;
+  final ScrollController? scroll;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
@@ -278,6 +305,7 @@ class _Page extends StatelessWidget {
         ),
         Expanded(
           child: ListView.builder(
+            controller: scroll,
             itemCount: 24,
             itemBuilder: (context, index) => Container(
               height: 56,
