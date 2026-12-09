@@ -53,10 +53,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.state.mode, prism.ThemeMode.system);
-    final dark = find.text('深色');
-    await tester.ensureVisible(dark);
+    // 多选一是「行 → prism 弹出菜单」：行右侧显示当前值，菜单项才带勾。
+    final row = find.text('自动');
+    await tester.ensureVisible(row);
     await tester.pumpAndSettle();
-    await tester.tap(dark);
+    expect(find.text('深色'), findsNothing);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深色').last);
     await tester.pumpAndSettle();
 
     expect(controller.state.mode, prism.ThemeMode.dark);
@@ -70,10 +75,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(controller.state.dockMode, DockMode.floating);
-    final fixed = find.text('固定');
-    await tester.scrollUntilVisible(fixed, 300);
+    final row = find.text('悬浮');
+    await tester.scrollUntilVisible(row, 300);
     await tester.pumpAndSettle();
-    await tester.tap(fixed);
+
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('固定').last);
     await tester.pumpAndSettle();
 
     expect(controller.state.dockMode, DockMode.docked);
