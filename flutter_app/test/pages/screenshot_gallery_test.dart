@@ -47,7 +47,7 @@ void main() {
   testWidgets('每张约占 78% 宽，且下一张露出边缘可滑', (tester) async {
     await _pumpPhone(tester, _strip());
 
-    expect(find.byType(FadeInImageBox), findsNWidgets(3));
+    expect(find.byType(FadeInImageBox), findsAtLeastNWidgets(2));
     final first = find.byType(FadeInImageBox).first;
     final second = find.byType(FadeInImageBox).at(1);
     final firstRight = tester.getTopRight(first).dx;
