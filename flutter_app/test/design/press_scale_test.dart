@@ -18,12 +18,14 @@ double _scaleOf(WidgetTester tester) {
 void main() {
   testWidgets('长按缩到 0.97、松手弹回，并吞掉这一次 tap', (tester) async {
     var taps = 0;
+    var downs = 0;
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
           child: PressScale(
             onTap: () => taps++,
+            onPressDown: () => downs++,
             child: const SizedBox(
               key: Key('press-target'),
               width: 100,
@@ -38,14 +40,16 @@ void main() {
       tester.getCenter(find.byKey(const Key('press-target'))),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    expect(downs, 1, reason: '按下要进 PressScale');
+    await tester.pumpAndSettle();
     expect(_scaleOf(tester), closeTo(0.98, 0.01), reason: '按下先缩一档');
 
     await tester.pump(const Duration(milliseconds: 520));
+    await tester.pumpAndSettle();
     expect(_scaleOf(tester), closeTo(0.97, 0.01), reason: '长按再缩一档');
 
     await gesture.up();
-    await tester.pump(const Duration(milliseconds: 420));
+    await tester.pumpAndSettle();
     expect(_scaleOf(tester), closeTo(1, 0.01), reason: '松手弹回');
     expect(taps, 0, reason: '长按后的松手不能当成点击');
 
