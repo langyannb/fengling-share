@@ -70,6 +70,7 @@ class _PressScaleState extends State<PressScale>
   }
 
   void _springTo(double target, {double velocity = 0}) {
+    debugPrint('PS spring ${_controller.value} -> $target disable=${disableAnimationsOf(context)}');
     if (disableAnimationsOf(context)) {
       _controller.value = target;
       return;
@@ -82,6 +83,9 @@ class _PressScaleState extends State<PressScale>
         velocity,
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      debugPrint('PS after frame ${_controller.value}');
+    });
   }
 
   void _down(PointerDownEvent event) {
