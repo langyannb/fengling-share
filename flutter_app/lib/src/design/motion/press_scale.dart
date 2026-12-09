@@ -70,7 +70,7 @@ class _PressScaleState extends State<PressScale>
   }
 
   void _springTo(double target, {double velocity = 0}) {
-    debugPrint('PS spring ${_controller.value} -> $target disable=${disableAnimationsOf(context)}');
+    debugPrint('PS spring state=${identityHashCode(this)} c=${_controller.value} -> $target');
     if (disableAnimationsOf(context)) {
       _controller.value = target;
       return;
@@ -84,7 +84,7 @@ class _PressScaleState extends State<PressScale>
       ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      debugPrint('PS after frame ${_controller.value}');
+      debugPrint('PS after frame state=${identityHashCode(this)} c=${_controller.value}');
     });
   }
 
@@ -135,6 +135,7 @@ class _PressScaleState extends State<PressScale>
 
   @override
   Widget build(BuildContext context) {
+    debugPrint('PS build state=${identityHashCode(this)} c=${_controller.value}');
     final pressed = Listener(
       behavior: HitTestBehavior.opaque,
       onPointerDown: _down,
