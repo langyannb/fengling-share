@@ -1,3 +1,4 @@
+import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -89,6 +90,35 @@ abstract final class AppMotion {
     prism.dropletSpring,
     seconds: 0.45,
   );
+
+  /// 长按消息 → 操作面板（prism `ContextMenuRegion` → `AnchoredPopupRoute`）。
+  ///
+  /// 面板从触点长出来、内容从模糊到清晰，缩回时整块缩到 [messageActionDismissScale]
+  /// 再淡出。菜单卡自己再展开一次（[unfoldSpring]），手指划过的行会跟着变大，
+  /// 每换一行给一次 selection 触觉。数值取自 prism_ui/lib/popup.dart。
+  static const Duration messageActionIn = Duration(milliseconds: 450);
+  static const Duration messageActionOut = Duration(milliseconds: 200);
+  static const double messageActionDismissScale = 0.8;
+
+  /// 面板展开的弹簧：刚度 400、阻尼比 0.754，0.45s 走完。
+  static final Curve messageActionSpring = prism.SpringCurve(
+    SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 0.754),
+    seconds: 0.45,
+  );
+
+  /// 短距离回弹（拖拽返回松手、预测返回取消）：300ms、回弹 0.15。
+  static final SpringDescription releaseSpring =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 300),
+        bounce: 0.15,
+      );
+
+  /// 操作面板里菜单卡展开：420ms、回弹 0.15；收回用 340ms 同回弹。
+  static final SpringDescription unfoldSpring =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 420),
+        bounce: 0.15,
+      );
 }
 
 /// 玻璃层级：内容密集或滚动中退化为纯色，只让卡片/浮层用玻璃。
