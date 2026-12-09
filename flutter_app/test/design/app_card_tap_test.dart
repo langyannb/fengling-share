@@ -9,7 +9,7 @@ import 'package:fengling_share/src/localization.dart';
 import 'package:fengling_share/src/models/app_item.dart';
 import 'package:fengling_share/src/theme/glass.dart';
 
-/// 卡片的外观只跟画质档位有关：滚动、惯性、回弹都不得把它换成纯色。
+/// 内容卡永远是同一块实心面：滚动、惯性、回弹都不得把它换成玻璃或另一条路径。
 ///
 /// 行尾按钮是 Consumer，整棵树要一个 ProviderScope。
 Widget _app(Widget home, {GlassMode mode = GlassMode.shader}) => ProviderScope(
@@ -104,10 +104,11 @@ Widget _list({VoidCallback? onPressed}) => CustomScrollView(
 );
 
 void main() {
-  testWidgets('滚动中卡片保持玻璃，不会闪成纯色', (tester) async {
+  testWidgets('滚动中卡片保持同一块实心面，不会闪成玻璃', (tester) async {
     await tester.pumpWidget(_app(_list()));
     await tester.pumpAndSettle();
-    expect(_glassInFirstCard(), findsOneWidget);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
 
     final gesture = await tester.startGesture(const Offset(195, 700));
     for (var i = 0; i < 10; i++) {
@@ -115,19 +116,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
     // 滚动进行中（手指还没抬起）
-    expect(_glassInFirstCard(), findsOneWidget);
-    expect(_flatInFirstCard(), findsNothing);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
 
     await gesture.up();
     // 惯性滑动中
     await tester.pump(const Duration(milliseconds: 120));
-    expect(_glassInFirstCard(), findsOneWidget);
-    expect(_flatInFirstCard(), findsNothing);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
 
     // 停下之后
     await tester.pumpAndSettle();
-    expect(_glassInFirstCard(), findsOneWidget);
-    expect(_flatInFirstCard(), findsNothing);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
   });
 
   testWidgets('滑到顶回弹（overscroll）不改变外观', (tester) async {
@@ -140,18 +141,18 @@ void main() {
       await gesture.moveBy(const Offset(0, 30));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(_glassInFirstCard(), findsOneWidget);
-    expect(_flatInFirstCard(), findsNothing);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
 
     // 松手回弹中
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 80));
-    expect(_glassInFirstCard(), findsOneWidget);
-    expect(_flatInFirstCard(), findsNothing);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
 
     await tester.pumpAndSettle();
-    expect(_glassInFirstCard(), findsOneWidget);
-    expect(_flatInFirstCard(), findsNothing);
+    expect(_flatInFirstCard(), findsOneWidget);
+    expect(_glassInFirstCard(), findsNothing);
   });
 
   testWidgets('画质「无」时是稳定的平面，不随滚动变化', (tester) async {
