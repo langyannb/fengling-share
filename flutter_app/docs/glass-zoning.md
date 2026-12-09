@@ -278,7 +278,7 @@ return switch (mode) {
 | R5 | **头图接缝**：详情页头图底部是黑渐变 + 白字，第一张卡现在是玻璃（透出页面色），实心后与头图圆角的衔接会变硬 | `detail_page.dart:206`、`collapsing_header.dart:99` | 头图与首卡间距 16dp（`:232`）已够；如仍硬，在头图 `ClipRRect` 下补 1 层页面色渐变 |
 | R6 | **聊天输入栏**：按判据该实心；实心后与气泡区（`surfaceContainerHigh`）同色，分隔只剩一条线 | `group_chat_page.dart:638`、`pm_chat_page.dart:224` | 保留现状的 `surfaceContainerHigh` + 顶边 hairline；真机上若糊，把输入栏底改成 `surfaceContainer`（比气泡深/浅一档），**不要**为此加一档透明度 |
 | R7 | **性能不应变差**：捕获从 36 处降到 5~6 处，滚动更顺；但玻璃卡片以前兜住了 `PressScale` 的空白命中（`press_scale.dart:14` 的注释），实心 `prism.Card` 的命中是实体 | `app_card.dart:41` | 保留外层 `PressScale`，别顺手删 |
-| R8 | **回归基线**：外观页的 `ThemeThumbnail` / `ThemeMockup` 画的是"玻璃底栏 + 实心卡"，本来就和目标一致；但 `docs/screenshots/` 里约 190 张会有一部分过期——与本次直接相关的至少 `browser-verify-detail-back.png`、`browser-verify-toolbar-*.png`、`browser-verify-home-back.png`、`cmp-before-after-*`，以及首页/详情/群聊/下载/抽奖的实机图 | `design/components/theme_preview.dart`、`docs/screenshots/` | 实施后重拍这几组并在 `docs/` 对应章节里换链接；纯动效（`anim-*`）不受影响，别整目录重拍 |
+| R8 | **回归基线**：外观页的 `ThemeThumbnail` / `ThemeMockup` 画的是"玻璃底栏 + 实心卡"，本来就和目标一致；`docs/screenshots/` 里约 190 张会有一部分过期 | `design/components/theme_preview.dart`、`docs/screenshots/` | 本次已重拍四组：`cmp-glass-detail-light/dark/black.png`、`cmp-glass-home-light.png`；纯动效（`anim-*`）不受影响，别整目录重拍 |
 | R9 | **prism 的 `LiquidGlassScope` 是整棵树一个**：想让"某个页面全部实心"只能再包一层 `LiquidGlassScope(enabled: false)`，不要改根节点，否则底栏也跟着没了 | `app.dart:46` | 需要时在页面级包；本次方案用不到 |
 | R10 | **浏览器工具栏**是这次唯一「玻璃压在不受控画面上」的位置（网页），折射可能读起来花 | `web_page.dart:774` | 先按表给玻璃；真机不好就单改这一处回实心，别为它加档 |
 
@@ -350,3 +350,22 @@ return switch (mode) {
 - 代码量：产品代码净增约 15 行（两处原本不存在的页码胶囊 + `_FrostedSurface` 从内联
   提成私有类），测试净增约 80 行；删除的是 `AppCard` 的玻璃分支、`BrowseErrorView` 的
   玻璃卡、三处 `glass:` 实参。
+
+### 真机实测（SEA-AL00，Android 10）
+
+包：`2a8f269`（实现）+ `023fc99`（测试修正）的 release APK，版本 1.1.29。
+
+| 项 | 上一版（全玻璃） | 本版（内容实心） |
+|---|---|---|
+| 浅色 · 详情页 | 卡片白面 + 亮 rim | 白面，卡片/页面差几乎为零（`cmp-glass-detail-light.png`） |
+| 深色 · 卡片底 vs 页面底 | 39,40,43 vs 19,19,21（玻璃 tint 更深） | 37,38,40 vs 19,19,21（`surfaceContainer`），差 18 tone |
+| 深色 · 卡片边缘 | 玻璃 rim（81~95） | 1px 边 `outlineVariant @10%`（40），只把边收干净 |
+| 纯黑 · 卡片底 vs 页面底 | 24,25,26 vs 0 | 25,26,28 vs 0，边 `@16%`（32） |
+| 详情页滚动帧（60Hz 面板） | p50 16.7ms，jank 0.8~1.6%，最坏帧 116.7ms | p50 16.7ms，jank 0~2.4%，最坏帧 50ms |
+
+60Hz 面板上两版都跑满 vsync，掉帧率差异在噪声内；能确定的是**没有变差**，
+最坏帧从 116.7ms 降到 50ms。玻璃捕获从 36 处降到 6 处是结构性的，不靠这组数字证明。
+
+降级：玻璃切「无」+ 纯黑，卡片仍是实心带 1px 边、详情页不白屏（`a-detail-black-glassoff-2.png`）。
+底栏：`悬浮/固定` 两档、选中镜头、`off` 档的纯色托盘都正常，`_DockSurface` 一行未改，
+首页底栏区域前后像素差 mean 1.79/255。
