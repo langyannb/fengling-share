@@ -33,8 +33,9 @@ object StreamCursor {
         prefs = p
         NativeSession.init(context)
         val me = NativeSession.userId
-        // 旧 Compose 版把 owner 存成 Int，升级后按 Long 读会 ClassCastException 崩掉整个服务。
-        val saved = (p.all[KEY_OWNER] as? Number)?.toLong() ?: -1L
+        // 旧 Compose 版把 owner 存成 Int（还有别的脏值可能），按实际类型读；
+        // 读不出来才当没有 owner，会归零重连（0 = 从现在开始，不重放历史）。
+        val saved = p.safeLong(KEY_OWNER, -1L)
         if (saved != me) {
             runCatching { p.edit().putLong(KEY_OWNER, me).putInt(KEY_PM, 0).putInt(KEY_GROUP, 0).commit() }
             Log.i(TAG, "游标: 账号变更 -> 归零 (当前 uid=$me, 原 uid=$saved)")
@@ -42,16 +43,16 @@ object StreamCursor {
     }
 
     val lastPmId: Int
-        get() = runCatching { prefs?.getInt(KEY_PM, 0) ?: 0 }.getOrDefault(0)
+        get() = prefs?.safeInt(KEY_PM, 0) ?: 0
 
     val lastGroupId: Int
-        get() = runCatching { prefs?.getInt(KEY_GROUP, 0) ?: 0 }.getOrDefault(0)
+        get() = prefs?.safeInt(KEY_GROUP, 0) ?: 0
 
     /** 只增不减；用 commit() 是为了「刚记下游标就被 ROM 杀掉」时不丢。 */
     fun markPm(id: Int) {
         val p = prefs ?: return
         runCatching {
-            if (id <= 0 || id <= p.getInt(KEY_PM, 0)) return@runCatching
+            if (id <= 0 || id <= p.safeInt(KEY_PM, 0)) return@runCatching
             p.edit().putInt(KEY_PM, id).commit()
         }
     }
@@ -59,7 +60,7 @@ object StreamCursor {
     fun markGroup(id: Int) {
         val p = prefs ?: return
         runCatching {
-            if (id <= 0 || id <= p.getInt(KEY_GROUP, 0)) return@runCatching
+            if (id <= 0 || id <= p.safeInt(KEY_GROUP, 0)) return@runCatching
             p.edit().putInt(KEY_GROUP, id).commit()
         }
     }

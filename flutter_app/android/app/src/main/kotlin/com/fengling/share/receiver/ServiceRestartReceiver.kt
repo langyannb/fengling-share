@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.fengling.share.data.NativeSession
+import com.fengling.share.data.safeInt
 import com.fengling.share.service.MessageService
 
 /**
@@ -58,7 +59,7 @@ class ServiceRestartReceiver : BroadcastReceiver() {
         }.onFailure { Log.w(TAG, "处理服务重启请求出错", it) }
     }
 
-    private fun attempts(context: Context): Int = prefs(context).getInt(KEY_ATTEMPTS, 0)
+    private fun attempts(context: Context): Int = prefs(context).safeInt(KEY_ATTEMPTS, 0)
 
     private fun setAttempts(context: Context, n: Int) {
         prefs(context).edit().putInt(KEY_ATTEMPTS, n).apply()

@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.fengling.share.data.safeLong
+import com.fengling.share.data.safeString
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
@@ -202,13 +204,10 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
         val prefs = runCatching {
             context.getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE)
         }.getOrNull() ?: return null
-        val version = runCatching {
-            prefs.getLong(FLUTTER_PREFIX + KEY_MIGRATION_VERSION, 0L)
-        }.getOrDefault(0L)
+        // 这些 key 在新版是 Dart 写、旧版是 Kotlin 写，类型可能不同；统一走安全读取。
+        val version = prefs.safeLong(FLUTTER_PREFIX + KEY_MIGRATION_VERSION, 0L)
         if (version < 1L) return null
-        val raw = runCatching {
-            prefs.getString(FLUTTER_PREFIX + KEY_MIGRATED_TASKS, null)
-        }.getOrNull() ?: return null
+        val raw = prefs.safeString(FLUTTER_PREFIX + KEY_MIGRATED_TASKS, null) ?: return null
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return null
         val tasks = mutableListOf<Map<String, Any?>>()
         for (index in 0 until array.length()) {
@@ -239,7 +238,7 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
     private fun legacyFileTasks(): List<Map<String, Any?>> {
         val raw = runCatching {
             context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
-                .getString(LEGACY_KEY_TASKS, null)
+                .safeString(LEGACY_KEY_TASKS, null)
         }.getOrNull() ?: return emptyList()
         val array = runCatching { JSONArray(raw) }.getOrNull() ?: return emptyList()
         val tasks = mutableListOf<Map<String, Any?>>()

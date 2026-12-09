@@ -138,6 +138,12 @@ jobs:
         # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
         run: flutter build apk --debug --target-platform android-arm64
 
+      # 原生读取层（SafePrefs）的类型兜底是纯 Kotlin 逻辑，用 JVM 单测跑；
+      # 放在 flutter build 之后：此时 Flutter 已生成 local.properties 和引擎依赖。
+      - name: 原生单测（SharedPreferences 类型兜底）
+        working-directory: flutter_app/android
+        run: ./gradlew :app:testDebugUnitTest
+
       - name: 编译 release APK（同签名，可覆盖升级；仅 arm64-v8a）
         if: steps.keystore.outputs.has_key == 'true'
         working-directory: flutter_app

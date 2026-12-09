@@ -62,24 +62,24 @@ object NativeSession {
     }
 
     val token: String
-        get() = prefs?.getString(KEY_TOKEN, "") ?: ""
+        get() = prefs?.safeString(KEY_TOKEN, "") ?: ""
 
     val userId: Long
-        get() = prefs?.getLong(KEY_USER_ID, 0L) ?: 0L
+        get() = prefs?.safeLong(KEY_USER_ID, 0L) ?: 0L
 
     val endpoint: String
-        get() = prefs?.getString(KEY_ENDPOINT, "") ?: ""
+        get() = prefs?.safeString(KEY_ENDPOINT, "") ?: ""
 
     /** 用户主动停：receiver / JobService 不得再拉起服务。 */
     var stoppedByUser: Boolean
-        get() = prefs?.getBoolean(KEY_STOPPED, false) ?: false
+        get() = prefs?.safeBoolean(KEY_STOPPED, false) ?: false
         set(value) {
             runCatching { prefs?.edit()?.putBoolean(KEY_STOPPED, value)?.commit() }
         }
 
     /** 前台服务配额用尽（onTimeout）：后台路径不再硬拉，等前台重建。 */
     var fgsTimedOut: Boolean
-        get() = prefs?.getBoolean(KEY_TIMED_OUT, false) ?: false
+        get() = prefs?.safeBoolean(KEY_TIMED_OUT, false) ?: false
         set(value) {
             runCatching { prefs?.edit()?.putBoolean(KEY_TIMED_OUT, value)?.commit() }
         }
