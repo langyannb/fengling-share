@@ -12,10 +12,6 @@ double _scaleOf(WidgetTester tester) {
         )
         .first,
   );
-  final all = find.byType(Transform).evaluate().toList();
-  debugPrint(
-    'PS transforms ${all.map((e) => (e.widget as Transform).transform.getMaxScaleOnAxis()).toList()}',
-  );
   return transform.transform.getMaxScaleOnAxis();
 }
 
@@ -45,15 +41,18 @@ void main() {
     );
     await tester.pump();
     expect(downs, 1, reason: '按下要进 PressScale');
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump();
     expect(_scaleOf(tester), closeTo(0.98, 0.01), reason: '按下先缩一档');
 
     await tester.pump(const Duration(milliseconds: 520));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
     expect(_scaleOf(tester), closeTo(0.97, 0.01), reason: '长按再缩一档');
 
     await gesture.up();
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 420));
+    await tester.pump();
     expect(_scaleOf(tester), closeTo(1, 0.01), reason: '松手弹回');
     expect(taps, 0, reason: '长按后的松手不能当成点击');
 
