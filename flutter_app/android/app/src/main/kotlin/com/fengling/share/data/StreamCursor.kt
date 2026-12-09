@@ -33,7 +33,10 @@ object StreamCursor {
         prefs = p
         NativeSession.init(context)
         val me = NativeSession.userId
-        val saved = p.getLong(KEY_OWNER, -1L)
+        // 旧 Kotlin 版在同一个文件里用 putInt 写 owner：直接 getLong 会 ClassCastException，
+        // 覆盖安装后服务在 onCreate 里崩掉（整包闪退）。读不出就当没有 owner，重新归零。
+        val saved = runCatching { p.getLong(KEY_OWNER, -1L) }
+            .getOrElse { runCatching { p.getInt(KEY_OWNER, -1).toLong() }.getOrDefault(-1L) }
         if (saved != me) {
             runCatching { p.edit().putLong(KEY_OWNER, me).putInt(KEY_PM, 0).putInt(KEY_GROUP, 0).commit() }
             Log.i(TAG, "游标: 账号变更 -> 归零 (当前 uid=$me, 原 uid=$saved)")

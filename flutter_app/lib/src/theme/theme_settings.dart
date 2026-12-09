@@ -40,14 +40,14 @@ class ThemeSettingsStore {
 
   ThemeState load() {
     final state = ThemeState.defaults;
-    final mode = _modeFromName(_prefs.getString(keyMode));
-    final color = PresetColor.fromName(_prefs.getString(keyColor));
+    final mode = _modeFromName(_storedString(keyMode));
+    final color = PresetColor.fromName(_storedString(keyColor));
     final custom = _asInt(_prefs.get(keyCustomColor)) ?? state.customColor;
-    final style = colorStyleFromName(_prefs.getString(keyPaletteStyle));
+    final style = colorStyleFromName(_storedString(keyPaletteStyle));
     final blur = _asBool(_prefs.get(keyEnableBlur)) ?? state.enableBlur;
     final dynamicColor =
         _asBool(_prefs.get(keyUseDynamicColor)) ?? state.useDynamicColor;
-    final quality = _qualityFromName(_prefs.getString(keyGlassQuality));
+    final quality = _qualityFromName(_storedString(keyGlassQuality));
     final pureBlack = _asBool(_prefs.get(keyPureBlack)) ?? state.pureBlack;
     return ThemeState(
       mode: mode,
@@ -55,8 +55,8 @@ class ThemeSettingsStore {
       customColor: custom & 0xFFFFFFFF,
       style: style,
       pureBlack: pureBlack,
-      tabAnimation: TabAnimation.fromName(_prefs.getString(keyTabAnimation)),
-      dockMode: DockMode.fromName(_prefs.getString(keyDockMode)),
+      tabAnimation: TabAnimation.fromName(_storedString(keyTabAnimation)),
+      dockMode: DockMode.fromName(_storedString(keyDockMode)),
       enableBlur: blur,
       useDynamicColor: dynamicColor,
       glassQuality: quality,
@@ -132,6 +132,13 @@ class ThemeSettingsStore {
       name == prism.LiquidGlassQuality.ultra.name
       ? prism.LiquidGlassQuality.ultra
       : ThemeState.defaults.glassQuality;
+
+  /// `getString` 在存量值类型不符时直接抛 TypeError；启动期读主题必须容忍脏值，
+  /// 读原始值判断类型，类型不对就当没存过（回落默认）。
+  String? _storedString(String key) {
+    final value = _prefs.get(key);
+    return value is String ? value : null;
+  }
 
   static String? _asString(Object? value) {
     if (value == null) return null;

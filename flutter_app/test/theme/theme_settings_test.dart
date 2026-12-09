@@ -115,4 +115,33 @@ void main() {
     final store = await _store(<String, Object>{});
     expect(await store.importLegacy(source: _FakeLegacySource(null)), isFalse);
   });
+
+  test('键值类型全错/缺字段时 load 不抛异常并回落默认', () async {
+    final store = await _store(<String, Object>{
+      ThemeSettingsStore.keyMode: 123,
+      ThemeSettingsStore.keyColor: true,
+      ThemeSettingsStore.keyCustomColor: 'not-a-color',
+      ThemeSettingsStore.keyPaletteStyle: 1.5,
+      ThemeSettingsStore.keyEnableBlur: 'yes',
+      ThemeSettingsStore.keyUseDynamicColor: <String>[],
+      ThemeSettingsStore.keyGlassQuality: 42,
+      ThemeSettingsStore.keyPureBlack: 0,
+      ThemeSettingsStore.keyTabAnimation: <String, Object>{'a': 1},
+      ThemeSettingsStore.keyDockMode: false,
+    });
+
+    expect(store.load, returnsNormally);
+    final state = store.load();
+    // 落盘值全部不可用，和「空偏好」一致：主题色回落到 store 的默认 blue。
+    expect(state.mode, prism.ThemeMode.system);
+    expect(state.color, PresetColor.blue);
+    expect(state.customColor, 0xFF4C8DFF);
+    expect(state.style, prism.ColorStyle.vivid);
+    expect(state.enableBlur, isTrue);
+    expect(state.useDynamicColor, isFalse);
+    expect(state.pureBlack, isFalse);
+    expect(state.tabAnimation, TabAnimation.fade);
+    expect(state.dockMode, DockMode.floating);
+    expect(state.glassQuality, prism.LiquidGlassQuality.standard);
+  });
 }
