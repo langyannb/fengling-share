@@ -32,6 +32,11 @@ Widget _app(ThemeController controller) => prism.PrismApp(
   localizationsDelegates: const [AppUiLocalizations.delegate],
   supportedLocales: const [Locale('zh', 'CN')],
   theme: prism.ThemeData(colorScheme: controller.schemeFor(Brightness.light)),
+  builder: (context, child) => prism.ViewScope(
+    size: const Size(390, 844),
+    isMobile: true,
+    child: child!,
+  ),
   home: MotionSettingsPage(controller: controller),
 );
 

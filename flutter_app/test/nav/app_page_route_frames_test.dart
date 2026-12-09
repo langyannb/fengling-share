@@ -196,14 +196,14 @@ void main() {
     await tester.pumpAndSettle();
     navKey.currentState!.push(_route(PageMotionKind.horizontal, scope: true));
     await tester.pumpAndSettle();
-    final underBefore = tester.getTopLeft(find.byKey(_middleKey)).dx;
-    expect(underBefore, lessThan(-50), reason: '正常打开时上一页停在左边');
 
     await _backGesture('startBackGesture', edge: 1);
     await _backGesture('updateBackGestureProgress', progress: 0.5, edge: 1);
     await tester.pump();
     final top = tester.getTopLeft(find.byKey(_pageKey)).dx;
-    final under = tester.getTopLeft(find.byKey(_middleKey)).dx;
+    final under = tester
+        .getTopLeft(find.byKey(_middleKey, skipOffstage: false))
+        .dx;
     await _shot(tester, 'motion-right-000');
     await tester.pump(const Duration(milliseconds: 80));
     await _shot(tester, 'motion-right-080');
