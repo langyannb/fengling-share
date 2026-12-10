@@ -185,77 +185,86 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             const SizedBox(height: AppSpacing.lg),
             if (_error != null) AuthErrorBanner(_error!),
             if (_notice != null) AuthErrorBanner(_notice!, tone: 'info'),
-            prism.TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '邮箱（用于接收验证码）',
-                errorText: _emailError,
+            // prism 的填充输入：无描边、超椭圆，聚焦时是 2dp 主色环。
+            prism.FilledInputTheme(
+              child: Column(
+                children: [
+                  prism.TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '邮箱（用于接收验证码）',
+                      errorText: _emailError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  CaptchaInput(
+                    key: _captchaKey,
+                    codeController: _captchaCode,
+                    errorText: _captchaError,
+                    onToken: (token) => _captchaToken = token,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: prism.TextButton(
+                      onPressed: busy || _countdown.state.active
+                          ? null
+                          : _sendCode,
+                      child: Text(
+                        _sending
+                            ? '发送中…'
+                            : _countdown.state.active
+                            ? '${_countdown.state.remaining}s 后重发'
+                            : '获取邮箱验证码',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  prism.TextField(
+                    controller: _code,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '6 位邮箱验证码',
+                      errorText: _codeError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  prism.TextField(
+                    controller: _username,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '用户名（3-20 位字母/数字/下划线）',
+                      errorText: _usernameError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  prism.TextField(
+                    controller: _nickname,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '昵称（可选，默认用用户名）',
+                      errorText: _nicknameError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  PasswordField(
+                    controller: _password,
+                    hint: '密码（至少 6 位）',
+                    errorText: _passwordError,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  PasswordField(
+                    controller: _confirm,
+                    hint: '再输入一次密码',
+                    errorText: _confirmError,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _register(),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            CaptchaInput(
-              key: _captchaKey,
-              codeController: _captchaCode,
-              errorText: _captchaError,
-              onToken: (token) => _captchaToken = token,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: prism.TextButton(
-                onPressed: busy || _countdown.state.active ? null : _sendCode,
-                child: Text(
-                  _sending
-                      ? '发送中…'
-                      : _countdown.state.active
-                      ? '${_countdown.state.remaining}s 后重发'
-                      : '获取邮箱验证码',
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            prism.TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '6 位邮箱验证码',
-                errorText: _codeError,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            prism.TextField(
-              controller: _username,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '用户名（3-20 位字母/数字/下划线）',
-                errorText: _usernameError,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            prism.TextField(
-              controller: _nickname,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '昵称（可选，默认用用户名）',
-                errorText: _nicknameError,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PasswordField(
-              controller: _password,
-              hint: '密码（至少 6 位）',
-              errorText: _passwordError,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PasswordField(
-              controller: _confirm,
-              hint: '再输入一次密码',
-              errorText: _confirmError,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _register(),
             ),
             const SizedBox(height: AppSpacing.lg),
             Center(
@@ -284,9 +293,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             const SizedBox(height: AppSpacing.xs),
             SizedBox(
               width: double.infinity,
-              child: prism.TonalButton(
-                label: _registering ? '注册中…' : '注册并登录',
+              child: prism.FilledButton(
                 onPressed: busy ? null : _register,
+                child: Text(_registering ? '注册中…' : '注册并登录'),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),

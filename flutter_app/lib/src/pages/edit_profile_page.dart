@@ -78,22 +78,31 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
           padding: authFormPadding(context),
           children: [
             if (_error != null) AuthErrorBanner(_error!),
-            prism.TextField(
-              controller: _nickname,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '昵称（最多 20 字）',
-                errorText: _nicknameError,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            prism.TextField(
-              controller: _bio,
-              maxLines: 4,
-              maxLength: 100,
-              decoration: prism.InputDecoration(
-                hintText: '简介（最多 100 字）',
-                errorText: _bioError,
+            // prism 的填充输入：无描边、超椭圆，聚焦时是 2dp 主色环。
+            // 简介是多行框，圆角收到 24 才不会变成一根竖着的胶囊。
+            prism.FilledInputTheme(
+              borderRadius: prism.AppRadius.xl,
+              child: Column(
+                children: [
+                  prism.TextField(
+                    controller: _nickname,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '昵称（最多 20 字）',
+                      errorText: _nicknameError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  prism.TextField(
+                    controller: _bio,
+                    maxLines: 4,
+                    maxLength: 100,
+                    decoration: prism.InputDecoration(
+                      hintText: '简介（最多 100 字）',
+                      errorText: _bioError,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -123,9 +132,9 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             const SizedBox(height: AppSpacing.xl),
             SizedBox(
               width: double.infinity,
-              child: prism.TonalButton(
-                label: _saving ? '保存中…' : '保存',
+              child: prism.FilledButton(
                 onPressed: _saving ? null : _save,
+                child: Text(_saving ? '保存中…' : '保存'),
               ),
             ),
           ],

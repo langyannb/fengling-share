@@ -4,7 +4,6 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../browse/browse_providers.dart';
@@ -12,6 +11,10 @@ import '../../theme/tokens.dart';
 import '../auth_errors.dart';
 
 /// 表单顶部的一条错误/提示。不统一报“登录失败”，文案来自后端映射。
+///
+/// prism 没有内联提示条，这里用它的 [prism.PressSurface]（Card 的底层面）
+/// 承载 error/primary 容器色，圆角走超椭圆 token，不再自绘 BoxDecoration。
+/// 不用 Card 是因为它的 64dp 最小高度会把单行提示撑成一块卡片。
 class AuthErrorBanner extends StatelessWidget {
   const AuthErrorBanner(this.message, {super.key, this.tone = 'error'});
 
@@ -22,29 +25,30 @@ class AuthErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final isError = tone == 'error';
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: (isError ? scheme.error : scheme.primary).withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(AppRadii.sm),
-      ),
-      child: Text(
-        message,
-        style: prism.AppTextStyle.footnote
-            .of(context)
-            .copyWith(color: isError ? scheme.error : scheme.primary),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: prism.PressSurface(
+        fill: isError ? scheme.errorContainer : scheme.primaryContainer,
+        shape: prism.AppShape.all(prism.AppCorner.md),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        child: Text(
+          message,
+          style: prism.AppTextStyle.footnote.of(context).copyWith(
+            color: isError
+                ? scheme.onErrorContainer
+                : scheme.onPrimaryContainer,
+          ),
+        ),
       ),
     );
   }
 }
 
-/// 密码输入框：右侧眼睛切换明文。
-class PasswordField extends StatefulWidget {
+/// 密码输入框：prism 自己的密文框，右侧眼睛（含切换语义与提示）由它自带。
+class PasswordField extends StatelessWidget {
   const PasswordField({
     super.key,
     required this.controller,
@@ -63,31 +67,13 @@ class PasswordField extends StatefulWidget {
   final bool autofocus;
 
   @override
-  State<PasswordField> createState() => _PasswordFieldState();
-}
-
-class _PasswordFieldState extends State<PasswordField> {
-  bool _obscure = true;
-
-  @override
   Widget build(BuildContext context) {
-    return prism.TextField(
-      controller: widget.controller,
-      obscureText: _obscure,
-      autofocus: widget.autofocus,
-      textInputAction: widget.textInputAction,
-      onSubmitted: widget.onSubmitted,
-      decoration: prism.InputDecoration(
-        hintText: widget.hint,
-        errorText: widget.errorText,
-        suffixIcon: prism.IconButton(
-          onPressed: () => setState(() => _obscure = !_obscure),
-          icon: GlyphIcon(_obscure ? Glyphs.eye : Glyphs.eyeOff),
-          iconSize: 18,
-          tooltip: _obscure ? '显示密码' : '隐藏密码',
-          padding: EdgeInsets.zero,
-        ),
-      ),
+    return prism.SecretTextFormField(
+      controller: controller,
+      autofocus: autofocus,
+      textInputAction: textInputAction,
+      onFieldSubmitted: onSubmitted,
+      decoration: prism.InputDecoration(hintText: hint, errorText: errorText),
     );
   }
 }
@@ -171,17 +157,19 @@ class CaptchaInputState extends ConsumerState<CaptchaInput> {
             Semantics(
               button: true,
               label: '刷新图形验证码',
-              child: GestureDetector(
-                onTap: refresh,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadii.sm),
-                  child: SizedBox(
-                    width: 124,
-                    height: 46,
-                    child: _image != null
-                        ? Image.memory(_image!, fit: BoxFit.cover)
-                        : const prism.SkeletonPill(width: 124, height: 46),
-                  ),
+              child: prism.PressSurface(
+                fill: scheme.surfaceContainerHighest,
+                shape: prism.AppShape.all(prism.AppCorner.sm),
+                // 验证码是位图，按 prism 的超椭圆形状裁切，按压时整块压暗。
+                clipsChild: true,
+                look: prism.PressLook.tint,
+                onPressed: refresh,
+                child: SizedBox(
+                  width: 124,
+                  height: 48,
+                  child: _image != null
+                      ? Image.memory(_image!, fit: BoxFit.cover)
+                      : const prism.SkeletonPill(width: 124, height: 48),
                 ),
               ),
             ),

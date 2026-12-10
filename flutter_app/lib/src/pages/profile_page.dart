@@ -26,7 +26,6 @@ import 'edit_profile_page.dart';
 import 'lottery_page.dart';
 import 'notifications_page.dart';
 import 'page_bar.dart';
-import 'settings_page.dart';
 
 /// 「我的」tab：头像、昵称、简介、标签、邮箱与验证状态；头像可上传，资料可编辑。
 class ProfilePage extends ConsumerStatefulWidget {
@@ -75,11 +74,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   void _openEdit(User user) =>
       prism.BaseNavigator.push(context, EditProfilePage(user: user));
 
-  void _openSettings() => prism.BaseNavigator.push(
-    context,
-    SettingsPage(controller: widget.controller),
-  );
-
   void _openNotifications() =>
       prism.BaseNavigator.push(context, const NotificationsPage());
 
@@ -90,7 +84,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final scheme = prism.Theme.of(context).colorScheme;
     final user = ref.watch(authSessionProvider).user;
     final notificationUnread = ref.watch(notificationsProvider).unread;
-    if (user == null) return _GuestProfile(onSettings: _openSettings);
+    if (user == null) return const _GuestProfile();
     return PageBody(
       child: ListView(
         padding: EdgeInsets.fromLTRB(
@@ -106,20 +100,13 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             onAvatarTap: () => _pickAvatar(user),
           ),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: prism.TonalButton(
-                  label: '编辑资料',
-                  onPressed: () => _openEdit(user),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              prism.OutlinedButton(
-                onPressed: _openSettings,
-                child: const Text('设置'),
-              ),
-            ],
+          // 设置入口在顶栏右上角的齿轮（ShellPage），这里不再摆一个描边胶囊。
+          SizedBox(
+            width: double.infinity,
+            child: prism.TonalButton(
+              label: '编辑资料',
+              onPressed: () => _openEdit(user),
+            ),
           ),
           SettingsGroup(
             title: '常用',
@@ -153,11 +140,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             ],
           ),
           const prism.ListHeader(title: '简介'),
-          Text(
-            user.bio.trim().isEmpty ? '还没写简介，点「编辑资料」补一句。' : user.bio,
-            style: prism.AppTextStyle.callout
-                .of(context)
-                .copyWith(color: scheme.onSurface),
+          prism.Card(
+            inert: true,
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Text(
+              user.bio.trim().isEmpty ? '还没写简介，点「编辑资料」补一句。' : user.bio,
+              style: prism.AppTextStyle.callout
+                  .of(context)
+                  .copyWith(color: scheme.onSurface),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           SettingsGroup(
@@ -209,9 +200,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
 /// 「我的」tab 的游客态：说明能做什么、登录入口，以及本机设置（主题等）仍可用。
 class _GuestProfile extends ConsumerWidget {
-  const _GuestProfile({required this.onSettings});
-
-  final VoidCallback onSettings;
+  const _GuestProfile();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -229,18 +218,18 @@ class _GuestProfile extends ConsumerWidget {
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Row(
               children: [
-                Container(
-                  width: 88,
-                  height: 88,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHigh,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    CupertinoIcons.person_crop_circle,
-                    size: 44,
-                    color: scheme.onSurfaceVariant,
+                prism.Card(
+                  inert: true,
+                  shape: prism.AppShape.circle,
+                  fill: scheme.surfaceContainerHigh,
+                  padding: EdgeInsets.zero,
+                  child: SizedBox.square(
+                    dimension: 88,
+                    child: Icon(
+                      CupertinoIcons.person_crop_circle,
+                      size: 44,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md),
@@ -268,8 +257,7 @@ class _GuestProfile extends ConsumerWidget {
               onPressed: () => requireSignIn(context, ref, action: '进入个人页'),
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          prism.OutlinedButton(onPressed: onSettings, child: const Text('设置')),
+          // 设置入口在顶栏右上角的齿轮（ShellPage），这里不再摆一个描边胶囊。
           const SettingsGroup(
             title: '登录后可以',
             children: [
@@ -345,19 +333,20 @@ class _ProfileHeader extends StatelessWidget {
                     ),
                   ),
                   if (uploading)
-                    Container(
-                      width: 88,
-                      height: 88,
-                      decoration: BoxDecoration(
-                        color: scheme.scrim.withValues(alpha: .45),
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '上传中',
-                        style: prism.AppTextStyle.caption1
-                            .of(context)
-                            .copyWith(color: scheme.onPrimary),
+                    ClipOval(
+                      child: SizedBox.square(
+                        dimension: 88,
+                        child: ColoredBox(
+                          color: scheme.scrim.withValues(alpha: .45),
+                          child: Center(
+                            child: Text(
+                              '上传中',
+                              style: prism.AppTextStyle.caption1
+                                  .of(context)
+                                  .copyWith(color: scheme.onPrimary),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                 ],
