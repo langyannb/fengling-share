@@ -69,6 +69,7 @@ void main() {
     expect(page.list.single.lotteryCode, 'GY-1234');
     expect(page.total, 20);
     expect(page.unread, 3);
+    expect(page.unreadByType, {'lottery': 3});
     expect(requests.last.url.queryParameters['action'], 'notifications');
     expect(lastBody()['page'], 1);
     expect(lastBody()['page_size'], 20);

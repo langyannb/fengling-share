@@ -86,7 +86,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
         onRetry: controller.refresh,
       );
     }
-    final items = controller.items;
+    final items = [
+      for (final item in controller.items)
+        if (notificationVisible(item)) item,
+    ];
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.metrics.axis == Axis.vertical &&
@@ -106,7 +109,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
               hasScrollBody: false,
               child: EmptyState(
                 label: '还没有通知',
-                description: '系统消息、群聊提醒和中奖通知会出现在这里。',
+                description: '系统公告、账号审核和中奖通知会出现在这里。私聊与群聊消息直接在消息列表查看。',
               ),
             )
           else

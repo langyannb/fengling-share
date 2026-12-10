@@ -73,6 +73,8 @@ class KeepAliveReceiver : BroadcastReceiver() {
         } else {
             Log.i(TAG, "守护心跳: 服务健康")
         }
+        // 进程被冻结时 WS 一帧都收不到，这里补一次会话列表（前台由 Dart 补，原生会直接返回）
+        MessageService.requestCatchUp("守护心跳")
     }
 
     companion object {

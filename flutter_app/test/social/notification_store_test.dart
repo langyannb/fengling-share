@@ -5,15 +5,16 @@ import 'package:fengling_share/src/social/notification_store.dart';
 import 'package:fengling_share/src/social/social_providers.dart'
     show combinedUnread;
 
-AppNotification _n(int id, {bool isRead = false}) => AppNotification(
-  id: id,
-  title: '标题$id',
-  content: '正文$id',
-  type: 'system',
-  link: '',
-  isRead: isRead,
-  createdAt: '2026-12-06 10:00:00',
-);
+AppNotification _n(int id, {bool isRead = false, String type = 'system'}) =>
+    AppNotification(
+      id: id,
+      title: '标题$id',
+      content: '正文$id',
+      type: type,
+      link: '',
+      isRead: isRead,
+      createdAt: '2026-12-06 10:00:00',
+    );
 
 void main() {
   test('分页合并且按 id 去重，保持服务端顺序，满页有新项才继续翻', () {
@@ -110,5 +111,28 @@ void main() {
     );
     expect(lotteryCodeOf(title: '恭喜', content: '卡号：AB-999'), 'AB-999');
     expect(lotteryCodeOf(title: '', content: '这是一条普通通知'), '这是一条普通通知');
+  });
+
+  test('通知中心过滤私聊/群组，未读扣掉被过滤的类型', () {
+    final items = [
+      _n(1, type: 'pm'),
+      _n(2, type: 'social'),
+      _n(3, type: 'admin'),
+      _n(4, type: 'lottery'),
+    ];
+    expect(items.where(notificationVisible).map((item) => item.id), [3, 4]);
+    expect(
+      visibleNotificationUnread(
+        unread: 9,
+        byType: {'pm': 3, 'social': 2, 'admin': 4},
+      ),
+      4,
+      reason: '9 - 3 - 2',
+    );
+    expect(
+      visibleNotificationUnread(unread: 2, byType: {'pm': 5}),
+      0,
+      reason: '扣成负数要夹到 0',
+    );
   });
 }
