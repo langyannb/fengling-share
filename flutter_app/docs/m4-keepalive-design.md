@@ -419,3 +419,18 @@ auth_gate.dart
 
 副作用：只改 `flutter_app/**` 或文档的 push 不再跑旧工程构建（符合预期）；
 同时改两边时两条工作流都会跑。
+
+## 5. 后台补拉：冻结期间漏掉的消息（2026-12-11）
+
+真机（SEA-AL00 / Android 10）实测：进后台约 10 秒后进程被 ROM 冻结
+（PowerGenie `transition to: hibernation`），WS 一帧都收不到，`/ws` 也不重放历史，
+于是「消息到了但没有任何提示」。守护心跳每约 120 秒把进程唤醒一次，但只重连不够——
+断线窗口里的消息永远不会补。
+
+修法：`service/MessageCatchUp.kt` 在每次唤醒时（守护心跳 tick、以及 hello 之后）
+用 `pm_conversations` / `social_groups` 拉一次列表，和 `StreamCursor` 比大小，
+把每个会话/群**最新的一条**补成通知（通知 id 与实时分支相同，天然合并）。
+规则与实时分支一致：自己发的、免打扰、群系统消息、非成员都不弹；游标只增不减。
+前台不跑——那时 WS 是活的，Dart 的 `HttpCatchUpSource` 负责，原生别抢游标。
+
+纯决策在 `service/CatchUpRules.kt`，有 JVM 单测（CI 的 `:app:testDebugUnitTest` 会跑）。

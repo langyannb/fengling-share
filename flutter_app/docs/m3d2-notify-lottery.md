@@ -103,3 +103,10 @@ test/social/lottery_controller_test.dart
 ## CI
 
 见本批 push 后的 `gh run view <id>`；要求 analyze 0、test 全过、release APK。
+
+## 通知中心去噪（2026-12-11）
+
+列表只保留系统 / 审核 / 抽奖类；`pm` 与 `social`（群消息、@、群公告）在客户端过滤，
+未读数用服务端的 `unread_by_type` 扣掉这两类，避免「列表空着但红点还在」。
+`NotificationStore` 仍保留全部条目（分页、总数、翻页逻辑不变），过滤只发生在
+页面渲染与未读汇总；深链打开私聊/群聊的能力不受影响。
