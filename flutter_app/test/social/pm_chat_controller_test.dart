@@ -309,7 +309,7 @@ void main() {
     expect(controller.store.containsId(10), isFalse);
   });
 
-  test('WS 私聊撤回：conv_id 命中改「已撤回」，未知 id 与别的会话不崩', () async {
+  test('WS 私聊撤回：conv_id 命中从列表移除，未知 id 与别的会话不崩', () async {
     final controller = await build();
     await controller.load();
     final before = controller.store.entries.length;
@@ -320,27 +320,27 @@ void main() {
       controller.store.messages.firstWhere((m) => m.id == 4).isRecalled,
       isTrue,
     );
-    expect(controller.store.entries, hasLength(before));
+    expect(controller.store.entries, hasLength(before - 1));
 
     events.add(const RecallEvent(messageId: 999, convId: 42));
     events.add(const RecallEvent(messageId: 5, convId: 43));
     events.add(const RecallEvent(messageId: 5, groupId: 8));
     await flush();
     expect(controller.store.messages.where((m) => m.isRecalled), hasLength(1));
-    expect(controller.store.entries, hasLength(before));
+    expect(controller.store.entries, hasLength(before - 1));
   });
 
-  test('撤回：本地气泡变「已撤回」占位且不删行', () async {
+  test('撤回：这条从列表消失，不留「已撤回」占位', () async {
     final controller = await build();
     await controller.load();
     final error = await controller.recall(5);
     expect(error, isNull);
-    expect(controller.store.entries, hasLength(3));
-    final recalled = controller.store.entries
-        .firstWhere((entry) => entry.id == 5)
-        .message!;
-    expect(recalled.isRecalled, isTrue);
-    expect(recalled.content, isEmpty);
+    expect(controller.store.entries, hasLength(2));
+    expect(controller.store.entries.where((entry) => entry.id == 5), isEmpty);
+    expect(
+      controller.store.messages.firstWhere((m) => m.id == 5).isRecalled,
+      isTrue,
+    );
   });
 
   test('空会话：没有消息不算加载失败，pm_read 仍标记到最新', () async {
