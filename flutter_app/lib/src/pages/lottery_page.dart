@@ -125,7 +125,7 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
   }
 
   void _showCopiedBanner() {
-    prism.BannerHostState.maybeOf(
+    prism.BannerHost.maybeOf(
       context,
     )?.show('卡密已复制', level: prism.BannerLevel.success);
   }
@@ -554,7 +554,7 @@ class _ResultSheetState extends State<_ResultSheet> {
     if (code.isEmpty) return;
     await Clipboard.setData(ClipboardData(text: code));
     if (!mounted) return;
-    prism.BannerHostState.maybeOf(
+    prism.BannerHost.maybeOf(
       context,
     )?.show('卡密已复制', level: prism.BannerLevel.success);
     setState(() => _copied = true);
