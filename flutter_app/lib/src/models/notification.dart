@@ -1,6 +1,8 @@
 /// 通知模型（契约 `openapi/components/schemas/social.yaml#Notification`）。
 library;
 
+import 'dart:math' as math;
+
 /// `notify_public()` 的一行：系统 / 管理员 / 群聊 / 私聊 / 抽奖。
 class AppNotification {
   const AppNotification({
@@ -55,6 +57,7 @@ class NotificationPage {
     required this.list,
     required this.total,
     required this.unread,
+    this.unreadByType = const {},
     required this.page,
     required this.pageSize,
   });
@@ -62,6 +65,28 @@ class NotificationPage {
   final List<AppNotification> list;
   final int total;
   final int unread;
+
+  /// 未读按类型拆开（`{"pm": 2, "social": 5}`），用来扣掉通知中心不展示的类型。
+  final Map<String, int> unreadByType;
   final int page;
   final int pageSize;
+}
+
+/// 通知中心不展示的类型：私聊 / 群组消息由系统通知与聊天页承载，
+/// 列表只留系统公告、账号审核、抽奖这类需要回看的内容。
+const hiddenNotificationTypes = {'pm', 'social'};
+
+bool notificationVisible(AppNotification item) =>
+    !hiddenNotificationTypes.contains(item.type);
+
+/// 可见未读数：服务端总数扣掉被过滤类型的未读（结果不为负）。
+int visibleNotificationUnread({
+  required int unread,
+  required Map<String, int> byType,
+}) {
+  var hidden = 0;
+  for (final type in hiddenNotificationTypes) {
+    hidden += byType[type] ?? 0;
+  }
+  return math.max(0, unread - hidden);
 }

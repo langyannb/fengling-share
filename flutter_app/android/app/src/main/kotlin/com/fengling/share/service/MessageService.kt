@@ -27,6 +27,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -80,6 +81,13 @@ class MessageService : Service() {
 
     @Volatile
     private var lastFrameAt = 0L
+
+    /** 补拉在独立线程跑：不能占着 WS 读线程，也不能让 HTTP 卡住心跳。 */
+    private val catchUpExecutor: ExecutorService by lazy {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "fls-catchup").apply { isDaemon = true }
+        }
+    }
 
     /** 连续失败次数（收到 hello 归零）；只由连接线程读写。 */
     private var attempt = 0
@@ -176,6 +184,7 @@ class MessageService : Service() {
         socket = null
         worker?.interrupt()
         worker = null
+        runCatching { catchUpExecutor.shutdownNow() }
         if (instance === this) instance = null
         super.onDestroy()
         emitState("offline", 0)
@@ -434,6 +443,8 @@ class MessageService : Service() {
                 attempt = 0
                 emitState("connected", 0)
                 startHeartbeat(webSocket, conn, data?.optInt("heartbeat_sec", 15) ?: 15)
+                // 进程被冻结期间 /ws 不会重放历史：连上后补一次会话列表，把漏掉的消息补成通知
+                catchUpExecutor.execute { MessageCatchUp.pull(this, "连接建立") }
             }
 
             "pm" -> data?.let { StreamCursor.markPm(it.optInt("id", 0)) }
@@ -658,6 +669,15 @@ class MessageService : Service() {
         fun send(frame: JSONObject): Boolean {
             val s = instance ?: return false
             return s.write(frame)
+        }
+
+        /**
+         * 守护心跳用：把一次补拉排进服务的线程池。
+         * 服务不在跑就什么都不做——它被拉起后会走 hello 分支补。
+         */
+        fun requestCatchUp(reason: String) {
+            val s = instance ?: return
+            s.catchUpExecutor.execute { MessageCatchUp.pull(s, reason) }
         }
 
         /**

@@ -475,9 +475,19 @@ NotificationPage parseNotificationPage(Map<String, dynamic> json) =>
       ],
       total: JsonConvert.intOr(json['total']),
       unread: JsonConvert.intOr(json['unread']),
+      unreadByType: _intMap(json['unread_by_type']),
       page: JsonConvert.intOr(json['page'], 1),
       pageSize: JsonConvert.intOr(json['page_size'], 20),
     );
+
+/// `{"pm": 2, "social": 5}`；不是对象就当空（旧服务端没有这个字段）。
+Map<String, int> _intMap(Object? value) {
+  final map = JsonConvert.asMap(value);
+  if (map == null) return const {};
+  return {
+    for (final entry in map.entries) entry.key: JsonConvert.intOr(entry.value),
+  };
+}
 
 LotteryWindowState? parseLotteryWindow(Object? value) {
   final json = JsonConvert.asMap(value);

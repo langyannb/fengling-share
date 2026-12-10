@@ -24,6 +24,9 @@ class NotificationsController extends ChangeNotifier {
   int _page = 0;
   bool _disposed = false;
 
+  /// 服务端未读里被通知中心过滤掉的那部分（`pm` + `social`），标已读时要扣回来。
+  int _hiddenUnread = 0;
+
   List<AppNotification> get items => store.items;
 
   int get unread => store.unread;
@@ -38,10 +41,17 @@ class NotificationsController extends ChangeNotifier {
     try {
       final page = await _api.notifications(page: 1, pageSize: pageSize);
       if (_disposed) return;
+      _hiddenUnread = page.unread - visibleNotificationUnread(
+        unread: page.unread,
+        byType: page.unreadByType,
+      );
       store.replace(
         page.list,
         total: page.total,
-        unread: page.unread,
+        unread: visibleNotificationUnread(
+          unread: page.unread,
+          byType: page.unreadByType,
+        ),
         pageSize: pageSize,
       );
       _page = 1;
@@ -64,10 +74,17 @@ class NotificationsController extends ChangeNotifier {
         pageSize: pageSize,
       );
       if (_disposed) return;
+      _hiddenUnread = page.unread - visibleNotificationUnread(
+        unread: page.unread,
+        byType: page.unreadByType,
+      );
       store.mergePage(
         page.list,
         total: page.total,
-        unread: page.unread,
+        unread: visibleNotificationUnread(
+          unread: page.unread,
+          byType: page.unreadByType,
+        ),
         pageSize: pageSize,
       );
       _page++;
@@ -86,7 +103,7 @@ class NotificationsController extends ChangeNotifier {
     try {
       final remaining = await _api.notificationRead(id: id);
       store.markRead(id);
-      store.applyServerUnread(remaining);
+      store.applyServerUnread(remaining - _hiddenUnread);
       _notify();
       return true;
     } catch (_) {
@@ -99,7 +116,7 @@ class NotificationsController extends ChangeNotifier {
     try {
       final remaining = await _api.notificationRead(all: true);
       store.markAllRead();
-      store.applyServerUnread(remaining);
+      store.applyServerUnread(remaining - _hiddenUnread);
       _notify();
       return true;
     } catch (_) {
