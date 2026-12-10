@@ -210,6 +210,21 @@ class FenglingApi {
     return url;
   }
 
+  /// 邮箱验证码找回密码（无需登录）：先 `sendCode(purpose: 'reset')`。
+  /// 成功后服务端删掉该用户全部会话（所有设备重新登录），data 为 null。
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) => _client.none(
+    'reset_password',
+    params: {
+      'email': email.trim(),
+      'code': code.trim(),
+      'new_password': newPassword,
+    },
+  );
+
   /// 修改密码（校验原密码）；成功 data 为 null。
   Future<void> changePassword({
     required String oldPassword,

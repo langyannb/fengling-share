@@ -95,6 +95,20 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             if (user != null) ...[_AccountCard(user: user)],
+            // 下载中心是高频入口，从「存储与下载」提到第一组，一眼能看到。
+            SettingsGroup(
+              title: '常用',
+              children: [
+                SettingsRow(
+                  icon: CupertinoIcons.arrow_down_circle,
+                  title: '下载中心',
+                  onTap: () => prism.BaseNavigator.push(
+                    context,
+                    const DownloadCenterPage(),
+                  ),
+                ),
+              ],
+            ),
             SettingsGroup(
               title: '账号与安全',
               children: [
@@ -154,17 +168,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             SettingsGroup(
               title: '存储与下载',
-              children: [
-                const StorageSection(),
-                SettingsRow(
-                  icon: CupertinoIcons.arrow_down_circle,
-                  title: '下载中心',
-                  onTap: () => prism.BaseNavigator.push(
-                    context,
-                    const DownloadCenterPage(),
-                  ),
-                ),
-              ],
+              children: const [StorageSection()],
             ),
             SettingsGroup(
               title: '关于',

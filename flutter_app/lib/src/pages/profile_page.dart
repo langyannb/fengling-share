@@ -21,6 +21,7 @@ import '../models/user.dart';
 import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
+import 'download_center_page.dart';
 import 'edit_profile_page.dart';
 import 'lottery_page.dart';
 import 'notifications_page.dart';
@@ -117,6 +118,19 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
               prism.OutlinedButton(
                 onPressed: _openSettings,
                 child: const Text('设置'),
+              ),
+            ],
+          ),
+          SettingsGroup(
+            title: '常用',
+            children: [
+              SettingsRow(
+                icon: CupertinoIcons.arrow_down_circle,
+                title: '下载中心',
+                onTap: () => prism.BaseNavigator.push(
+                  context,
+                  const DownloadCenterPage(),
+                ),
               ),
             ],
           ),
