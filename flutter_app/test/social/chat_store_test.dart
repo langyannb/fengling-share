@@ -65,10 +65,12 @@ void main() {
       expect(recalled.id, 5);
       expect(recalled.isRecalled, isTrue);
       expect(recalled.content, '要被撤回');
-      expect(store.entries, hasLength(2));
+      // 撤回的消息从列表消失，但仍留在 messages 里（已读游标不倒退）。
+      expect(store.entries, hasLength(1));
+      expect(store.maxId, 6);
 
       expect(store.markRecalled(999), isFalse);
-      expect(store.entries, hasLength(2));
+      expect(store.entries, hasLength(1));
     });
 
     test('分页加载更早与 WS 新消息互不覆盖', () {
@@ -139,14 +141,13 @@ void main() {
   });
 
   group('撤回与工具', () {
-    test('撤回不清行，内容清空并标记 isRecalled', () {
+    test('撤回后从列表移除，不留占位气泡，但保留 maxId', () {
       final store = ChatStore();
       store.merge([message(1, content: '原文'), message(2)]);
       expect(store.recall(1), isTrue);
-      expect(store.entries, hasLength(2));
-      final recalled = store.messages.first;
-      expect(recalled.isRecalled, isTrue);
-      expect(recalled.content, isEmpty);
+      expect(store.entries.map((e) => e.id), [2]);
+      expect(store.messages.first.isRecalled, isTrue);
+      expect(store.maxId, 2);
     });
 
     test('client_msg_id 非空且不超过 64 字符', () {

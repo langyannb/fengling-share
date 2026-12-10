@@ -32,6 +32,7 @@ class ChatMessageRow extends StatelessWidget {
     this.highlighted = false,
     this.menuBuilder,
     this.onQuoteTap,
+    this.onReply,
   });
 
   final ChatEntry entry;
@@ -58,6 +59,9 @@ class ChatMessageRow extends StatelessWidget {
 
   /// 点引用块：跳到被引用的原消息。
   final void Function(int messageId)? onQuoteTap;
+
+  /// 向右拖动这条消息时引用它；私聊不传，就没有这个手势。
+  final VoidCallback? onReply;
 
   @override
   Widget build(BuildContext context) {
@@ -162,6 +166,14 @@ class ChatMessageRow extends StatelessWidget {
     // 群聊走统一长按菜单；私聊不传 menuBuilder，保留气泡自带的撤回长按。
     if (menuBuilder != null) {
       body = prism.ContextMenuRegion(menuBuilder: menuBuilder!, child: body);
+    }
+    final reply = onReply;
+    if (reply != null && message != null && !message.isRecalled) {
+      body = _ReplySwipe(
+        key: ValueKey(entry.id > 0 ? 'reply-${entry.id}' : entry.clientMsgId),
+        onReply: reply,
+        child: body,
+      );
     }
 
     final column = Column(
@@ -437,6 +449,40 @@ class ChatMessageRow extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// 向右拖动引用（Telegram 手势）：越过 22% 宽度松手触发，没到就回弹。
+///
+/// 阈值、拖动位移和回弹动画都用 [Dismissible]，不自己写拖动状态机；
+/// `confirmDismiss` 永远返回 false，所以消息不会被移出列表。
+class _ReplySwipe extends StatelessWidget {
+  const _ReplySwipe({super.key, required this.onReply, required this.child});
+
+  final VoidCallback onReply;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Dismissible(
+      key: const ValueKey('reply'),
+      direction: DismissDirection.startToEnd,
+      dismissThresholds: const {DismissDirection.startToEnd: 0.22},
+      movementDuration: AppMotion.exit,
+      background: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: AppSpacing.xs),
+          child: Icon(CupertinoIcons.reply, size: 20, color: scheme.primary),
+        ),
+      ),
+      confirmDismiss: (_) async {
+        onReply();
+        return false;
+      },
+      child: child,
     );
   }
 }

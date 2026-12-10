@@ -313,7 +313,7 @@ void main() {
     expect(controller.store.containsId(10), isFalse);
   });
 
-  test('WS 撤回：当前群标记为已撤回，未知 id 与别的群忽略', () async {
+  test('WS 撤回：当前群从列表移除，未知 id 与别的群忽略', () async {
     controller = await build();
     await controller.load();
     final before = controller.store.entries.length;
@@ -326,13 +326,13 @@ void main() {
       controller.store.messages.firstWhere((m) => m.id == 4).isRecalled,
       isTrue,
     );
-    expect(controller.store.entries, hasLength(before));
+    expect(controller.store.entries, hasLength(before - 1));
 
     events.add(const RecallEvent(messageId: 999, groupId: _groupId));
     events.add(const RecallEvent(messageId: 5, groupId: 99));
     await flush();
     expect(controller.store.messages.where((m) => m.isRecalled), hasLength(1));
-    expect(controller.store.entries, hasLength(before));
+    expect(controller.store.entries, hasLength(before - 1));
   });
 
   test('连线状态：重连时显示提示条，恢复后消失', () async {
@@ -352,16 +352,16 @@ void main() {
     expect(controller.showOfflineBanner, isFalse);
   });
 
-  test('撤回：本地气泡变「已撤回」占位且不删行', () async {
+  test('撤回：这条从列表消失，不留「已撤回」占位', () async {
     controller = await build();
     await controller.load();
     final error = await controller.recall(5);
     expect(error, isNull);
-    expect(controller.store.entries, hasLength(3));
-    final recalled = controller.store.entries
-        .firstWhere((entry) => entry.id == 5)
-        .message!;
-    expect(recalled.isRecalled, isTrue);
-    expect(recalled.content, isEmpty);
+    expect(controller.store.entries, hasLength(2));
+    expect(controller.store.entries.where((entry) => entry.id == 5), isEmpty);
+    expect(
+      controller.store.messages.firstWhere((m) => m.id == 5).isRecalled,
+      isTrue,
+    );
   });
 }

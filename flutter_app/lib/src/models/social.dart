@@ -150,7 +150,7 @@ class SocialMessage {
       ? '[视频]'
       : '';
 
-  /// 实时撤回只改撤回位，保留原消息（不删行，避免列表跳动）。
+  /// 实时撤回只改撤回位；列表（ChatStore.entries）据此把这条从列表里滤掉。
   SocialMessage copyWith({bool? isRecalled}) => SocialMessage(
         id: id,
         groupId: groupId,

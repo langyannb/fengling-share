@@ -133,8 +133,13 @@ class ChatStore {
   final List<PendingMessage> _pending = [];
   int _seq = 0;
 
+  /// 列表里要画的行。撤回的消息不进列表（Telegram 语义：整条消失，不留占位），
+  /// 但仍留在 [_sent] 里，[maxId] 才不会倒退、已读游标不会回退。
   List<ChatEntry> get entries {
-    final sent = _sent.values.toList()..sort((a, b) => a.id.compareTo(b.id));
+    final sent = _sent.values
+        .where((message) => !message.isRecalled)
+        .toList()
+      ..sort((a, b) => a.id.compareTo(b.id));
     final pending = [..._pending]..sort((a, b) => a.seq.compareTo(b.seq));
     return [
       for (final message in sent) ChatEntry.sent(message),
@@ -297,35 +302,8 @@ class ChatStore {
     return true;
   }
 
-  /// 撤回后不删行：把内容清空、标记 is_recalled，列表不跳动。
-  bool recall(int id) {
-    final message = _sent[id];
-    if (message == null) return false;
-    _sent[id] = SocialMessage(
-      id: message.id,
-      groupId: message.groupId,
-      userId: message.userId,
-      nickname: message.nickname,
-      avatar: message.avatar,
-      msgType: message.msgType,
-      content: '',
-      image: '',
-      imageW: 0,
-      imageH: 0,
-      video: '',
-      videoW: 0,
-      videoH: 0,
-      videoDuration: 0,
-      at: const [],
-      quoteId: message.quoteId,
-      quoteNickname: '',
-      quoteContent: '',
-      isRecalled: true,
-      createdAt: message.createdAt,
-      timeText: message.timeText,
-    );
-    return true;
-  }
+  /// 撤回：把内容清空并标记 is_recalled；列表（[entries]）里这条随之消失。
+  bool recall(int id) => markRecalled(id);
 }
 
 /// `client_msg_id`：≤64 字符，时间 + 随机后缀，重试时保持不变。
