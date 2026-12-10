@@ -136,14 +136,6 @@ void main() {
       expect(installGuideFor(''), isNull);
     });
 
-    test('详情页 pan_type 只对确认过包名的 UC 做安装引导', () {
-      expect(installGuideForPanType('uc'), isNotNull);
-      expect(installGuideForPanType(' UC '), isNotNull);
-      for (final pan in ['quark', 'lanzou', 'baidu', '123pan', '']) {
-        expect(installGuideForPanType(pan), isNull, reason: pan);
-      }
-    });
-
     test('弹窗地址只显示真域名，自定义 scheme 的 authority 不算', () {
       expect(externalLinkHost('https://www.pan.example.test/s/x'), 'pan.example.test');
       expect(externalLinkHost('http://pan.example.test/s/x'), 'pan.example.test');

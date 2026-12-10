@@ -338,11 +338,6 @@ ExternalAppInstall? installGuideFor(String url) => switch (schemeOf(url)) {
   _ => null,
 };
 
-/// 详情页的 `pan_type` 对应的安装引导：点网盘链接时就能提前判断，
-/// 不用等 UC 分享页加载完再跳 `uclink://`。其它网盘没有确认过包名，不猜。
-ExternalAppInstall? installGuideForPanType(String panType) =>
-    panType.trim().toLowerCase() == 'uc' ? ucBrowserInstall : null;
-
 /// 系统返回能做的两件事，按网页有没有历史选。
 ///
 /// 上一轮做过「返回一律关浏览器」，被用户推翻了：返回键在网页里应该先退网页，
