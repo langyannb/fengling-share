@@ -139,6 +139,23 @@ void main() {
     });
   });
 
+  test('reset_password：email/code/new_password 三字段 POST', () async {
+    final api = await apiWith({'reset_password': null});
+
+    await api.resetPassword(
+      email: ' a@b.com ',
+      code: '012345',
+      newPassword: 'newpass',
+    );
+
+    expect(requests.single.method, 'POST');
+    expect(bodyOf(requests.single), {
+      'email': 'a@b.com',
+      'code': '012345',
+      'new_password': 'newpass',
+    });
+  });
+
   test('email_verify_send：省略 email 时不提交 email 字段', () async {
     final api = await apiWith({
       'email_verify_send': {'ok': true, 'email': 'a@b.com', 'expires_in': 300},

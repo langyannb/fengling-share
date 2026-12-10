@@ -8,8 +8,8 @@ import '../auth/auth_providers.dart';
 import '../auth/auth_validators.dart';
 import '../auth/widgets/auth_ui.dart';
 import '../browse/browse_providers.dart';
-import '../browse/widgets/dialogs.dart';
 import '../theme/tokens.dart';
+import 'forgot_password_page.dart';
 import 'page_bar.dart';
 import 'register_page.dart';
 
@@ -69,14 +69,19 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void _openRegister() =>
       prism.BaseNavigator.push(context, const RegisterPage());
 
-  Future<void> _forgotPassword() => showMessage(
-    context,
-    title: '找回密码',
-    message:
-        '服务端目前没有未登录重置密码的接口（reset_password 不存在）。'
-        '请在已登录的设备上到「我的 → 设置 → 账号安全」验证邮箱后修改密码，'
-        '或联系管理员处理。',
-  );
+  Future<void> _forgotPassword() async {
+    // 重置成功会把邮箱带回来，直接填进账号框，省一次输入。
+    final email = await prism.BaseNavigator.push<String>(
+      context,
+      const ForgotPasswordPage(),
+    );
+    if (!mounted || email == null || email.isEmpty) return;
+    setState(() {
+      _account.text = email;
+      _submitted = false;
+      _error = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
