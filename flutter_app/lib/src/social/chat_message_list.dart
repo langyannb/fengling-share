@@ -97,10 +97,10 @@ class ChatMessageListState extends State<ChatMessageList> {
   }
 
   @override
-  void didUpdateWidget(ChatMessageList old) {
-    super.didUpdateWidget(old);
-    if (old.chat != widget.chat) {
-      old.chat.removeListener(_onChatChanged);
+  void didUpdateWidget(ChatMessageList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chat != widget.chat) {
+      oldWidget.chat.removeListener(_onChatChanged);
       widget.chat.addListener(_onChatChanged);
     }
   }

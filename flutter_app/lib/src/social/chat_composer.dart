@@ -59,7 +59,7 @@ class ChatComposer extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (header != null) header,
+            ?header,
             if (quote != null)
               _QuoteBar(
                 quote: quote,
