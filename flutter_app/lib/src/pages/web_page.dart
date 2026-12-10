@@ -9,6 +9,9 @@ import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+// 只用它的 webViewIdentifier（native WebView 的句柄，见 WebViewBridge.kt）。
+// ignore: depend_on_referenced_packages
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../browser/browser_rules.dart';
 import '../browse/widgets/dialogs.dart';
@@ -21,16 +24,17 @@ import 'page_bar.dart';
 
 /// 内置浏览器：网盘地址在 App 内打开，非 http(s) 交系统，文件默认进下载中心。
 ///
-/// 「能不能下」不再靠后缀白名单：后缀命中常见类型直接下；后缀不明的先发 HEAD
-/// 看 `Content-Type`，不是 HTML 就当文件（[BrowserLinkKind.probe]）。超时或
-/// 判不了就照网页加载，顶栏「下载此页」是兜底入口（图片直开时就是存图）。
-/// 只有安装包弹确认，其它文件直接入队。
+/// 下载判定分两层：后缀命中常见类型（[downloadEndings]）直接入队；其余交给原生
+/// 的 `DownloadListener`（见 `WebViewBridge.kt`）——蓝奏云这类网盘的下载按钮是
+/// JS 触发的 `window.open` / 隐藏 iframe，Flutter 的 `onNavigationRequest` 根本
+/// 看不到。原生那边还能带上网盘要的 Cookie / Referer / Content-Disposition。
+/// 顶栏「下载此页」是兜底入口（图片直开时就是存图）。只有安装包弹确认。
 ///
 /// 系统返回（[backActionOf]）：网页还有上一级就退网页，没有才关掉浏览器回原页；
 /// 左上角 × 是关闭按钮，直接关，不参与网页历史。
 ///
-/// shortcut: webview_flutter 没有 DownloadListener，下载意图只能靠 URL 后缀加
-/// 一次 HEAD 探类型；HEAD 也说不清的那种（分块/流式响应）走顶栏「下载此页」。
+/// shortcut: webview_flutter 没有 DownloadListener，这里用原生桥
+/// （`WebViewBridge.kt`）补上；桥没起来时（非 Android）只剩 URL 后缀这条。
 class WebPage extends ConsumerStatefulWidget {
   const WebPage({super.key, required this.url, this.password = '', this.title});
 
@@ -75,9 +79,17 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 探测用的 UA：和 WebView 现在这份一致，网盘才不会给残缺的 HEAD 响应。
   String? _userAgent;
 
-  /// 页面的第一次导航：入口地址是用户点进来的那个（网盘分享页），不探类型——
-  /// 探测最坏要等 2 秒，把它加在每次打开浏览器上不值；直链文件走「下载此页」。
-  bool _firstNavigation = true;
+  /// 原生侧（WebViewBridge.kt）握着的那个 WebView 的 id；页面切换后旧的
+  /// stop / clearHistory 靠它作废，不会打到新页面上。
+  int? _webViewId;
+
+  /// 入口文档画完之后清一次 WebView 历史：蓝奏云的入口会先 302 到另一个域名，
+  /// 那一条重定向会留在历史里，返回键第一次只会退到它并立刻被转回来 ——
+  /// 用户看到的就是「返回一次没反应，返回两次才退出」。
+  bool _historyCleared = false;
+
+  /// 内置浏览器的原生通道：WebView 设置 / 历史 / 下载都走它。
+  static const _webViewChannel = MethodChannel('fengling/webview');
 
   /// 主文档多久没画完就当卡住。WebView 卡在重定向链 / 渲染进程挂掉时不会
   /// 报 `onWebResourceError`，没有这个看门狗就只剩一个转不完的圈。
@@ -128,6 +140,10 @@ class _WebPageState extends ConsumerState<WebPage> {
                 _chrome = _chrome.restarted().copyWith(progress: 100);
               }
             });
+            if (!_historyCleared && !_loadFailed) {
+              _historyCleared = true;
+              unawaited(_clearHistory());
+            }
             final title = await _controller.getTitle().timeout(
               const Duration(seconds: 3),
               onTimeout: () => null,
@@ -157,12 +173,25 @@ class _WebPageState extends ConsumerState<WebPage> {
           onNavigationRequest: _onNavigation,
         ),
       );
-    _load();
+    _webViewChannel.setMethodCallHandler(_onNativeCall);
+    // 平台视图要先真正进树、量出尺寸再加载：WebView 在 0 尺寸下开始加载时，
+    // html/body 的百分比高度会解析成 0，DOM 有内容却整页空白，刷新也还是这套
+    // 塌陷布局（旧版 Kotlin 踩过，见 WebViewBridge.kt 注释）。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
   @override
   void dispose() {
     _disarmLoadWatchdog();
+    _webViewChannel.setMethodCallHandler(null);
+    // 离开就停掉加载：上一次的 WebView 还在跑重定向时再打开同一链接，两个实例
+    // 会互相抢着加载，第二次进去就是白屏。
+    final id = _webViewId;
+    if (id != null) {
+      _webViewChannel
+          .invokeMethod<void>('stop', {'id': id})
+          .catchError((Object _) {});
+    }
     super.dispose();
   }
 
@@ -186,7 +215,10 @@ class _WebPageState extends ConsumerState<WebPage> {
   ///
   /// UA 那一步在个别机型上会一直等平台通道（WebView 还没建好时），所以整段
   /// 带超时：拿不到就照系统 UA 加载，绝不让它挡住第一次导航。
-  Future<void> _load() async {
+  Future<void> _start() async {
+    if (!mounted) return;
+    await _attachNative();
+    if (!mounted) return;
     _armLoadWatchdog();
     await _normalizeUserAgent();
     if (!mounted) return;
@@ -195,6 +227,86 @@ class _WebPageState extends ConsumerState<WebPage> {
     } catch (_) {
       _fail('链接格式不对，打不开这个页面');
     }
+  }
+
+  /// 把 WebView 交给原生侧调参并挂上 DownloadListener。
+  ///
+  /// 拿不到 native WebView（非 Android、插件没起来）就跳过：Flutter 侧的功能
+  /// 都还在，只是少了浏览器级设置和 JS 触发的下载。
+  Future<void> _attachNative() async {
+    final platform = _controller.platform;
+    if (platform is! AndroidWebViewController) return;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        final id = platform.webViewIdentifier;
+        final ok = await _webViewChannel.invokeMethod<bool>('attach', {'id': id});
+        if (ok == true) {
+          _webViewId = id;
+          return;
+        }
+      } catch (_) {
+        // 插件还没把实例交给 native，重试一次就够。
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!mounted) return;
+    }
+  }
+
+  /// 入口文档画完就清掉重定向留下的历史条目，返回键才不会先「原地退一次」。
+  Future<void> _clearHistory() async {
+    final id = _webViewId;
+    if (id == null) return;
+    try {
+      await _webViewChannel.invokeMethod<void>('clearHistory', {'id': id});
+    } catch (_) {
+      // 清不掉只是返回多一层，不影响页面。
+    }
+    if (mounted) unawaited(_syncChrome());
+  }
+
+  /// 原生 DownloadListener 报上来的下载：蓝奏云这类 JS 触发的下载只有它接得住。
+  Future<void> _onNativeCall(MethodCall call) async {
+    if (call.method != 'download') return;
+    final raw = call.arguments;
+    if (raw is! Map) return;
+    await _handleNativeDownload(Map<Object?, Object?>.from(raw));
+  }
+
+  Future<void> _handleNativeDownload(Map<Object?, Object?> args) async {
+    if (!mounted) return;
+    final url = '${args['url'] ?? ''}'.trim();
+    if (!url.startsWith('http')) return;
+    final mime = '${args['mimeType'] ?? ''}';
+    final disposition = '${args['contentDisposition'] ?? ''}';
+    final referer = '${args['referer'] ?? ''}'.trim();
+    final installable = isInstallableFile(url: url, mimeType: mime);
+    if (installable) {
+      final ok = await confirmDialog(
+        context,
+        title: '下载安装包？',
+        message: '这个链接是安装包，将加入下载中心。\n\n$url',
+        confirmLabel: '下载',
+      );
+      if (!ok || !mounted) return;
+    }
+    await _downloadToCenter(
+      url,
+      fileName: downloadFileNameOf(
+        url,
+        disposition: disposition,
+        mimeType: mime,
+        fallback: installable ? 'download.apk' : 'download',
+      ),
+      mimeType: mime,
+      referer: referer.isEmpty ? _url : referer,
+      cookie: '${args['cookie'] ?? ''}',
+      userAgent: '${args['userAgent'] ?? ''}',
+      doneHint: installable
+          ? '安装包在后台下载，完成后在下载中心点「安装」。'
+          : '文件在后台下载，完成后在下载中心查看。',
+      // 网盘下载没有系统进度条，直接把下载中心推出来，点了就能看到条目。
+      openCenter: true,
+    );
   }
 
   @override
@@ -267,33 +379,15 @@ class _WebPageState extends ConsumerState<WebPage> {
   Future<NavigationDecision> _onNavigation(NavigationRequest request) async {
     if (!request.isMainFrame) return NavigationDecision.navigate;
     final link = classifyLink(request.url);
-    final first = _firstNavigation;
-    _firstNavigation = false;
     switch (link.kind) {
       case BrowserLinkKind.navigate:
         return NavigationDecision.navigate;
 
       case BrowserLinkKind.probe:
-        // 入口页不探：它本来就是用户点进来的页面，探测只会拖慢打开速度。
-        if (first) return NavigationDecision.navigate;
-        final head = await _probe(request.url);
-        if (!mounted) return NavigationDecision.navigate;
-        if (headIntentOf(
-              statusCode: head?.statusCode,
-              contentType: head?.contentType,
-            ) !=
-            ProbeIntent.download) {
-          return NavigationDecision.navigate;
-        }
-        await _saveFile(
-          request.url,
-          head: head,
-          installable: isInstallableFile(
-            url: request.url,
-            mimeType: head?.contentType,
-          ),
-        );
-        return NavigationDecision.prevent;
+        // 后缀不明就照网页加载：真文件由原生 DownloadListener 接住（它带得上
+        // Cookie / Referer / Content-Disposition，比这里发一次 HEAD 猜准得多），
+        // 在这儿发 HEAD 只会给每次重定向白加 2 秒。
+        return NavigationDecision.navigate;
 
       case BrowserLinkKind.apk:
         await _saveFile(request.url, installable: true);
@@ -486,6 +580,8 @@ class _WebPageState extends ConsumerState<WebPage> {
     String mimeType = '',
     required String doneHint,
     bool openCenter = true,
+    String cookie = '',
+    String userAgent = '',
   }) async {
     try {
       await ref
@@ -497,6 +593,8 @@ class _WebPageState extends ConsumerState<WebPage> {
             title: _pageTitle ?? widget.title ?? '',
             // 网盘防盗链要 Referer，用当前页面地址。
             referer: _url,
+            cookie: cookie,
+            userAgent: userAgent,
           );
       if (!mounted) return;
       await showMessage(context, title: '已加入下载中心', message: doneHint);
@@ -555,6 +653,10 @@ class _WebPageState extends ConsumerState<WebPage> {
   ///
   /// 历史每次现问，不看 [_chrome] 的缓存值——网盘页在页面内跳转不换文档，
   /// 缓存值停在加载完成那一刻。
+  ///
+  /// 平台通道也会卡（WebView 渲染进程挂掉时 `canGoBack` 可能一直不回）：等
+  /// 1.2 秒拿不到答案就当没有历史，直接把浏览器关掉。以前这里没有超时，
+  /// 一次挂住就永久占着 [_handlingBack]，返回键从此全是死的。
   Future<void> _handleBack() async {
     // 问历史要过一次平台通道：这期间再来一次返回不再排一次队，免得连环退。
     if (_handlingBack) return;
@@ -562,16 +664,18 @@ class _WebPageState extends ConsumerState<WebPage> {
     try {
       var canGoBack = false;
       try {
-        canGoBack = await _controller.canGoBack();
+        canGoBack = await _controller.canGoBack().timeout(
+          const Duration(milliseconds: 1200),
+        );
       } catch (_) {
         canGoBack = false;
       }
+      if (!mounted) return;
       if (backActionOf(canGoBack: canGoBack, failed: _chrome.failed) ==
           BrowserBackAction.goBackInPage) {
         await _controller.goBack();
         return;
       }
-      if (!mounted) return;
       Navigator.of(context).pop();
     } finally {
       _handlingBack = false;

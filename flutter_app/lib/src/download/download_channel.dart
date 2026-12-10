@@ -46,6 +46,8 @@ abstract class DownloadPlatform {
     String mimeType = '',
     String title = '',
     String referer = '',
+    String cookie = '',
+    String userAgent = '',
   });
 
   Future<void> cancel(int id);
@@ -98,6 +100,8 @@ class MethodChannelDownloadPlatform implements DownloadPlatform {
     String mimeType = '',
     String title = '',
     String referer = '',
+    String cookie = '',
+    String userAgent = '',
   }) async {
     final id = await _invoke('enqueue', {
       'url': url,
@@ -105,6 +109,8 @@ class MethodChannelDownloadPlatform implements DownloadPlatform {
       'mimeType': mimeType,
       'title': title,
       'referer': referer,
+      'cookie': cookie,
+      'userAgent': userAgent,
     });
     final value = id is int ? id : int.tryParse('$id') ?? 0;
     if (value <= 0) throw const DownloadException('下载任务没有创建成功');

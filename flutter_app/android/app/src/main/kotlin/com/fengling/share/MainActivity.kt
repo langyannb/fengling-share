@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
     private var downloadBridge: DownloadBridge? = null
     private var realtimeBridge: RealtimeBridge? = null
     private var mediaBridge: MediaBridge? = null
+    private var webViewBridge: WebViewBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -30,6 +31,9 @@ class MainActivity : FlutterActivity() {
 
         // 群聊视频首帧封面：MediaMetadataRetriever 抽帧 + 磁盘缓存。
         mediaBridge = MediaBridge(this).also { it.register(flutterEngine) }
+
+        // 内置浏览器：补 webview_flutter 够不着的 WebView 设置与 DownloadListener。
+        webViewBridge = WebViewBridge(this, flutterEngine).also { it.register() }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fengling/capability")
             .setMethodCallHandler { call, result ->
@@ -100,6 +104,8 @@ class MainActivity : FlutterActivity() {
         realtimeBridge = null
         mediaBridge?.dispose()
         mediaBridge = null
+        webViewBridge?.dispose()
+        webViewBridge = null
         super.onDestroy()
     }
 

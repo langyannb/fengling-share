@@ -90,6 +90,8 @@ class DownloadController extends ChangeNotifier {
     String mimeType = '',
     String title = '',
     String referer = '',
+    String cookie = '',
+    String userAgent = '',
   }) async {
     final id = await _platform.enqueue(
       url: url,
@@ -97,6 +99,8 @@ class DownloadController extends ChangeNotifier {
       mimeType: mimeType,
       title: title,
       referer: referer,
+      cookie: cookie,
+      userAgent: userAgent,
     );
     await refresh(silent: true);
     return id;
