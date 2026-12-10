@@ -143,11 +143,15 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           prism.Card(
             inert: true,
             padding: const EdgeInsets.all(AppSpacing.md),
-            child: Text(
-              user.bio.trim().isEmpty ? '还没写简介，点「编辑资料」补一句。' : user.bio,
-              style: prism.AppTextStyle.callout
-                  .of(context)
-                  .copyWith(color: scheme.onSurface),
+            // Card 会把单个子件居中，简介要占满整行才左对齐。
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(
+                user.bio.trim().isEmpty ? '还没写简介，点「编辑资料」补一句。' : user.bio,
+                style: prism.AppTextStyle.callout
+                    .of(context)
+                    .copyWith(color: scheme.onSurface),
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.md),
