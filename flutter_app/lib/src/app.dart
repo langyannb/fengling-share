@@ -40,7 +40,8 @@ class FenglingApp extends StatelessWidget {
           builder: (context, child) {
             final size = MediaQuery.sizeOf(context);
             final media = MediaQuery.of(context);
-            final animationsOff = media.disableAnimations;
+            final animationsOff =
+                media.disableAnimations || !controller.state.animationsEnabled;
             // prism 的 CardPageRoute 本身不读 disableAnimations；关动画时把
             // 全局时间倍率拉大，路由弹簧也一帧到位。组件仍靠 MediaQuery。
             timeDilation = animationsOff ? 20 : 1;

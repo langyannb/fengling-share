@@ -63,6 +63,7 @@ class ThemeState {
     required this.enableBlur,
     required this.useDynamicColor,
     required this.glassQuality,
+    this.animationsEnabled = true,
   });
 
   static const defaults = ThemeState(
@@ -78,6 +79,7 @@ class ThemeState {
     // 默认标准档：极致在真机上（华为 SEA-AL00 实测）滚动掉帧 46%，标准 19%，
     // 两者都是真玻璃（折射 24/60），极致留给用户自选。
     glassQuality: prism.LiquidGlassQuality.standard,
+    animationsEnabled: true,
   );
 
   final prism.ThemeMode mode;
@@ -92,6 +94,9 @@ class ThemeState {
   final bool useDynamicColor;
   final prism.LiquidGlassQuality glassQuality;
 
+  /// 动画总开关的兼容字段；当前没有 UI，旧 prefs 里 off 仍能关掉动画。
+  final bool animationsEnabled;
+
   /// 种子色：选了自定义就用自定义值。
   int get seed => color == PresetColor.custom ? customColor : color.seed;
 
@@ -105,6 +110,7 @@ class ThemeState {
     bool? enableBlur,
     bool? useDynamicColor,
     prism.LiquidGlassQuality? glassQuality,
+    bool? animationsEnabled,
   }) => ThemeState(
     mode: mode ?? this.mode,
     color: color ?? this.color,
@@ -115,6 +121,7 @@ class ThemeState {
     enableBlur: enableBlur ?? this.enableBlur,
     useDynamicColor: useDynamicColor ?? this.useDynamicColor,
     glassQuality: glassQuality ?? this.glassQuality,
+    animationsEnabled: animationsEnabled ?? this.animationsEnabled,
   );
 
   @override
@@ -128,7 +135,8 @@ class ThemeState {
       other.dockMode == dockMode &&
       other.enableBlur == enableBlur &&
       other.useDynamicColor == useDynamicColor &&
-      other.glassQuality == glassQuality;
+      other.glassQuality == glassQuality &&
+      other.animationsEnabled == animationsEnabled;
   @override
   int get hashCode => Object.hash(
     mode,
@@ -140,5 +148,6 @@ class ThemeState {
     enableBlur,
     useDynamicColor,
     glassQuality,
+    animationsEnabled,
   );
 }

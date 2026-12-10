@@ -27,6 +27,10 @@ class ThemeSettingsStore {
   static const keyPureBlack = 'theme_pure_black';
   static const keyDockMode = 'dock_mode';
 
+  /// 动画总开关（兼容 key；当前没有 UI）。
+  static const keyMotionEnabled = 'motion_enabled';
+  static const _legacyMotionLevel = 'motion_level';
+
   static const legacyKeys = [
     keyMode,
     keyColor,
@@ -48,6 +52,8 @@ class ThemeSettingsStore {
         _asBool(_prefs.get(keyUseDynamicColor)) ?? state.useDynamicColor;
     final quality = _qualityFromName(_prefs.getString(keyGlassQuality));
     final pureBlack = _asBool(_prefs.get(keyPureBlack)) ?? state.pureBlack;
+    final animationsEnabled =
+        _asBool(_prefs.get(keyMotionEnabled)) ?? _legacyAnimationsEnabled();
     return ThemeState(
       mode: mode,
       color: color,
@@ -58,6 +64,7 @@ class ThemeSettingsStore {
       enableBlur: blur,
       useDynamicColor: dynamicColor,
       glassQuality: quality,
+      animationsEnabled: animationsEnabled,
     );
   }
 
@@ -71,8 +78,14 @@ class ThemeSettingsStore {
     await _prefs.setString(keyGlassQuality, state.glassQuality.name);
     await _prefs.setBool(keyPureBlack, state.pureBlack);
     await _prefs.setString(keyDockMode, state.dockMode.name);
+    await _prefs.setBool(keyMotionEnabled, state.animationsEnabled);
   }
 
+  /// 旧版 motion_level：非 off 都算开，缺失/未知回落开。
+  bool _legacyAnimationsEnabled() {
+    final legacy = _prefs.getString(_legacyMotionLevel);
+    return legacy == null || legacy != 'off';
+  }
 
   /// 只补 Flutter 侧还没有的 key，已有值绝不覆盖；通道缺失时安静跳过。
   Future<bool> importLegacy({LegacyThemeSource? source}) async {
