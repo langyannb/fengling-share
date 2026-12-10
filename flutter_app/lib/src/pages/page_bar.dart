@@ -61,7 +61,7 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   /// 返回键照 FlClash：prism 原生 AppBarActionButton，外套
-  /// BarItemPresence + ElasticPress；比 bar 档小一档（36dp），用户嫌 44 大。
+  /// BarItemPresence + ElasticPress，尺寸用 bar 档（44dp，和 FlClash 一致）。
   static Widget back(BuildContext context) => action(
     context,
     glyph: Glyphs.backFor(prism.Theme.of(context).platform),
@@ -87,8 +87,9 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
     );
     return prism.TonalButtonTheme(
       glass: prism.LiquidGlassScope.of(context),
-      // 36dp/20 图标（prism 的 section 档）。默认 bar 是 44dp，用户嫌大。
-      size: prism.TonalButtonSize.section,
+      // 44dp/24 图标（prism 的 bar 档，= FlClash）。76dp 那个是 leading 槽被
+      // 撑满的假象，已由上面的 Center 修掉，别再用 size 去补偿。
+      size: prism.TonalButtonSize.bar,
       child: prism.BarItemPresence(child: prism.ElasticPress(child: button)),
     );
   }
