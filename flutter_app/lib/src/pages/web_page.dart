@@ -153,6 +153,7 @@ class _WebPageState extends ConsumerState<WebPage> {
               setState(() => _pageTitle = title);
             }
             await _syncChrome();
+            unawaited(_logDom(url));
           },
           onUrlChange: (change) {
             final url = change.url;
@@ -217,7 +218,7 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 带超时：拿不到就照系统 UA 加载，绝不让它挡住第一次导航。
   Future<void> _start() async {
     if (!mounted) return;
-    await _attachNative();
+    final attached = await _attachNative();
     if (!mounted) return;
     _armLoadWatchdog();
     await _normalizeUserAgent();
@@ -226,34 +227,42 @@ class _WebPageState extends ConsumerState<WebPage> {
       await _controller.loadRequest(Uri.parse(widget.url));
     } catch (_) {
       _fail('链接格式不对，打不开这个页面');
+      return;
+    }
+    if (!attached) {
+      // 冷启动时插件的 native WebView 还没建好，第一遍文档是按插件默认设置
+      // （loadWithOverviewMode=true）画的 —— 那就是白屏。等它建好后重载一次。
+      final late = await _attachNative(attempts: 12);
+      if (late && mounted) await _controller.reload();
     }
   }
 
   /// 把 WebView 交给原生侧调参并挂上 DownloadListener。
   ///
-  /// 拿不到 native WebView（非 Android、插件没起来）就跳过：Flutter 侧的功能
-  /// 都还在，只是少了浏览器级设置和 JS 触发的下载。
-  Future<void> _attachNative() async {
+  /// 拿不到 native WebView（非 Android、插件还没建好）就跳过：Flutter 侧的功能
+  /// 都还在，只是少了浏览器级设置和 JS 触发的下载。返回是否接上了。
+  Future<bool> _attachNative({int attempts = 8}) async {
     final platform = _controller.platform;
-    if (platform is! AndroidWebViewController) return;
-    for (var attempt = 0; attempt < 2; attempt++) {
+    if (platform is! AndroidWebViewController) return false;
+    for (var attempt = 0; attempt < attempts; attempt++) {
       try {
         final id = platform.webViewIdentifier;
         final ok = await _webViewChannel.invokeMethod<bool>('attach', {'id': id});
         if (ok == true) {
           _webViewId = id;
-          return;
+          return true;
         }
       } catch (_) {
-        // 插件还没把实例交给 native，重试一次就够。
+        // 插件还没把实例交给 native，下一轮再试。
       }
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      if (!mounted) return;
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      if (!mounted) return false;
     }
+    debugPrint('[FLWebView] attach failed after $attempts attempts');
+    return false;
   }
 
-  /// 入口文档画完就清掉重定向留下的历史条目，返回键才不会先「原地退一次」。
-  Future<void> _clearHistory() async {
+  /// 入口文档画完就清掉重定向留下的历史条目，返回键才不会先「原地退一次」。  Future<void> _clearHistory() async {
     final id = _webViewId;
     if (id == null) return;
     try {
@@ -262,6 +271,23 @@ class _WebPageState extends ConsumerState<WebPage> {
       // 清不掉只是返回多一层，不影响页面。
     }
     if (mounted) unawaited(_syncChrome());
+  }
+
+  /// 诊断用：白屏时从 logcat 一眼看出是「文档本身空的」还是「DOM 有内容但高度塌了」。
+  /// 打印 [正文长度, 文档高度, 视口高度, HTML 长度]，url 跟着看是哪一页。
+  Future<void> _logDom(String url) async {
+    try {
+      final probe = await _controller
+          .runJavaScriptReturningResult(
+            'document.body?[document.body.innerText.length,'
+            'document.documentElement.scrollHeight,window.innerHeight,'
+            'document.body.innerHTML.length]:[-1,-1,-1,-1]',
+          )
+          .timeout(const Duration(seconds: 3));
+      debugPrint('[FLWebView] dom=$probe url=$url');
+    } catch (_) {
+      // 页面已经跳走或 WebView 没了，不打日志就行。
+    }
   }
 
   /// 原生 DownloadListener 报上来的下载：蓝奏云这类 JS 触发的下载只有它接得住。

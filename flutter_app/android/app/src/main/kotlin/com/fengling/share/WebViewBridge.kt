@@ -7,6 +7,7 @@ import android.webkit.CookieManager
 import android.webkit.DownloadListener
 import android.webkit.WebSettings
 import android.webkit.WebView
+import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -63,12 +64,14 @@ class WebViewBridge(private val activity: Activity, private val engine: FlutterE
                     null
                 }
                 if (view == null) {
+                    Log.w("FLWebView", "attach id=$id miss")
                     result.success(false)
                     return
                 }
                 webView = view
                 webViewId = id
                 configure(view)
+                Log.i("FLWebView", "attach id=$id ok")
                 result.success(true)
             }
 
@@ -117,6 +120,7 @@ class WebViewBridge(private val activity: Activity, private val engine: FlutterE
             DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                 if (!url.startsWith("http")) return@DownloadListener
                 // 网盘防盗链：URL 是页面 JS 签出来的，要带页面 Cookie 与 Referer。
+                Log.i("FLWebView", "download $url mime=$mimeType")
                 channel.invokeMethod(
                     "download",
                     mapOf(
