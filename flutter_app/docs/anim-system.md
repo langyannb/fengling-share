@@ -14,8 +14,10 @@
 
 - `PageBar.back`：`prism.AppBarActionButton(data: IconButtonData(glyph:
   Glyphs.backFor(platform), ...))`，外面 `TonalButtonTheme(glass:
-  LiquidGlassScope.of(context))` + `BarItemPresence(child:
-  ElasticPress(child: button))`；尺寸用 prism 默认，不自绘 44/48 圆片。
+  LiquidGlassScope.of(context), size: TonalButtonSize.bar)` + `BarItemPresence`
+  + `ElasticPress`；**leading 必须再包一层 `Center`**——prism 的 leading 槽宽
+  是 `44 + inset*2 = 76dp`，不包的话按钮被 tight 放宽成 76dp 的圆（真机实测
+  75.7dp），包上才是 FlClash 那颗 44dp（实测 43.7dp，左边距 16dp）。
 - 网页页左上关闭键同一颗，只换 `Glyphs.close` 和动作。
 
 ## 动画开关
