@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../auth/auth_errors.dart';
-import '../auth/auth_providers.dart';
 import '../auth/auth_validators.dart';
 import '../auth/code_countdown.dart';
 import '../auth/widgets/auth_ui.dart';
