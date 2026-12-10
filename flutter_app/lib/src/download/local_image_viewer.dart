@@ -50,60 +50,111 @@ class _LocalImageViewerState extends State<LocalImageViewer> {
   );
   late int _index = widget.initialIndex;
 
+  /// 每页一个变换控制器：父级要能在返回时先复位缩放，再退出。
+  final Map<int, TransformationController> _transforms = {};
+
+  /// 当前页放大中：翻页关掉，横向拖动留给平移；返回先复位。
+  bool _zoomed = false;
+
   @override
   void dispose() {
+    for (final controller in _transforms.values) {
+      controller.dispose();
+    }
     _pages.dispose();
     super.dispose();
+  }
+
+  TransformationController _transformOf(int index) => _transforms.putIfAbsent(
+    index,
+    () => TransformationController()..addListener(() => _onTransform(index)),
+  );
+
+  void _onTransform(int index) {
+    if (!mounted || index != _index) return;
+    final zoomed = _transforms[index]!.value.getMaxScaleOnAxis() > 1.01;
+    if (zoomed == _zoomed) return;
+    setState(() => _zoomed = zoomed);
+  }
+
+  void _onPageChanged(int index) {
+    setState(() {
+      _index = index;
+      _zoomed = false;
+    });
+    // 翻走的那页复位，翻回来不会停在放大状态。
+    for (final entry in _transforms.entries) {
+      if (entry.key != index) entry.value.value = Matrix4.identity();
+    }
+  }
+
+  /// 返回：放大时先复位（再按一次才退出），否则直接关。
+  void _handleBack() {
+    if (_zoomed) {
+      _transforms[_index]?.value = Matrix4.identity();
+      return;
+    }
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
     final total = widget.paths.length;
-    return Container(
-      color: const Color(0xFF000000),
-      child: SafeArea(
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: PageView.builder(
-                controller: _pages,
-                itemCount: total,
-                onPageChanged: (index) => setState(() => _index = index),
-                itemBuilder: (context, index) => InteractiveViewer(
-                  minScale: 0.8,
-                  maxScale: 4,
-                  child: SizedBox.expand(
-                    child: Image.file(
-                      File(widget.paths[index]),
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, _, _) => const Center(
-                        child: Icon(
-                          CupertinoIcons.exclamationmark_triangle,
-                          color: Color(0xCCFFFFFF),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleBack();
+      },
+      child: Container(
+        color: const Color(0xFF000000),
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: PageView.builder(
+                  controller: _pages,
+                  // 放大时关掉翻页：横向拖动留给平移，否则放大状态下会翻走。
+                  physics: _zoomed
+                      ? const NeverScrollableScrollPhysics()
+                      : null,
+                  itemCount: total,
+                  onPageChanged: _onPageChanged,
+                  itemBuilder: (context, index) => InteractiveViewer(
+                    transformationController: _transformOf(index),
+                    minScale: 1,
+                    maxScale: 4,
+                    // 未放大时禁掉平移，否则它会把横向翻页的手势吃掉。
+                    panEnabled: _zoomed && index == _index,
+                    child: SizedBox.expand(
+                      child: Image.file(
+                        File(widget.paths[index]),
+                        fit: BoxFit.contain,
+                        errorBuilder: (context, _, _) => const Center(
+                          child: Icon(
+                            CupertinoIcons.exclamationmark_triangle,
+                            color: Color(0xCCFFFFFF),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Positioned(
-              top: AppSpacing.xs,
-              right: AppSpacing.xs,
-              // 浮在照片上的工具：玻璃圆片，和返回键同一个画法。
-              child: PageBar.action(
-                context,
-                glyph: Glyphs.close,
-                tooltip: '关闭',
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-            ),
-            if (total > 1)
               Positioned(
-                left: 0,
-                right: 0,
-                bottom: AppSpacing.md,
-                child: Center(
+                top: AppSpacing.xs,
+                left: AppSpacing.xs,
+                child: PageBar.action(
+                  context,
+                  glyph: Glyphs.backFor(prism.Theme.of(context).platform),
+                  tooltip: '返回',
+                  onPressed: _handleBack,
+                ),
+              ),
+              if (total > 1)
+                Positioned(
+                  top: AppSpacing.xs,
+                  right: AppSpacing.xs,
                   child: GlassSurface(
                     layer: AppGlassLayer.glass,
                     radius: AppRadii.pill,
@@ -117,8 +168,8 @@ class _LocalImageViewerState extends State<LocalImageViewer> {
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
