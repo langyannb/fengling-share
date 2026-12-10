@@ -158,6 +158,17 @@ void main() {
     expect(controller.result?.drawId, 11);
   });
 
+  test('揭晓后还能再抽一次，按钮不因结果卡死', () async {
+    final api = await apiWith(_info(), drawData: _result());
+    final controller = LotteryController(api);
+    await controller.load();
+
+    expect(await controller.draw(), isTrue);
+    controller.reveal();
+    expect(controller.phase, LotteryPhase.revealed);
+    expect(controller.canDraw, isTrue);
+  });
+
   test('服务端失败（次数用完/奖品发完）进入 idle 并保留文案', () async {
     final api = await apiWith(_info(), drawCode: 1, drawMessage: '你的抽奖次数已用完');
     final controller = LotteryController(api);

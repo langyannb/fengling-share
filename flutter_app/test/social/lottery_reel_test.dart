@@ -10,4 +10,12 @@ void main() {
       'Aevum天卡',
     ]);
   });
+
+  test('权重换算概率：整十取整、小概率保留一位、无权重给占位', () {
+    expect(lotteryPrizeChance(1, 3), '33%');
+    expect(lotteryPrizeChance(1, 1000), '0.1%');
+    expect(lotteryPrizeChance(1, 4), '25%');
+    expect(lotteryPrizeChance(0, 10), '—');
+    expect(lotteryPrizeChance(3, 0), '—');
+  });
 }
