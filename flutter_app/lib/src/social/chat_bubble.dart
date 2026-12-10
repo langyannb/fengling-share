@@ -103,7 +103,10 @@ class ChatMessageRow extends StatelessWidget {
             : '');
 
     Widget body = Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      // 同一组内 4dp、组与组之间 12dp：Telegram 的疏密节奏。
+      margin: EdgeInsets.only(
+        bottom: showTime ? AppSpacing.sm : AppSpacing.xxs,
+      ),
       padding: atMe
           ? const EdgeInsets.symmetric(
               horizontal: AppSpacing.xs,
