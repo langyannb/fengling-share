@@ -140,7 +140,11 @@ class PmConversationsList extends ConsumerWidget {
   ) async {
     await prism.BaseNavigator.push(
       context,
-      PmChatPage(convId: conversation.convId, peer: conversation.peer),
+      PmChatPage(
+        convId: conversation.convId,
+        peer: conversation.peer,
+        unread: conversation.unread,
+      ),
     );
     if (!context.mounted) return;
     final controller = ref.read(pmConversationsProvider);

@@ -54,13 +54,13 @@ class ChatMessageRow extends StatelessWidget {
   /// 从引用块跳转过来时短暂高亮。
   final bool highlighted;
 
-  /// 长按菜单；私聊不传，沿用原来的「长按自己消息撤回」。
+  /// 长按菜单（复制 / 引用 / 撤回）；null 时退回「长按自己的消息撤回」。
   final List<prism.PopupMenuItem> Function(BuildContext context)? menuBuilder;
 
   /// 点引用块：跳到被引用的原消息。
   final void Function(int messageId)? onQuoteTap;
 
-  /// 向右拖动这条消息时引用它；私聊不传，就没有这个手势。
+  /// 向右拖动这条消息时引用它；null 就没有这个手势。
   final VoidCallback? onReply;
 
   @override
@@ -114,9 +114,9 @@ class ChatMessageRow extends StatelessWidget {
             )
           : EdgeInsets.zero,
       decoration: atMe
-          ? BoxDecoration(
+          ? ShapeDecoration(
               color: scheme.primary.withValues(alpha: 0.08),
-              borderRadius: AppRadii.circular(AppRadii.sm),
+              shape: prism.AppShape.sm,
             )
           : null,
       child: Row(
@@ -202,9 +202,9 @@ class ChatMessageRow extends StatelessWidget {
     if (!highlighted) return column;
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: scheme.primary.withValues(alpha: 0.10),
-        borderRadius: AppRadii.circular(AppRadii.sm),
+        shape: prism.AppShape.sm,
       ),
       child: column,
     );
@@ -326,14 +326,21 @@ class ChatMessageRow extends StatelessWidget {
         message?.quoteNickname ?? pending?.quoteNickname ?? '';
     final quoteContent = message?.quoteContent ?? pending?.quoteContent ?? '';
     final hasQuote = quoteId > 0 && quoteNickname.isNotEmpty && !recalled;
+    // iOS 观感：连续圆角（superellipse），贴着自己那侧更小，层次靠底色不靠描边。
+    final radius = BorderRadius.only(
+      topLeft: Radius.circular(mine ? AppRadii.md : AppRadii.xs),
+      topRight: Radius.circular(mine ? AppRadii.xs : AppRadii.md),
+      bottomLeft: const Radius.circular(AppRadii.md),
+      bottomRight: const Radius.circular(AppRadii.md),
+    );
     Widget bubble = GestureDetector(
       onTap: failed ? onRetry : null,
-      // 群聊的长按交给 ContextMenuRegion；这里只给私聊留原位撤回。
+      // 有菜单时交给 PressScale 的指针计时；没有菜单就退回原位撤回。
       onLongPress:
           menuBuilder == null && mine && message != null && !recalled && !failed
           ? onRecall
           : null,
-      child: Container(
+      child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth:
               MediaQuery.sizeOf(context).width *
@@ -344,86 +351,91 @@ class ChatMessageRow extends StatelessWidget {
                   ? 0.62
                   : 0.72),
         ),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
-        ),
-        decoration: BoxDecoration(
+        child: prism.Surface(
           color: background,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(mine ? AppRadii.md : AppRadii.xs),
-            topRight: Radius.circular(mine ? AppRadii.xs : AppRadii.md),
-            bottomLeft: const Radius.circular(AppRadii.md),
-            bottomRight: const Radius.circular(AppRadii.md),
+          shape: prism.AppShape.of(radius).copyWith(
+            side: failed
+                ? BorderSide(color: scheme.error, width: 1.5)
+                : BorderSide.none,
           ),
-          border: failed ? Border.all(color: scheme.error, width: 1.5) : null,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (hasQuote)
-              GestureDetector(
-                onTap: onQuoteTap == null ? null : () => onQuoteTap!(quoteId),
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.xs,
-                    AppSpacing.xxs,
-                    AppSpacing.xs,
-                    AppSpacing.xxs,
-                  ),
-                  margin: const EdgeInsets.only(bottom: AppSpacing.xxs),
-                  decoration: BoxDecoration(
-                    color: foreground.withValues(alpha: 0.10),
-                    borderRadius: AppRadii.circular(AppRadii.xs),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 2,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          color: foreground.withValues(alpha: 0.5),
-                          borderRadius: AppRadii.circular(AppRadii.pill),
-                        ),
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (hasQuote)
+                  GestureDetector(
+                    onTap: onQuoteTap == null ? null : () => onQuoteTap!(quoteId),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.xs,
+                        AppSpacing.xxs,
+                        AppSpacing.xs,
+                        AppSpacing.xxs,
                       ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              quoteNickname,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: prism.AppTextStyle.caption2
-                                  .of(context, emphasized: true)
-                                  .copyWith(
-                                    color: foreground.withValues(alpha: 0.9),
-                                  ),
-                            ),
-                            Text(
-                              quoteContent,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: prism.AppTextStyle.caption2
-                                  .of(context)
-                                  .copyWith(
-                                    color: foreground.withValues(alpha: 0.7),
-                                  ),
-                            ),
-                          ],
-                        ),
+                      margin: const EdgeInsets.only(bottom: AppSpacing.xxs),
+                      decoration: ShapeDecoration(
+                        color: foreground.withValues(alpha: 0.10),
+                        shape: prism.AppShape.xs,
                       ),
-                    ],
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 2,
+                            height: 28,
+                            decoration: ShapeDecoration(
+                              color: foreground.withValues(alpha: 0.5),
+                              shape: prism.AppShape.full,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  quoteNickname,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: prism.AppTextStyle.caption2
+                                      .of(context, emphasized: true)
+                                      .copyWith(
+                                        color: foreground.withValues(
+                                          alpha: 0.9,
+                                        ),
+                                      ),
+                                ),
+                                Text(
+                                  quoteContent,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: prism.AppTextStyle.caption2
+                                      .of(context)
+                                      .copyWith(
+                                        color: foreground.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            content,
-          ],
+                content,
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -626,9 +638,9 @@ class _DayLabel extends StatelessWidget {
             horizontal: AppSpacing.sm,
             vertical: 2,
           ),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: scheme.surfaceContainerHigh,
-            borderRadius: AppRadii.circular(AppRadii.pill),
+            shape: prism.AppShape.full,
           ),
           child: Text(
             label,
