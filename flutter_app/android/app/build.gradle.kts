@@ -31,6 +31,9 @@ android {
 
     defaultConfig {
         applicationId = "com.fengling.share"
+        // 临时分支专用：并行安装包，用于在已登录的设备上验证登录页/找回密码页。
+        // 与主包数据隔离，截完即卸载；不要合回主分支。
+        applicationIdSuffix = ".logincheck"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = flutter.versionCode

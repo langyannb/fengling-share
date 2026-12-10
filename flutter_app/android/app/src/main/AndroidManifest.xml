@@ -20,7 +20,7 @@
     </queries>
 
     <application
-        android:label="风铃分享"
+        android:label="风铃分享·登录验证"
         android:name="${applicationName}"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
