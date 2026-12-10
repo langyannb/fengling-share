@@ -26,6 +26,7 @@ class PressScale extends StatefulWidget {
     this.longPressScale = 0.97,
     this.enableLongPress = true,
     this.onPressDown,
+    this.onLongPressAt,
     this.longPressHaptic = true,
   });
 
@@ -39,6 +40,12 @@ class PressScale extends StatefulWidget {
 
   /// 按下瞬间（不是松手）的回调，返回键在这里给 selectionClick。
   final VoidCallback? onPressDown;
+
+  /// 长按（按住 500ms 没移动）时回调，参数是按下点的全局坐标。
+  ///
+  /// 走的是原始指针计时而不是手势竞技场：长按菜单在列表里会和滚动/侧滑
+  /// 手势抢，抢输了菜单就永远弹不出来（见 ContextMenuRegion 的 recognizer）。
+  final ValueChanged<Offset>? onLongPressAt;
 
   /// 长按的 mediumImpact。已经有自己的触觉（如 prism 长按菜单）时关掉。
   final bool longPressHaptic;
@@ -112,6 +119,8 @@ class _PressScaleState extends State<PressScale>
       HapticFeedback.mediumImpact();
     }
     _springTo(widget.longPressScale);
+    final at = _downAt;
+    if (at != null) widget.onLongPressAt?.call(at);
   }
 
   void _up() {

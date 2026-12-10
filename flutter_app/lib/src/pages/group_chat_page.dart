@@ -900,12 +900,16 @@ class _ComposerQuoteBar extends StatelessWidget {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onClose,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xxs),
-              child: Icon(
-                CupertinoIcons.xmark_circle_fill,
-                size: 18,
-                color: scheme.onSurfaceVariant,
+            // 36dp 的点击区：图标本身 18dp，手指很难点准。
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Center(
+                child: Icon(
+                  CupertinoIcons.xmark_circle_fill,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),

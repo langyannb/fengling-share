@@ -166,10 +166,10 @@ class ChatMessageRow extends StatelessWidget {
       ),
     );
 
-    // 群聊走统一长按菜单；私聊不传 menuBuilder，保留气泡自带的撤回长按。
-    if (menuBuilder != null) {
-      body = prism.ContextMenuRegion(menuBuilder: menuBuilder!, child: body);
-    }
+    // 长按菜单不在这里包：prism 的 ContextMenuRegion 靠手势竞技场抢长按，
+    // 列表里会和滚动/侧滑抢输，菜单弹不出来。改由 PressScale 的原始指针
+    // 计时回调 `_openMenu` 直接开 prism 的锚定弹窗。
+
     final reply = onReply;
     if (reply != null && message != null && !message.isRecalled) {
       body = _ReplySwipe(
@@ -214,6 +214,35 @@ class ChatMessageRow extends StatelessWidget {
     if (dayLabel != null) _DayLabel(label: dayLabel!),
     if (showUnreadDivider) const _UnreadDivider(),
   ];
+
+  /// 长按操作菜单：prism 的锚定弹窗，锚点取手指按下处，气泡矩形作为
+  /// `avoid`，有空间弹在上面、没有就弹在下面。
+  void _openMenu(BuildContext context, Offset globalPosition) {
+    final items = menuBuilder?.call(context) ?? const <prism.PopupMenuItem>[];
+    if (items.isEmpty) return;
+    final navigator = Navigator.maybeOf(context);
+    final navigatorBox = navigator?.context.findRenderObject();
+    final box = context.findRenderObject();
+    if (navigator == null ||
+        navigatorBox is! RenderBox ||
+        box is! RenderBox ||
+        !box.hasSize) {
+      return;
+    }
+    final point = navigatorBox.globalToLocal(globalPosition);
+    final rowRect =
+        box.localToGlobal(Offset.zero, ancestor: navigatorBox) & box.size;
+    navigator.push(
+      prism.AnchoredPopupRoute<void>(
+        barrierLabel: '关闭',
+        placement: prism.PopupPlacement.belowPoint,
+        elevated: prism.ElevatedSurfaceTheme.isIn(context),
+        anchorOf: () => point & Size.zero,
+        avoid: rowRect,
+        builder: (_) => prism.PopupMenu(items: items),
+      ),
+    );
+  }
 
   Widget _bubble(BuildContext context, {required bool mine}) {
     final message = entry.message;
@@ -399,11 +428,13 @@ class ChatMessageRow extends StatelessWidget {
       ),
     );
 
-    // 长按气泡缩到 0.97；群里长按菜单自己已经给过触觉，这里不重复。
+    // 长按气泡缩到 0.97；群聊的菜单由 PressScale 的原始指针计时打开。
     bubble = PressScale(
       pressedScale: 1,
       longPressScale: 0.97,
-      longPressHaptic: menuBuilder == null,
+      onLongPressAt: menuBuilder == null
+          ? null
+          : (at) => _openMenu(context, at),
       child: bubble,
     );
     return entry.status == SendStatus.pending
