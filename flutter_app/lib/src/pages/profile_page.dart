@@ -115,10 +115,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              prism.OutlinedButton(
-                onPressed: _openSettings,
-                child: const Text('设置'),
-              ),
+              // 设置和「编辑资料」同一档：prism 的 TonalButton 是 iOS 的次级按钮；
+              // OutlinedButton 那条细描边在 prism 的圆角/层次体系里显得很 Material。
+              prism.TonalButton(label: '设置', onPressed: _openSettings),
             ],
           ),
           SettingsGroup(
@@ -269,7 +268,10 @@ class _GuestProfile extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          prism.OutlinedButton(onPressed: onSettings, child: const Text('设置')),
+          SizedBox(
+            width: double.infinity,
+            child: prism.TonalButton(label: '设置', onPressed: onSettings),
+          ),
           const SettingsGroup(
             title: '登录后可以',
             children: [

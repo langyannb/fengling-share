@@ -580,6 +580,7 @@ class _WebPageState extends ConsumerState<WebPage> {
     String mimeType = '',
     required String doneHint,
     bool openCenter = true,
+    String referer = '',
     String cookie = '',
     String userAgent = '',
   }) async {
@@ -592,7 +593,7 @@ class _WebPageState extends ConsumerState<WebPage> {
             mimeType: mimeType,
             title: _pageTitle ?? widget.title ?? '',
             // 网盘防盗链要 Referer，用当前页面地址。
-            referer: _url,
+            referer: referer.isEmpty ? _url : referer,
             cookie: cookie,
             userAgent: userAgent,
           );
