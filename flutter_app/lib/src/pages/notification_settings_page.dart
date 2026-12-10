@@ -23,29 +23,9 @@ class NotificationSettingsPage extends StatelessWidget {
             AppSpacing.page,
             AppSpacing.xl,
           ),
-          children: const [
-            NotificationSection(),
-            SizedBox(height: AppSpacing.sm),
-            _Note(),
-          ],
+          children: const [NotificationSection()],
         ),
       ),
-    );
-  }
-}
-
-class _Note extends StatelessWidget {
-  const _Note();
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Text(
-      '后台提醒依赖系统通知权限与电池优化放行；ColorOS / MIUI 还需要允许自启动，'
-      '划掉后台后才容易恢复长连接。',
-      style: prism.AppTextStyle.caption1
-          .of(context)
-          .copyWith(color: scheme.onSurfaceVariant),
     );
   }
 }

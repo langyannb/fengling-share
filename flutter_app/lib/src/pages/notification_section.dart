@@ -1,11 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/prism_ui.dart' as prism;
 
-import '../design/components/app_card.dart';
-import '../design/tokens.dart';
+import '../design/components/settings_group.dart';
 import '../realtime/native_bridge.dart';
 import '../realtime/notification_permission.dart';
 import '../realtime/realtime_providers.dart';
@@ -78,114 +77,37 @@ class _NotificationSectionState extends ConsumerState<NotificationSection>
     if (!ref.watch(nativeTransportAvailableProvider)) {
       return const SizedBox.shrink();
     }
-    final scheme = prism.Theme.of(context).colorScheme;
     final permissions = _permissions;
     final notifications = permissions?.notifications ?? false;
     final battery = permissions?.battery ?? false;
     final canRequest = permissions?.canRequest ?? false;
 
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '消息通知',
-            style: prism.AppTextStyle.subheadline
-                .of(context)
-                .copyWith(color: scheme.onSurface),
-          ),
-          const SizedBox(height: AppSpacing.xxs),
-          Text(
-            notifications && battery
-                ? '权限齐全，退到后台也能收到提醒。'
-                : '后台提醒依赖通知权限与电池优化，建议都打开。',
-            style: prism.AppTextStyle.caption1
-                .of(context)
-                .copyWith(color: scheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _Row(
-            title: '通知权限',
-            subtitle: notifications ? '已开启' : '未开启：后台收不到提醒，但消息仍会同步',
-            actionLabel: notifications
-                ? '系统设置'
-                : canRequest
-                    ? '开启'
-                    : '系统设置',
-            enabled: !_busy,
-            onPressed: notifications
-                ? () => _open('notifications')
-                : canRequest
-                    ? _request
-                    : () => _open('notifications'),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _Row(
-            title: '电池优化',
-            subtitle: battery ? '已允许后台运行' : '未设置：系统可能冻结后台连接',
-            actionLabel: '去设置',
-            enabled: true,
-            onPressed: () => _open('battery'),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          _Row(
-            title: '自启动',
-            subtitle: 'ColorOS / MIUI 等需要手动允许，划掉后才容易恢复连接',
-            actionLabel: '去设置',
-            enabled: true,
-            onPressed: () => _open('autoStart'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({
-    required this.title,
-    required this.subtitle,
-    required this.actionLabel,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final String title;
-  final String subtitle;
-  final String actionLabel;
-  final bool enabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Row(
+    return SettingsGroup(
+      title: '消息通知',
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: prism.AppTextStyle.subheadline
-                    .of(context)
-                    .copyWith(color: scheme.onSurface),
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                subtitle,
-                style: prism.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
+        SettingsRow(
+          icon: CupertinoIcons.bell,
+          title: '通知权限',
+          value: notifications ? '已开启' : '未开启',
+          onTap: !_busy
+              ? (notifications
+                    ? () => _open('notifications')
+                    : canRequest
+                    ? _request
+                    : () => _open('notifications'))
+              : null,
         ),
-        const SizedBox(width: AppSpacing.xs),
-        prism.TonalButton(
-          label: actionLabel,
-          size: prism.TonalButtonSize.compact,
-          onPressed: enabled ? onPressed : null,
+        SettingsRow(
+          icon: CupertinoIcons.checkmark_shield,
+          title: '电池优化',
+          value: battery ? '已允许' : '未设置',
+          onTap: () => _open('battery'),
+        ),
+        SettingsRow(
+          icon: CupertinoIcons.arrow_2_circlepath,
+          title: '自启动',
+          value: '需手动确认',
+          onTap: () => _open('autoStart'),
         ),
       ],
     );

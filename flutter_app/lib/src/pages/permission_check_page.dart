@@ -1,10 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../design/components/settings_group.dart';
 import '../download/download_providers.dart';
 import '../realtime/native_bridge.dart';
 import '../realtime/notification_permission.dart';
@@ -173,16 +174,10 @@ class _PermissionCheckPageState extends ConsumerState<PermissionCheckPage>
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
     final supported = ref.watch(nativeTransportAvailableProvider);
     final permissions = _permissions;
     final notifications = permissions?.notifications;
     final battery = permissions?.battery;
-    final canRequest = permissions?.canRequest ?? false;
-
-    final caption = prism.AppTextStyle.caption1
-        .of(context)
-        .copyWith(color: scheme.onSurfaceVariant);
 
     return prism.PrismScaffold(
       bar: PageBar(
@@ -198,80 +193,46 @@ class _PermissionCheckPageState extends ConsumerState<PermissionCheckPage>
             AppSpacing.xl,
           ),
           children: [
-            Text(
-              widget.onboarding ? '按需开启，全部跳过也能正常使用' : '按需开启，随时可以再来检查',
-              style: prism.AppTextStyle.subheadline
-                  .of(context, emphasized: true)
-                  .copyWith(color: scheme.onSurface),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              '这些权限只影响消息提醒，以及「下载完直接安装」。'
-              '不给也能浏览、下载，只是对应那一步要手动去系统设置里开。',
-              style: caption.copyWith(height: 1.5),
-            ),
-            const SizedBox(height: AppSpacing.md),
             if (!supported)
-              Text('当前平台没有需要检查的系统权限。', style: caption)
+              const SettingsGroup(
+                title: '系统权限',
+                children: [
+                  SettingsRow(
+                    title: '当前平台',
+                    value: '无需检查',
+                    showChevron: false,
+                  ),
+                ],
+              )
             else
-              prism.Card(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Column(
-                  children: [
-                    _CheckRow(
-                      title: '通知权限',
-                      status: _status(notifications),
-                      detail: notifications == true
-                          ? '新消息能弹出提醒'
-                          : canRequest
-                          ? '点「开启」在系统弹框里允许'
-                          : '在系统设置里打开通知',
-                      granted: notifications,
-                      actionLabel: notifications == true
-                          ? '系统设置'
-                          : canRequest
-                          ? '开启'
-                          : '去设置',
-                      enabled: !_busy,
-                      onPressed: _notifications,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _CheckRow(
-                      title: '安装未知应用',
-                      status: _status(_canInstall),
-                      detail: _canInstall == true
-                          ? '下载的安装包能直接安装'
-                          : '下载的 APK 需要这个权限才装得上',
-                      granted: _canInstall,
-                      actionLabel: '去设置',
-                      enabled: !_busy,
-                      onPressed: _installPermission,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _CheckRow(
-                      title: '电池优化',
-                      status: _status(battery),
-                      detail: battery == true
-                          ? '后台连接不容易被系统冻结'
-                          : '建议放行，否则后台收消息可能断',
-                      granted: battery,
-                      actionLabel: '去设置',
-                      enabled: !_busy,
-                      onPressed: _battery,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _CheckRow(
-                      title: '自启动',
-                      status: _status(null),
-                      detail: 'ColorOS / MIUI / 华为等要手动允许，'
-                          '划掉后台后才容易恢复连接',
-                      granted: null,
-                      actionLabel: '去设置',
-                      enabled: !_busy,
-                      onPressed: _autoStart,
-                    ),
-                  ],
-                ),
+              SettingsGroup(
+                title: '系统权限',
+                children: [
+                  SettingsRow(
+                    icon: CupertinoIcons.bell,
+                    title: '通知权限',
+                    value: _status(notifications),
+                    onTap: _busy ? null : _notifications,
+                  ),
+                  SettingsRow(
+                    icon: CupertinoIcons.arrow_down_circle,
+                    title: '安装未知应用',
+                    value: _status(_canInstall),
+                    onTap: _busy ? null : _installPermission,
+                  ),
+                  SettingsRow(
+                    icon: CupertinoIcons.checkmark_shield,
+                    title: '电池优化',
+                    value: _status(battery),
+                    onTap: _busy ? null : _battery,
+                  ),
+                  SettingsRow(
+                    icon: CupertinoIcons.arrow_2_circlepath,
+                    title: '自启动',
+                    value: _status(null),
+                    onTap: _busy ? null : _autoStart,
+                  ),
+                ],
               ),
             if (widget.onboarding) ...[
               const SizedBox(height: AppSpacing.lg),
@@ -289,80 +250,10 @@ class _PermissionCheckPageState extends ConsumerState<PermissionCheckPage>
                   child: const Text('跳过，稍后在设置里检查'),
                 ),
               ),
-            ] else ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                '入口在「设置 → 权限检查」，随时能再打开。',
-                style: caption,
-              ),
             ],
           ],
         ),
       ),
-    );
-  }
-}
-
-/// 一行权限：勾（已开）/ 空框（未开 / 查不到）+ 状态 + 跳转按钮。
-class _CheckRow extends StatelessWidget {
-  const _CheckRow({
-    required this.title,
-    required this.status,
-    required this.detail,
-    required this.granted,
-    required this.actionLabel,
-    required this.enabled,
-    required this.onPressed,
-  });
-
-  final String title;
-  final String status;
-  final String detail;
-
-  /// null = 没有可查的状态。
-  final bool? granted;
-  final String actionLabel;
-  final bool enabled;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        SizedBox(
-          width: 22,
-          child: granted == true
-              ? GlyphIcon(Glyphs.check, size: 16, color: scheme.primary)
-              : null,
-        ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$title · $status',
-                style: prism.AppTextStyle.subheadline
-                    .of(context)
-                    .copyWith(color: scheme.onSurface),
-              ),
-              const SizedBox(height: AppSpacing.xxs),
-              Text(
-                detail,
-                style: prism.AppTextStyle.caption1
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpacing.xs),
-        prism.TonalButton(
-          label: actionLabel,
-          size: prism.TonalButtonSize.compact,
-          onPressed: enabled ? onPressed : null,
-        ),
-      ],
     );
   }
 }
