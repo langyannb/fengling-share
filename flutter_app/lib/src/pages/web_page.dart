@@ -79,6 +79,14 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 探测最坏要等 2 秒，把它加在每次打开浏览器上不值；直链文件走「下载此页」。
   bool _firstNavigation = true;
 
+  /// 主文档多久没画完就当卡住。WebView 卡在重定向链 / 渲染进程挂掉时不会
+  /// 报 `onWebResourceError`，没有这个看门狗就只剩一个转不完的圈。
+  static const _loadTimeout = Duration(seconds: 25);
+  Timer? _loadTimer;
+
+  /// 超时错误已经显示；之后页面真画出来了以页面为准，撤掉错误。
+  bool _timedOut = false;
+
   @override
   void initState() {
     super.initState();
@@ -97,23 +105,33 @@ class _WebPageState extends ConsumerState<WebPage> {
             setState(() {
               _loadingUrl = url;
               _addressOpen = false;
+              // 新文档开始了，上一次的失败不再代表这一页。
+              _loadFailed = false;
               // 重试中不清 error：清了错误页就没了，WebView 会露出自己的错误页，
               // 等 onPageFinished 新文档画出来再清。
               if (!_retrying) _chrome = _chrome.restarted();
             });
+            _armLoadWatchdog();
           },
           onPageFinished: (url) async {
             if (!mounted) return;
+            _disarmLoadWatchdog();
             setState(() {
               // 新文档已经画出来，这才撤重试遮罩；getTitle 挂了也不能卡住。
               // 错误页也会走到这里，那种情况保留 error 让 ErrorState 继续盖着。
               _retrying = false;
               _url = url;
-              if (!_loadFailed) {
+              // 超时之后又画出来的页面以页面为准：撤掉超时错误。
+              if (!_loadFailed || _timedOut) {
+                _timedOut = false;
+                _loadFailed = false;
                 _chrome = _chrome.restarted().copyWith(progress: 100);
               }
             });
-            final title = await _controller.getTitle();
+            final title = await _controller.getTitle().timeout(
+              const Duration(seconds: 3),
+              onTimeout: () => null,
+            );
             if (!mounted) return;
             if (title != null && title.trim().isNotEmpty) {
               setState(() => _pageTitle = title);
@@ -142,8 +160,34 @@ class _WebPageState extends ConsumerState<WebPage> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _disarmLoadWatchdog();
+    super.dispose();
+  }
+
+  /// 开始一次主文档加载的计时；`onPageFinished` 到了就撤。
+  void _armLoadWatchdog() {
+    _loadTimer?.cancel();
+    _loadTimer = Timer(_loadTimeout, () {
+      // 进度已经到 100 说明页面画出来了，只是回调慢；不要盖错误页。
+      if (!mounted || _chrome.failed || _chrome.progress >= 100) return;
+      _timedOut = true;
+      _fail('页面加载超时，点「重试」再试一次');
+    });
+  }
+
+  void _disarmLoadWatchdog() {
+    _loadTimer?.cancel();
+    _loadTimer = null;
+  }
+
   /// 先把 UA 换掉再发第一个请求：网盘按 UA 判定 WebView 时会直接给残缺页。
+  ///
+  /// UA 那一步在个别机型上会一直等平台通道（WebView 还没建好时），所以整段
+  /// 带超时：拿不到就照系统 UA 加载，绝不让它挡住第一次导航。
   Future<void> _load() async {
+    _armLoadWatchdog();
     await _normalizeUserAgent();
     if (!mounted) return;
     try {
@@ -168,10 +212,14 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 旧版会去掉 UA 里的 WebView 标记，否则部分网盘判定「不是浏览器」返回残缺页。
   Future<void> _normalizeUserAgent() async {
     try {
-      final userAgent = await _controller.getUserAgent();
+      final userAgent = await _controller
+          .getUserAgent()
+          .timeout(const Duration(seconds: 3));
       if (userAgent == null) return;
       final normalized = browserUserAgentOf(userAgent);
-      await _controller.setUserAgent(normalized);
+      await _controller.setUserAgent(normalized).timeout(
+        const Duration(seconds: 3),
+      );
       _userAgent = normalized;
     } catch (_) {
       // 拿不到默认 UA 就保持系统值，不影响加载。
@@ -180,6 +228,7 @@ class _WebPageState extends ConsumerState<WebPage> {
 
   void _fail(String message) {
     if (!mounted) return;
+    _disarmLoadWatchdog();
     setState(() {
       _retrying = false;
       _loadFailed = true;
@@ -191,11 +240,17 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 免得 WebView 跟着重新布局。
   Future<void> _syncChrome() async {
     try {
-      final canGoBack = await _controller.canGoBack();
-      final canGoForward = await _controller.canGoForward();
+      final canGoBack = await _controller.canGoBack().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => false,
+      );
+      final canGoForward = await _controller.canGoForward().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => false,
+      );
       final probe = await _controller.runJavaScriptReturningResult(
         scrollableProbe,
-      );
+      ).timeout(const Duration(seconds: 3));
       if (!mounted) return;
       setState(
         () => _chrome = _chrome.copyWith(
@@ -251,18 +306,33 @@ class _WebPageState extends ConsumerState<WebPage> {
 
       case BrowserLinkKind.externalApp:
         final app = link.appName;
-        // 网盘（UC）分享页会强制唤起 App，没装就先引导下载，否则点了只会「打不开」。
-        final guide = installGuideFor(request.url);
-        if (guide != null && !await _isInstalled(guide)) {
-          await _guideInstall(guide);
-          return NavigationDecision.prevent;
-        }
+        // 网盘（UC）分享页会强制唤起 App。先问一句再离开，然后**真的去拉起**：
+        // 包名检测在 Android 11+ 会因 <queries> 覆盖不到而误判「没装」，
+        // 把已经装好的 UC 当成没装是最糟的默认分支，所以只在拉起失败后提示。
         final ok = await _confirmExternal(
           title: '打开 $app？',
           message: '要离开风铃分享，用 $app打开这个链接。',
           url: request.url,
         );
-        if (ok) await _launchExternal(request.url);
+        if (!ok || !mounted) return NavigationDecision.prevent;
+        final launched = await _launchExternal(request.url);
+        final guide = installGuideFor(request.url);
+        // 只在「没拉起来、又有安装引导」时才去查包名：查它本身就是误判的来源。
+        final installed = !launched && guide != null && await _isInstalled(guide);
+        final action = externalOpenActionOf(
+          launched: launched,
+          hasInstallGuide: guide != null,
+          installed: installed,
+        );
+        if (action == ExternalOpenAction.installGuide) {
+          if (guide != null) await _guideInstall(guide);
+        } else if (action == ExternalOpenAction.noApp && mounted) {
+          await showMessage(
+            context,
+            title: '没有应用能打开',
+            message: '系统里没有找到能处理这个链接的应用，可以复制链接到浏览器里打开。',
+          );
+        }
         return NavigationDecision.prevent;
 
       case BrowserLinkKind.otherScheme:
@@ -271,7 +341,7 @@ class _WebPageState extends ConsumerState<WebPage> {
           message: '这个链接内置浏览器打不开，交给系统浏览器处理。',
           url: request.url,
         );
-        if (ok) await _launchExternal(request.url);
+        if (ok) await _openExternal(request.url);
         return NavigationDecision.prevent;
     }
   }
@@ -336,7 +406,7 @@ class _WebPageState extends ConsumerState<WebPage> {
             '装好回网盘页面重新点链接。',
       );
     } else if (choice == 1) {
-      await _launchExternal(_url);
+      await _openExternal(_url);
     }
   }
 
@@ -438,17 +508,22 @@ class _WebPageState extends ConsumerState<WebPage> {
     }
   }
 
-  Future<void> _launchExternal(String url) async {
+  /// 交给系统打开这个链接，返回是否真的拉起来了。
+  ///
+  /// 不在这里弹提示：调用方才知道失败后该引导装 App、还是只提示一句。
+  Future<bool> _launchExternal(String url) async {
     final uri = Uri.tryParse(url);
-    var launched = false;
-    if (uri != null) {
-      try {
-        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } catch (_) {
-        launched = false;
-      }
+    if (uri == null) return false;
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
     }
-    if (launched || !mounted) return;
+  }
+
+  /// 顶栏 / 地址面板的「系统浏览器」：拉不起来就提示，没有别的分支。
+  Future<void> _openExternal(String url) async {
+    if (await _launchExternal(url) || !mounted) return;
     await showMessage(
       context,
       title: '没有应用能打开',
@@ -461,12 +536,14 @@ class _WebPageState extends ConsumerState<WebPage> {
   void _reload() {
     setState(() {
       _loadFailed = false;
+      _timedOut = false;
       if (_chrome.failed) {
         _retrying = true;
       } else {
         _chrome = _chrome.restarted();
       }
     });
+    _armLoadWatchdog();
     _controller.reload();
   }
 
@@ -620,7 +697,7 @@ class _WebPageState extends ConsumerState<WebPage> {
                     onBack: _goBackInPage,
                     onForward: _goForwardInPage,
                     onReload: _reload,
-                    onOpenExternal: () => _launchExternal(_url),
+                    onOpenExternal: () => _openExternal(_url),
                     onCopyLink: () => _copy(_url),
                   ),
               ],
@@ -634,7 +711,7 @@ class _WebPageState extends ConsumerState<WebPage> {
                   url: _url,
                   copied: _copied == _url,
                   onCopy: () => _copy(_url),
-                  onOpenExternal: () => _launchExternal(_url),
+                  onOpenExternal: () => _openExternal(_url),
                 ),
               ),
           ],

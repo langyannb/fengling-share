@@ -102,6 +102,50 @@ void main() {
     expect(find.byType(ScreenshotGallery), findsNothing);
   });
 
+  testWidgets('一次大位移横滑也能翻页（真机 adb 手势就是这样）', (tester) async {
+    await _pumpPhone(tester, _strip());
+
+    await tester.tap(find.byType(FadeInImageBox).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    // 单个 move 事件走完 250px：真机滑动就是这样成批下发，PageView 自己的
+    // 拖动识别器抢不过 InteractiveViewer 的缩放手势，只能靠 Listener 驱动。
+    final center = tester.getCenter(find.byType(InteractiveViewer).first);
+    final gesture = await tester.startGesture(center);
+    await gesture.moveBy(const Offset(-250, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.text('2 / 3'), findsOneWidget);
+  });
+
+  testWidgets('放大后返回先复位缩放，再按一次才退出', (tester) async {
+    await _pumpPhone(tester, _strip());
+
+    await tester.tap(find.byType(FadeInImageBox).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(ScreenshotGallery), findsOneWidget);
+
+    // 双击放大（触点保持不动，缩到 2.5 倍）
+    final center = tester.getCenter(find.byType(InteractiveViewer).first);
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tapAt(center);
+    await tester.pumpAndSettle();
+
+    // 放大状态下按返回：只复位缩放，页面还在
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ScreenshotGallery), findsOneWidget);
+
+    // 复位之后再按返回才退出
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(ScreenshotGallery), findsNothing);
+  });
+
   testWidgets('没有截图时是占位而不是空白', (tester) async {
     await _pumpPhone(tester, const Center(child: ScreenshotEmpty()));
     expect(find.byType(ScreenshotEmpty), findsOneWidget);
