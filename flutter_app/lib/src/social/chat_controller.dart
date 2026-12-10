@@ -262,7 +262,7 @@ class ChatController extends ChangeNotifier {
     await _deliver(pending);
   }
 
-  /// 撤回：成功把气泡换成「已撤回」占位；失败返回人话给页面弹窗。
+  /// 撤回：成功把这条从列表移除；失败返回人话给页面弹窗。
   Future<String?> recall(int id) async {
     try {
       await api.socialRecall(id);
