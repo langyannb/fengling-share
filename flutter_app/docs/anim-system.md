@@ -20,11 +20,14 @@
 
 ## 动画开关
 
-- 设置 → 外观 → 「动画效果」一个开关（开 / 关）。
-- 关 = 根节点把 `MediaQuery.disableAnimations` 置 true，prism 的
-  `context.motionDuration()`、页面转场、菜单、按压全部瞬时。
-- 落盘 key：`motion_enabled`。旧 `motion_level` 迁移：非 `off` 都算开，
-  未知/缺失也回落开。
+- **设置里没有开关了**（用户要求删：「一点用都没有」）。只尊重系统
+  「移除动画 / reduce motion」。
+- 数据层留兼容：`ThemeState.animationsEnabled` + 落盘 key `motion_enabled`；
+  旧 `motion_level` 迁移（非 `off` 都算开，缺失/未知回落开）。老用户存的
+  `false` 仍生效，但界面没有控件可改。
+- 关 = 根节点把 `MediaQuery.disableAnimations` 置 true 并把 `timeDilation`
+  拉到 20，prism 的 `context.motionDuration()`、`CardPageRoute` 弹簧、菜单、
+  按压全部瞬时。
 
 ## 长按与列表
 
@@ -52,5 +55,3 @@
 - 设置 / 详情 / 群聊的进出都是 prism `CardPageRoute` 原生横滑，没有暗一瞬间（设置首帧亮度
   226 → 222，不是 0→1 的整页 opacity）；没有整页模糊/缩放。
 - 返回键是 prism 原生 `AppBarActionButton`，尺寸默认；没有自绘 44/48 圆片。
-- 这一版设置页还带着旧的「动画效果」开关（另一条会话正在删 UI），数据层
-  `animationsEnabled` / `motion_enabled` 兼容保留。
