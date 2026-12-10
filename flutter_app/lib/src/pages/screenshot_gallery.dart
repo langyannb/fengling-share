@@ -267,6 +267,22 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
     });
   }
 
+  /// 双击：放大时复位；没放大时以触点为中心放大一档（2.5 倍）。
+  void _toggleZoomAt(Offset position) {
+    final controller = _transforms[_index];
+    if (controller == null) return;
+    if (controller.value.getMaxScaleOnAxis() > 1.01) {
+      _resetZoom();
+      return;
+    }
+    const scale = 2.5;
+    // 触点保持不动：t = p(1 - s)。p 在视口内，t 就落在 InteractiveViewer
+    // 允许的平移范围内，不会露出黑边。
+    controller.value = Matrix4.identity()
+      ..translate(-position.dx * (scale - 1), -position.dy * (scale - 1))
+      ..scale(scale);
+  }
+
   /// 返回：放大时先复位（再按一次才退出），否则直接关回详情页。
   void _handleBack() {
     if (_resetting) return;
@@ -383,8 +399,8 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
                       tag: screenshotHeroTag(widget.scope, index),
                       controller: _transformOf(index),
                       zoomed: _zoomed && index == _index,
-                      // 放大时双击复位：不用先精确捏回 1 倍再翻页。
-                      onDoubleTap: index == _index ? () => _resetZoom() : null,
+                      // 双击：放大时复位，没放大时以触点放大一档。
+                      onDoubleTapAt: index == _index ? _toggleZoomAt : null,
                       label: '${widget.appName} 截图 ${index + 1}',
                     ),
                   ),
@@ -433,14 +449,14 @@ bool shouldDismissOnDrag({required double distance}) => distance > 120;
 
 /// 一页可缩放的照片：变换控制器由父级持有，缩放状态也在父级，
 /// 这样返回键才能先复位再退出。
-class _ZoomableShot extends StatelessWidget {
+class _ZoomableShot extends StatefulWidget {
   const _ZoomableShot({
     required this.url,
     required this.tag,
     required this.controller,
     required this.zoomed,
     required this.label,
-    this.onDoubleTap,
+    this.onDoubleTapAt,
   });
 
   final String url;
@@ -450,26 +466,43 @@ class _ZoomableShot extends StatelessWidget {
   /// 当前页是否放大：只有放大时才接平移，否则横向手势交给 PageView。
   final bool zoomed;
   final String label;
-  final VoidCallback? onDoubleTap;
+
+  /// 双击位置（相对图片），用来决定放大时以哪里为中心。
+  final ValueChanged<Offset>? onDoubleTapAt;
+
+  @override
+  State<_ZoomableShot> createState() => _ZoomableShotState();
+}
+
+class _ZoomableShotState extends State<_ZoomableShot> {
+  /// 双击的按下位置：`onDoubleTap` 本身不带坐标。
+  Offset? _tapPosition;
 
   @override
   Widget build(BuildContext context) {
     return InteractiveViewer(
-      transformationController: controller,
+      transformationController: widget.controller,
       minScale: 1,
       maxScale: 4,
       // 未放大时禁掉平移，否则它会把横向翻页的手势吃掉。
-      panEnabled: zoomed,
+      panEnabled: widget.zoomed,
       child: GestureDetector(
-        onDoubleTap: onDoubleTap,
+        onDoubleTapDown: widget.onDoubleTapAt == null
+            ? null
+            : (details) => _tapPosition = details.localPosition,
+        onDoubleTap: () {
+          final position = _tapPosition;
+          if (position == null) return;
+          widget.onDoubleTapAt?.call(position);
+        },
         child: Hero(
-          tag: tag,
+          tag: widget.tag,
           createRectTween: (begin, end) => RectTween(begin: begin, end: end),
           child: FadeInImageBox(
-            url: url,
+            url: widget.url,
             radius: 0,
             fit: BoxFit.contain,
-            fallback: _GalleryPlaceholder(label: label),
+            fallback: _GalleryPlaceholder(label: widget.label),
           ),
         ),
       ),
