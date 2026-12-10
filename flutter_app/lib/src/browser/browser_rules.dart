@@ -338,6 +338,34 @@ ExternalAppInstall? installGuideFor(String url) => switch (schemeOf(url)) {
   _ => null,
 };
 
+/// 外链（`uclink://` 这类）最终做了什么。
+enum ExternalOpenAction {
+  /// 已经交给系统拉起来了。
+  opened,
+
+  /// 拉不起来，且确认没装：引导去下载那个 App。
+  installGuide,
+
+  /// 拉不起来，但没有可靠的「没装」证据：只提示没有应用能打开。
+  noApp,
+}
+
+/// 外链的处理顺序：**先真拉一次**，拉起来了就结束；没拉起来才谈提示。
+///
+/// 反过来（先查包名再决定）会把「未下载」变成默认分支：Android 11+ 的包可见性
+/// 覆盖不到时，`getApplicationInfo` 抛 NameNotFound，已装的 UC 也被判成没装，
+/// 用户明明装了却只看到引导下载。
+ExternalOpenAction externalOpenActionOf({
+  required bool launched,
+  required bool hasInstallGuide,
+  required bool installed,
+}) {
+  if (launched) return ExternalOpenAction.opened;
+  return hasInstallGuide && !installed
+      ? ExternalOpenAction.installGuide
+      : ExternalOpenAction.noApp;
+}
+
 /// 系统返回能做的两件事，按网页有没有历史选。
 ///
 /// 上一轮做过「返回一律关浏览器」，被用户推翻了：返回键在网页里应该先退网页，

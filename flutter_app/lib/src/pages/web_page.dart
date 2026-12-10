@@ -315,13 +315,18 @@ class _WebPageState extends ConsumerState<WebPage> {
           url: request.url,
         );
         if (!ok || !mounted) return NavigationDecision.prevent;
-        if (await _launchExternal(request.url)) {
-          return NavigationDecision.prevent;
-        }
+        final launched = await _launchExternal(request.url);
         final guide = installGuideFor(request.url);
-        if (guide != null && !await _isInstalled(guide)) {
-          await _guideInstall(guide);
-        } else if (mounted) {
+        // 只在「没拉起来、又有安装引导」时才去查包名：查它本身就是误判的来源。
+        final installed = !launched && guide != null && await _isInstalled(guide);
+        final action = externalOpenActionOf(
+          launched: launched,
+          hasInstallGuide: guide != null,
+          installed: installed,
+        );
+        if (action == ExternalOpenAction.installGuide) {
+          if (guide != null) await _guideInstall(guide);
+        } else if (action == ExternalOpenAction.noApp && mounted) {
           await showMessage(
             context,
             title: '没有应用能打开',

@@ -136,6 +136,58 @@ void main() {
       expect(installGuideFor(''), isNull);
     });
 
+    test('外链先真拉一次：拉起来了就结束，不再走「未下载」', () {
+      // 这条是「装了 UC 却提示未下载」的回归：包名查不到（installed=false）
+      // 也不该影响已经拉起来的链接。
+      expect(
+        externalOpenActionOf(
+          launched: true,
+          hasInstallGuide: true,
+          installed: false,
+        ),
+        ExternalOpenAction.opened,
+      );
+      expect(
+        externalOpenActionOf(
+          launched: true,
+          hasInstallGuide: true,
+          installed: true,
+        ),
+        ExternalOpenAction.opened,
+      );
+    });
+
+    test('拉不起来且确实没装才引导下载', () {
+      expect(
+        externalOpenActionOf(
+          launched: false,
+          hasInstallGuide: true,
+          installed: false,
+        ),
+        ExternalOpenAction.installGuide,
+      );
+    });
+
+    test('拉不起来但没有「没装」的证据：只提示没有应用', () {
+      // 装了的 App 拉不起来（旧版本不认这个 scheme）不该被当成没装。
+      expect(
+        externalOpenActionOf(
+          launched: false,
+          hasInstallGuide: true,
+          installed: true,
+        ),
+        ExternalOpenAction.noApp,
+      );
+      expect(
+        externalOpenActionOf(
+          launched: false,
+          hasInstallGuide: false,
+          installed: false,
+        ),
+        ExternalOpenAction.noApp,
+      );
+    });
+
     test('弹窗地址只显示真域名，自定义 scheme 的 authority 不算', () {
       expect(externalLinkHost('https://www.pan.example.test/s/x'), 'pan.example.test');
       expect(externalLinkHost('http://pan.example.test/s/x'), 'pan.example.test');
