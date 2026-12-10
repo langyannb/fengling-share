@@ -93,7 +93,11 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       events: connection.events,
       states: connection.states,
       initialState: connection.state,
-      onRead: () async => ref.invalidate(socialGroupsProvider),
+      onRead: () async {
+        // 已读回执同时让原生撤掉这个群的通知（前台也会弹，见 MessageService）
+        connection.sendRead(groupId: _group.id, lastReadId: _chat.store.maxId);
+        ref.invalidate(socialGroupsProvider);
+      },
     );
     _chat.addListener(_onChatChanged);
     _chat.load().whenComplete(() {

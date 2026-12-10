@@ -57,8 +57,11 @@ class _PmChatPageState extends ConsumerState<PmChatPage> {
       events: connection.events,
       states: connection.states,
       initialState: connection.state,
-      onRead: (convId) async =>
-          ref.read(pmConversationsProvider).applyRead(convId),
+      onRead: (convId) async {
+        // 已读回执同时让原生撤掉这条会话的通知（前台也会弹，见 MessageService）
+        connection.sendRead(convId: convId, lastReadId: _chat.store.maxId);
+        ref.read(pmConversationsProvider).applyRead(convId);
+      },
     );
     _chat.load();
     _scroll.addListener(_maybeLoadOlder);

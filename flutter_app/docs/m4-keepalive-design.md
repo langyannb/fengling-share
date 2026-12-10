@@ -434,3 +434,35 @@ auth_gate.dart
 前台不跑——那时 WS 是活的，Dart 的 `HttpCatchUpSource` 负责，原生别抢游标。
 
 纯决策在 `service/CatchUpRules.kt`，有 JVM 单测（CI 的 `:app:testDebugUnitTest` 会跑）。
+
+## 6. 前台也弹、读完就撤（2026-12-11 真机复测）
+
+上一轮只验了「冷启动」和「进后台几十秒」。这次在 SEA-AL00 上逐状态复测，
+发现真正丢的是**前台**这一档：
+
+- 以前 `MessageService.handleFrame` 里 `AppVisibility.isForeground` 为真就不弹通知，
+  也不出声。用户在 App 里逛别的页面（首页、设置、浏览页）时收到私聊，状态栏什么都
+  没有——正是「发消息还是状态栏还是没有消息，没有提示音」。
+- 现在前台也弹（id / 渠道 / 合并规则都不变）。为了不「看着聊天还响」，
+  `MessageNotifier.cancelConversation()` 会在 Dart 上报已读时撤掉那条会话的通知：
+  私聊页/群聊页的 `onRead` 里补了 `connection.sendRead(...)`，
+  `RealtimeBridge` 的 `read` 分支顺手 cancel 对应 id。
+- 「N 条新消息」的折叠计数改成回前台时清零（`AppVisibility.onActivityStarted`），
+  不再在每帧里清，否则前台永远数不到 2。
+
+真机事实（dumpsys 取证，供以后排查）：
+
+- 渠道：`msg_pm` / `msg_group` 都是 `mImportance=3`（IMPORTANCE_HIGH）、
+  `mSound=content://settings/system/notification_sound`、`mVibrationEnabled=true`；
+  `msg_keepalive` / `msg_activity` 是 `mImportance=2` + `mSound=null`（常驻不打扰）。
+  所以「没声音」不是渠道被建成了低重要级。
+- 提示音确认方式：`dumpsys audio` 的 `players:` 里能看到 SystemUI 起了一个
+  `MediaPlayer ... state:started ... usage=USAGE_NOTIFICATION`，就在
+  `NotificationService: enqueueNotificationInternal ... id=2003 ... importance=3` 之后。
+- 后台冻结：按 Home 约 10 秒后 `PowerGenie` 把进程冻住（`transition to: hibernation`），
+  **即使 `isForeground=true` 的前台服务也照冻**。冻结期间 WS 帧堆积，解冻后一次性投递；
+  120 秒的守护闹钟确实会把进程叫醒（`守护心跳: 服务健康` → `补拉(守护心跳): 补弹=1`），
+  所以后台/被划掉能收到，只是最多晚约 2 分钟。
+- 想做到「立刻到」只能让系统不冻：设置 → 应用 → 应用启动管理 → 风铃分享 → 手动管理，
+  打开「允许自启动 / 允许关联启动 / 允许后台活动」；再把电池优化设为「不允许限制」。
+  App 内「设置 → 通知与保活」三个入口就是跳这几页。

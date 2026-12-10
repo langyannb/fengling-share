@@ -220,6 +220,21 @@ object MessageNotifier {
         counts.clear()
     }
 
+    /**
+     * 用户打开/读完某个会话时撤掉它的通知（Dart 上报 `read` 时调）。
+     * 前台也会弹通知，靠这一步避免「正在看的聊天还挂在状态栏」。
+     */
+    fun cancelConversation(context: Context, pmConvId: Int, groupId: Int) {
+        val id = when {
+            groupId > 0 -> NOTIF_ID_GROUP_BASE + groupId
+            pmConvId > 0 -> NOTIF_ID_PM_BASE + pmConvId
+            else -> return
+        }
+        counts.remove(if (groupId > 0) "group:$groupId" else "pm:$pmConvId")
+        runCatching { NotificationManagerCompat.from(context).cancel(id) }
+        refreshSummary(context)
+    }
+
     private fun bump(key: String): Int = counts.merge(key, 1) { old, _ -> old + 1 } ?: 1
 
     /** 第 5 条起折叠成「N 条新消息」，但不吞掉最新一条的摘要。 */

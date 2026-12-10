@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 
+import com.fengling.share.service.MessageNotifier
+
 /**
  * 前台判定：数 `onActivityStarted/Stopped`（设计 §3.2）。
  *
@@ -31,6 +33,8 @@ object AppVisibility {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 startedCount++
+                // 回前台就把「N 条新消息」的折叠计数清零，下次进后台从 1 开始
+                if (startedCount == 1) MessageNotifier.resetCounters()
             }
 
             override fun onActivityStopped(activity: Activity) {

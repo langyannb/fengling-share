@@ -115,9 +115,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              prism.OutlinedButton(
-                onPressed: _openSettings,
-                child: const Text('设置'),
+              Expanded(
+                child: prism.TonalButton(
+                  label: '设置',
+                  onPressed: _openSettings,
+                ),
               ),
             ],
           ),
@@ -269,7 +271,13 @@ class _GuestProfile extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          prism.OutlinedButton(onPressed: onSettings, child: const Text('设置')),
+          SizedBox(
+            width: double.infinity,
+            child: prism.TonalButton(
+              label: '设置',
+              onPressed: onSettings,
+            ),
+          ),
           const SettingsGroup(
             title: '登录后可以',
             children: [

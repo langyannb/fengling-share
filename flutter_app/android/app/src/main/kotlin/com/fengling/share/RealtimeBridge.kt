@@ -136,10 +136,19 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     result,
                     JSONObject().put("type", "send").put("data", payloadOf(call)),
                 )
-                "read" -> writeFrame(
-                    result,
-                    JSONObject().put("type", "read").put("data", dataOf(call, "last_read_id", "lastReadId")),
-                )
+                "read" -> {
+                    writeFrame(
+                        result,
+                        JSONObject().put("type", "read").put("data", dataOf(call, "last_read_id", "lastReadId")),
+                    )
+                    // 读完就撤掉这条会话的通知：前台也会弹（MessageService.handleFrame），
+                    // 靠这一步做到「正在看的聊天不挂在状态栏」。
+                    MessageNotifier.cancelConversation(
+                        context,
+                        intOf(call, "convId"),
+                        intOf(call, "groupId"),
+                    )
+                }
                 "typing" -> writeFrame(
                     result,
                     JSONObject().put("type", "typing").put("data", dataOf(call, null, null)),
