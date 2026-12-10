@@ -192,6 +192,15 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
   bool _axisLocked = false;
   bool _verticalDrag = false;
 
+  /// 横向翻页也由原始指针驱动。PageView 的拖动识别器抢不过 InteractiveViewer
+  /// 的缩放手势（后者在树里更深，先接受指针），交给它就会出现「怎么滑都不换图」。
+  bool _horizontalDrag = false;
+
+  /// 松手时的横向速度，用来判断「甩一下」而不是只看拖了多远。
+  double _velocityX = 0;
+  Offset _lastPosition = Offset.zero;
+  Duration _lastStamp = Duration.zero;
+
   double _drag = 0;
   bool _dragging = false;
 
@@ -296,10 +305,11 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
   void _onPointerDown(PointerDownEvent event) {
     _pointers++;
     if (_pointers != 1 || _zoomed) {
-      // 第二根手指进来（开始缩放）：放弃正在进行的关闭。
+      // 第二根手指进来（开始缩放）：放弃正在进行的关闭/翻页。
       _start = null;
       _axisLocked = false;
       _verticalDrag = false;
+      _horizontalDrag = false;
       if (_drag > 0 || _dragging) {
         setState(() {
           _dragging = false;
@@ -309,8 +319,12 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
       return;
     }
     _start = event.position;
+    _lastPosition = event.position;
+    _lastStamp = event.timeStamp;
+    _velocityX = 0;
     _axisLocked = false;
     _verticalDrag = false;
+    _horizontalDrag = false;
   }
 
   void _onPointerMove(PointerMoveEvent event) {
@@ -320,32 +334,67 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
     if (!_axisLocked) {
       if (delta.distance < 12) return;
       _axisLocked = true;
-      // 横向交给 PageView 自己滚（带惯性），这里只管纵向关闭。
       _verticalDrag = delta.dy.abs() >= delta.dx.abs();
+      _horizontalDrag = !_verticalDrag;
       if (_verticalDrag) setState(() => _dragging = true);
     }
     if (_verticalDrag) {
       setState(() => _drag = delta.dy.clamp(0.0, 400.0));
+      return;
     }
+    if (!_horizontalDrag) return;
+    final elapsed = (event.timeStamp - _lastStamp).inMicroseconds;
+    if (elapsed > 0) {
+      _velocityX = (event.position.dx - _lastPosition.dx) * 1e6 / elapsed;
+    }
+    _lastPosition = event.position;
+    _lastStamp = event.timeStamp;
+    if (!_pages.hasClients) return;
+    final position = _pages.position;
+    _pages.jumpTo(
+      (position.pixels - event.delta.dx).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
   }
 
   void _onPointerUp(PointerUpEvent event) {
     _pointers = _pointers > 0 ? _pointers - 1 : 0;
     if (_pointers > 0) return;
     final wasVertical = _verticalDrag;
+    final wasHorizontal = _horizontalDrag;
     final distance = _drag;
+    final velocity = _velocityX;
     _start = null;
     _axisLocked = false;
     _verticalDrag = false;
-    if (!wasVertical) return;
-    if (shouldDismissOnDrag(distance: distance)) {
-      Navigator.of(context).pop();
+    _horizontalDrag = false;
+    if (wasVertical) {
+      if (shouldDismissOnDrag(distance: distance)) {
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _dragging = false;
+        _drag = 0;
+      });
       return;
     }
-    setState(() {
-      _dragging = false;
-      _drag = 0;
-    });
+    if (!wasHorizontal || !_pages.hasClients) return;
+    final page = _pages.page ?? _index.toDouble();
+    // 先看甩的速度：快速横甩不看距离，直接翻一页；慢慢拖就看拖过了多少。
+    var target = page.round();
+    if (velocity < -400) {
+      target = page.floor() + 1;
+    } else if (velocity > 400) {
+      target = page.ceil() - 1;
+    }
+    _pages.animateToPage(
+      target.clamp(0, widget.urls.length - 1).toInt(),
+      duration: AppMotion.enter,
+      curve: AppMotion.fade,
+    );
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
@@ -354,6 +403,7 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
     _start = null;
     _axisLocked = false;
     _verticalDrag = false;
+    _horizontalDrag = false;
     if (_dragging || _drag > 0) {
       setState(() {
         _dragging = false;
@@ -388,10 +438,9 @@ class _ScreenshotGalleryState extends State<ScreenshotGallery>
                 Positioned.fill(
                   child: PageView.builder(
                     controller: _pages,
-                    // 放大时关掉翻页：横向拖动留给平移，否则放大状态下会翻走。
-                    physics: _zoomed
-                        ? const NeverScrollableScrollPhysics()
-                        : null,
+                    // 横滑由上面的 Listener 驱动：PageView 自己的拖动识别器抢不过
+                    // InteractiveViewer 的缩放手势，交给它就滑不动。
+                    physics: const NeverScrollableScrollPhysics(),
                     itemCount: widget.urls.length,
                     onPageChanged: _onPageChanged,
                     itemBuilder: (context, index) => _ZoomableShot(
