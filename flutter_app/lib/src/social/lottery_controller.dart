@@ -44,7 +44,10 @@ class LotteryController extends ChangeNotifier {
   /// 剩余次数；-1（不限）展示成 1 位以上的大数没有意义，页面按「不限」处理。
   int get quota => info?.myQuota ?? 0;
 
-  bool get canDraw => phase == LotteryPhase.idle && blockReason() == null;
+  bool get canDraw =>
+      phase != LotteryPhase.requesting &&
+      phase != LotteryPhase.spinning &&
+      blockReason() == null;
 
   /// 本地预拦：服务端仍会再判一次，这里只让按钮状态和文案即时。
   String? blockReason() {
