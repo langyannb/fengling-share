@@ -105,4 +105,34 @@ void main() {
     await tester.tap(find.text('阿蓝'));
     expect(tapped, 7);
   });
+
+  testWidgets('向右拖动过阈值触发引用，没过阈值不动，行都留在列表里', (tester) async {
+    var replies = 0;
+    await tester.pumpWidget(
+      _wrap(
+        ChatMessageRow(
+          entry: _sent(),
+          myId: 1,
+          showTime: true,
+          onRetry: () {},
+          onRecall: () {},
+          onImage: (_) {},
+          onVideo: (_) {},
+          onReply: () => replies++,
+        ),
+      ),
+    );
+
+    // 从气泡上拖：行本身撑满高度，中心点可能落在空白处命中不到。
+    // 800 宽的行，阈值 22% = 176；拖 40 不够。
+    await tester.drag(find.text('hi'), const Offset(40, 0));
+    await tester.pumpAndSettle();
+    expect(replies, 0);
+
+    await tester.drag(find.text('hi'), const Offset(300, 0));
+    await tester.pumpAndSettle();
+    expect(replies, 1);
+    // confirmDismiss 返回 false：消息不会被移走。
+    expect(find.byType(ChatMessageRow), findsOneWidget);
+  });
 }

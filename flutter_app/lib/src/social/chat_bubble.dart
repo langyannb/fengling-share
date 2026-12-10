@@ -32,6 +32,7 @@ class ChatMessageRow extends StatelessWidget {
     this.highlighted = false,
     this.menuBuilder,
     this.onQuoteTap,
+    this.onReply,
   });
 
   final ChatEntry entry;
@@ -58,6 +59,9 @@ class ChatMessageRow extends StatelessWidget {
 
   /// 点引用块：跳到被引用的原消息。
   final void Function(int messageId)? onQuoteTap;
+
+  /// 向右拖动这条消息时引用它；私聊不传，就没有这个手势。
+  final VoidCallback? onReply;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +103,10 @@ class ChatMessageRow extends StatelessWidget {
             : '');
 
     Widget body = Container(
-      margin: const EdgeInsets.only(bottom: AppSpacing.xs),
+      // 同一组内 4dp、组与组之间 12dp：Telegram 的疏密节奏。
+      margin: EdgeInsets.only(
+        bottom: showTime ? AppSpacing.sm : AppSpacing.xxs,
+      ),
       padding: atMe
           ? const EdgeInsets.symmetric(
               horizontal: AppSpacing.xs,
@@ -159,9 +166,17 @@ class ChatMessageRow extends StatelessWidget {
       ),
     );
 
-    // 群聊走统一长按菜单；私聊不传 menuBuilder，保留气泡自带的撤回长按。
-    if (menuBuilder != null) {
-      body = prism.ContextMenuRegion(menuBuilder: menuBuilder!, child: body);
+    // 长按菜单不在这里包：prism 的 ContextMenuRegion 靠手势竞技场抢长按，
+    // 列表里会和滚动/侧滑抢输，菜单弹不出来。改由 PressScale 的原始指针
+    // 计时回调 `_openMenu` 直接开 prism 的锚定弹窗。
+
+    final reply = onReply;
+    if (reply != null && message != null && !message.isRecalled) {
+      body = _ReplySwipe(
+        key: ValueKey(entry.id > 0 ? 'reply-${entry.id}' : entry.clientMsgId),
+        onReply: reply,
+        child: body,
+      );
     }
 
     final column = Column(
@@ -199,6 +214,35 @@ class ChatMessageRow extends StatelessWidget {
     if (dayLabel != null) _DayLabel(label: dayLabel!),
     if (showUnreadDivider) const _UnreadDivider(),
   ];
+
+  /// 长按操作菜单：prism 的锚定弹窗，锚点取手指按下处，气泡矩形作为
+  /// `avoid`，有空间弹在上面、没有就弹在下面。
+  void _openMenu(BuildContext context, Offset globalPosition) {
+    final items = menuBuilder?.call(context) ?? const <prism.PopupMenuItem>[];
+    if (items.isEmpty) return;
+    final navigator = Navigator.maybeOf(context);
+    final navigatorBox = navigator?.context.findRenderObject();
+    final box = context.findRenderObject();
+    if (navigator == null ||
+        navigatorBox is! RenderBox ||
+        box is! RenderBox ||
+        !box.hasSize) {
+      return;
+    }
+    final point = navigatorBox.globalToLocal(globalPosition);
+    final rowRect =
+        box.localToGlobal(Offset.zero, ancestor: navigatorBox) & box.size;
+    navigator.push(
+      prism.AnchoredPopupRoute<void>(
+        barrierLabel: '关闭',
+        placement: prism.PopupPlacement.belowPoint,
+        elevated: prism.ElevatedSurfaceTheme.isIn(context),
+        anchorOf: () => point & Size.zero,
+        avoid: rowRect,
+        builder: (_) => prism.PopupMenu(items: items),
+      ),
+    );
+  }
 
   Widget _bubble(BuildContext context, {required bool mine}) {
     final message = entry.message;
@@ -384,11 +428,13 @@ class ChatMessageRow extends StatelessWidget {
       ),
     );
 
-    // 长按气泡缩到 0.97；群里长按菜单自己已经给过触觉，这里不重复。
+    // 长按气泡缩到 0.97；群聊的菜单由 PressScale 的原始指针计时打开。
     bubble = PressScale(
       pressedScale: 1,
       longPressScale: 0.97,
-      longPressHaptic: menuBuilder == null,
+      onLongPressAt: menuBuilder == null
+          ? null
+          : (at) => _openMenu(context, at),
       child: bubble,
     );
     return entry.status == SendStatus.pending
@@ -437,6 +483,40 @@ class ChatMessageRow extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// 向右拖动引用（Telegram 手势）：越过 22% 宽度松手触发，没到就回弹。
+///
+/// 阈值、拖动位移和回弹动画都用 [Dismissible]，不自己写拖动状态机；
+/// `confirmDismiss` 永远返回 false，所以消息不会被移出列表。
+class _ReplySwipe extends StatelessWidget {
+  const _ReplySwipe({super.key, required this.onReply, required this.child});
+
+  final VoidCallback onReply;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return Dismissible(
+      key: const ValueKey('reply'),
+      direction: DismissDirection.startToEnd,
+      dismissThresholds: const {DismissDirection.startToEnd: 0.22},
+      movementDuration: AppMotion.exit,
+      background: Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.only(left: AppSpacing.xs),
+          child: Icon(CupertinoIcons.reply, size: 20, color: scheme.primary),
+        ),
+      ),
+      confirmDismiss: (_) async {
+        onReply();
+        return false;
+      },
+      child: child,
     );
   }
 }

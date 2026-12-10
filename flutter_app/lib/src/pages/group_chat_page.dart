@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, TextInputAction;
+    show Clipboard, ClipboardData, TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
@@ -179,6 +179,8 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       _mention = null;
     });
     _chat.sendText(text, quote: quote, at: at);
+    // 发送后键盘和焦点留在输入框：清空内容但不下沉。
+    if (!_inputFocus.hasFocus) _inputFocus.requestFocus();
   }
 
   void _startQuote(SocialMessage message) {
@@ -409,7 +411,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
     final confirmed = await confirmDialog(
       context,
       title: '撤回这条消息？',
-      message: '撤回后群里会显示「已撤回」，5 分钟内的消息才能撤回。',
+      message: '撤回后这条消息会从群里消失，5 分钟内的消息才能撤回。',
       confirmLabel: '撤回',
       destructive: true,
     );
@@ -558,6 +560,9 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
               showTime: chatNeedsTime(entry, previous),
               menuBuilder: (_) => _messageMenu(entry),
               onQuoteTap: _jumpToQuote,
+              onReply: entry.message == null
+                  ? null
+                  : () => _startQuote(entry.message!),
               onRetry: () => _chat.retry(entry.clientMsgId),
               onRecall: () => _confirmRecall(entry.id),
               onImage: _openImage,
@@ -692,45 +697,22 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
               ),
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                AppSpacing.sm,
                 AppSpacing.xs,
-                AppSpacing.sm,
+                AppSpacing.xs,
+                AppSpacing.xs,
                 AppSpacing.xs,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  prism.IconButton(
-                    onPressed: _picking ? null : _pickImage,
-                    icon: const Icon(CupertinoIcons.photo, size: 22),
-                    tooltip: '发送图片',
+                  _AttachButton(
+                    enabled: !_picking && !_videoPicking,
+                    onImage: _pickImage,
+                    onVideo: _pickVideo,
                   ),
-                  prism.IconButton(
-                    onPressed: _videoPicking ? null : _pickVideo,
-                    icon: const Icon(CupertinoIcons.videocam, size: 24),
-                    tooltip: '发送视频',
-                  ),
-                  Expanded(
-                    child: prism.TextField(
-                      controller: _input,
-                      focusNode: _inputFocus,
-                      minLines: 1,
-                      maxLines: 4,
-                      maxLength: 500,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _sendText(),
-                      decoration: const prism.InputDecoration(
-                        hintText: '说点什么… 输入 @ 可以提到成员',
-                        counterText: '',
-                      ),
-                    ),
-                  ),
+                  Expanded(child: _inputPill(context, scheme)),
                   const SizedBox(width: AppSpacing.xs),
-                  prism.TonalButton(
-                    label: '发送',
-                    size: prism.TonalButtonSize.bar,
-                    onPressed: _sendText,
-                  ),
+                  _SendButton(controller: _input, onSend: _sendText),
                 ],
               ),
             ),
@@ -739,9 +721,97 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       ),
     );
   }
+
+  /// 圆角输入区：多行自适应（1~6 行），超出后在框内滚动。
+  Widget _inputPill(BuildContext context, prism.ColorScheme scheme) {
+    return prism.Surface(
+      color: scheme.surface,
+      shape: prism.AppShape.full,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xs + 1,
+        ),
+        child: prism.TextField(
+          controller: _input,
+          focusNode: _inputFocus,
+          minLines: 1,
+          maxLines: 6,
+          maxLength: 500,
+          // 移动端回车换行，不发送；发送只走右边那颗按钮。
+          keyboardType: TextInputType.multiline,
+          textInputAction: TextInputAction.newline,
+          style: prism.AppTextStyle.callout
+              .of(context)
+              .copyWith(color: scheme.onSurface),
+          decoration: const prism.InputDecoration(
+            hintText: '消息',
+            counterText: '',
+            isDense: true,
+            filled: false,
+            border: prism.NoInputBorder(),
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-/// 输入框上方待引用的缩略条；点 × 取消引用。
+/// 附件入口：一个回形针，点开是「图片 / 视频」。
+class _AttachButton extends StatelessWidget {
+  const _AttachButton({
+    required this.enabled,
+    required this.onImage,
+    required this.onVideo,
+  });
+
+  final bool enabled;
+  final VoidCallback onImage;
+  final VoidCallback onVideo;
+
+  @override
+  Widget build(BuildContext context) {
+    return prism.PopupAnchor(
+      targetBuilder: (open) => prism.IconButton(
+        onPressed: enabled ? open : null,
+        icon: const Icon(CupertinoIcons.paperclip, size: 22),
+        tooltip: '附件',
+      ),
+      popupBuilder: (_) => prism.PopupMenu(
+        items: [
+          prism.PopupMenuItem(label: '图片', onPressed: onImage),
+          prism.PopupMenuItem(label: '视频', onPressed: onVideo),
+        ],
+      ),
+    );
+  }
+}
+
+/// 发送键：有内容才点亮（Telegram 的圆形箭头），点完保持焦点。
+class _SendButton extends StatelessWidget {
+  const _SendButton({required this.controller, required this.onSend});
+
+  final TextEditingController controller;
+  final VoidCallback onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<TextEditingValue>(
+      valueListenable: controller,
+      builder: (context, value, _) {
+        final ready = value.text.trim().isNotEmpty;
+        return prism.IconButton.filled(
+          onPressed: ready ? onSend : null,
+          icon: const Icon(CupertinoIcons.paperplane_fill, size: 18),
+          tooltip: '发送',
+        );
+      },
+    );
+  }
+}
+
+/// 输入框上方待引用的缩略条：头像 + 昵称 + 原文摘要，点 × 取消引用。
 class _ComposerQuoteBar extends StatelessWidget {
   const _ComposerQuoteBar({required this.quote, required this.onClose});
 
@@ -751,6 +821,9 @@ class _ComposerQuoteBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final initial = quote.nickname.trim().isEmpty
+        ? '?'
+        : quote.nickname.trim().substring(0, 1);
     return Container(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.sm,
@@ -770,6 +843,27 @@ class _ComposerQuoteBar extends StatelessWidget {
       ),
       child: Row(
         children: [
+          SizedBox.square(
+            dimension: 28,
+            child: FadeInImageBox(
+              url: quote.avatar,
+              radius: 14,
+              fallback: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: scheme.primary.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  initial,
+                  style: prism.AppTextStyle.caption2
+                      .of(context, emphasized: true)
+                      .copyWith(color: scheme.primary),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
           Container(
             width: 2,
             height: 30,
@@ -806,12 +900,16 @@ class _ComposerQuoteBar extends StatelessWidget {
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onClose,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xxs),
-              child: Icon(
-                CupertinoIcons.xmark_circle_fill,
-                size: 18,
-                color: scheme.onSurfaceVariant,
+            // 36dp 的点击区：图标本身 18dp，手指很难点准。
+            child: SizedBox(
+              width: 36,
+              height: 36,
+              child: Center(
+                child: Icon(
+                  CupertinoIcons.xmark_circle_fill,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
               ),
             ),
           ),
