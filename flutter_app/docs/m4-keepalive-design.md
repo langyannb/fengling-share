@@ -466,3 +466,57 @@ auth_gate.dart
 - 想做到「立刻到」只能让系统不冻：设置 → 应用 → 应用启动管理 → 风铃分享 → 手动管理，
   打开「允许自启动 / 允许关联启动 / 允许后台活动」；再把电池优化设为「不允许限制」。
   App 内「设置 → 通知与保活」三个入口就是跳这几页。
+
+## 7. EMUI 前台会吞掉自己的通知 → App 内横幅（2026-12-11）
+
+SEA-AL00（EMUI 13 / Android 10）实测：**应用在前台时，系统把本应用的通知整条吞掉**。
+`dumpsys notification` 里记录是齐的——
+
+```
+NotificationRecord(... id=2003 ... importance=3 channel=msg_pm)
+  extras: android.title=浪颜  android.text=前台私聊B
+          notification_should_ringtone=Boolean (true)
+  stats=... requestedImportance=4, naturalImportance=3, isNoisy=true
+  mVisibleSinceMs=0      ← 从没变成可见
+  airtimeCount=0
+```
+
+但状态栏、下拉里都没有，`dumpsys audio` 的 `players:` 也没起过
+`USAGE_NOTIFICATION` 的 MediaPlayer。同一条代码在后台（launcher 在前）就能正常显示、
+`notification_should_ringtone=true` 并出声。也就是说这不是渠道、不是权限、不是代码，
+是 EMUI 的「前台应用自己的通知不打扰」策略；`post_frequency` 里我们的
+`muted=9/9, demoted=9` 就是它记的账。
+
+所以前台这一档只能由 App 自己处理（iOS 也是这么做的）：
+`pages/message_banner.dart` 在 Navigator 之上弹一条 prism `Surface` 横幅
+（超椭圆圆角、4 秒自动收、点进对应会话），同时 `RealtimeBridge.playAlert` 播一次
+系统通知音。只在 `AppLifecycleState.resumed` 时弹，后台交给原生通知，不会双重提示；
+正在看的那个会话不弹（聊天页把 `activeChatProvider` 写成自己）。
+
+原生通知照发不误：别的 ROM 上它就是前台通知，EMUI 上被吞掉也不影响后台那条路径。
+
+## 8. 真机复测数据与 EMUI 的通知频次降级（2026-12-11）
+
+三种状态实测（SEA-AL00，构建 = `feat/notify-real`）：
+
+| 状态 | 结果 |
+|---|---|
+| 前台 | 系统通知被吞（见 §7）；App 内横幅 + `playAlert` 出声，截图 `fin/F2_banner.png`、`fin/F3_banner2.png` |
+| 按 Home 5 分钟后发消息 | 进程约 10 秒被冻；守护闹钟到点唤醒 → 补拉 → 记录生成，实测 **56 秒**（08:54:12 发，08:55:08 有记录） |
+| 从最近任务划掉 | `stopWithTask=false`，进程通常还活着（实测 pid 不变），消息照收；被 ROM 真杀掉时靠闹钟 / 15 分钟 JobService 拉起，最坏约 2 分钟 |
+
+**EMUI 的通知频次降级（这次踩到的坑）**：`dumpsys notification` 里
+`post_frequency{user_id=0,pkg=com.fengling.share,day=0,count=89,muted=25/25,demoted=25}`
+——同一天里这个包发了 89 条通知（含我们反复测试），系统就把其中 25 条记成
+muted/demoted，之后的新通知虽然记录齐全（`importance=3`、`isNoisy=true`），
+但 `airtimeCount=0`、下拉里不显示。前一天 `day=1` 只有 15 条、`muted=0/0`，
+所以正常使用量不会触发；**排查时如果看到「记录有、下拉没有」，先看这一行**，
+别怀疑渠道或权限。
+
+用户侧的两个开关（这两个才是「收不到 / 没声音」的真正开关）：
+
+1. 设置 → 通知 → 更多通知设置 → 关掉「智能通知管理 / 通知降噪」（EMUI 会按频次
+   和点击率把通知静音、降级）；
+2. 设置 → 应用 → 应用启动管理 → 风铃分享 → 手动管理，三个开关全开
+   （允许自启动 / 关联启动 / 后台活动），再把电池优化设为「不允许限制」。
+   开了之后进程不被冻，消息即时到，不用等 120 秒的闹钟。
