@@ -388,20 +388,41 @@ class ExplorePageState extends ConsumerState<ExplorePage>
       slivers: [
         CupertinoSliverRefreshControl(onRefresh: _refresh),
         SliverToBoxAdapter(child: _historyArea()),
-        if (_searching)
-          SliverToBoxAdapter(child: _paneTitle('「$_keyword」的结果', count))
-        else if (_top == 0)
-          SliverToBoxAdapter(child: _paneTitle('全部软件', count))
-        else
-          SliverToBoxAdapter(
-            child: _categoryHeader(
-              all,
-              // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
-              _child == 0 ? count : null,
-            ),
-          ),
+        SliverToBoxAdapter(child: _header(all, count)),
         ..._results(apps, categories),
       ],
+    );
+  }
+
+  /// 右栏标题随分类/搜索词用 AnimatedSwitcher 交叉淡入，整体上移 2%。
+  Widget _header(List<Category> all, int? count) {
+    final Widget title;
+    if (_searching) {
+      title = _paneTitle('「$_keyword」的结果', count);
+    } else if (_top == 0) {
+      title = _paneTitle('全部软件', count);
+    } else {
+      // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
+      title = _categoryHeader(all, _child == 0 ? count : null);
+    }
+    return AnimatedSwitcher(
+      duration: AppMotion.enter,
+      switchInCurve: AppMotion.fade,
+      switchOutCurve: AppMotion.fade,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 0.02),
+            end: Offset.zero,
+          ).animate(animation),
+          child: child,
+        ),
+      ),
+      child: KeyedSubtree(
+        key: ValueKey('header:$_categoryId:$_keyword'),
+        child: title,
+      ),
     );
   }
 
@@ -581,7 +602,7 @@ class ExplorePageState extends ConsumerState<ExplorePage>
     final error = apps.error;
     if (error != null && !apps.hasValue) {
       return [
-        _fade(
+        _switch(
           'error',
           SliverToBoxAdapter(
             child: Padding(
@@ -600,7 +621,7 @@ class ExplorePageState extends ConsumerState<ExplorePage>
     }
     if (!apps.hasValue) {
       return [
-        _fade(
+        _switch(
           'loading',
           SliverToBoxAdapter(
             child: Padding(
@@ -619,7 +640,7 @@ class ExplorePageState extends ConsumerState<ExplorePage>
     final all = apps.asData?.value ?? const <AppItem>[];
     if (all.isEmpty) {
       return [
-        _fade(
+        _switch(
           'empty',
           SliverToBoxAdapter(
             child: _emptyResults(categories.asData?.value ?? const []),
@@ -629,7 +650,7 @@ class ExplorePageState extends ConsumerState<ExplorePage>
     }
     final shown = revealedPage(all, _shown);
     return [
-      _fade(
+      _switch(
         'data',
         SliverPadding(
           padding: EdgeInsets.fromLTRB(
@@ -641,10 +662,14 @@ class ExplorePageState extends ConsumerState<ExplorePage>
           sliver: SliverLayoutBuilder(
             builder: (context, constraints) {
               final columns = constraints.crossAxisExtent >= 520 ? 2 : 1;
+              // 卡片高度跟系统字号缩放，固定 152 在大字号下会截标题。
+              final scale = MediaQuery.textScalerOf(
+                context,
+              ).scale(1).clamp(1.0, 1.35).toDouble();
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
-                  mainAxisExtent: 152,
+                  mainAxisExtent: 152 * scale,
                   crossAxisSpacing: AppSpacing.sm,
                   mainAxisSpacing: AppSpacing.sm,
                 ),
@@ -698,8 +723,8 @@ class ExplorePageState extends ConsumerState<ExplorePage>
     ];
   }
 
-  /// 切换分类 / 搜索词 / 数据到达时，新的结果块淡入 200ms。
-  Widget _fade(String phase, Widget sliver) => _FadeSliver(
+  /// 切换分类 / 搜索词 / 数据到达时，新的结果块 spring 淡入并上移归位。
+  Widget _switch(String phase, Widget sliver) => _SwitchSliver(
     key: ValueKey('$phase:$_categoryId:$_keyword'),
     sliver: sliver,
   );
@@ -795,66 +820,86 @@ class _RailItem extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-      child: design.AppCard(
-        radius: AppRadii.md,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xxs,
-          vertical: AppSpacing.sm,
-        ),
-        fill: selected ? scheme.primaryContainer : const Color(0x00000000),
-        onTap: onTap,
-        child: Row(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 3,
-              height: selected ? 18 : 0,
-              decoration: BoxDecoration(
-                color: selected ? scheme.primary : const Color(0x00000000),
-                borderRadius: BorderRadius.circular(2),
-              ),
+      // 选中是 spring：底色、竖条、文字色用同一条 AppMotion.settle 过渡。
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(end: selected ? 1 : 0),
+        duration: disableAnimationsOf(context)
+            ? Duration.zero
+            : AppMotion.release,
+        curve: AppMotion.settle,
+        builder: (context, value, _) {
+          final t = value.clamp(0.0, 1.0).toDouble();
+          return design.AppCard(
+            radius: AppRadii.md,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.xxs,
+              vertical: AppSpacing.sm,
             ),
-            const SizedBox(width: 5),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: prism.AppTextStyle.footnote
-                    .of(context, emphasized: selected)
-                    .copyWith(
-                      color: selected
-                          ? scheme.onPrimaryContainer
-                          : scheme.onSurfaceVariant,
-                    ),
-              ),
+            fill: Color.lerp(
+              const Color(0x00000000),
+              scheme.primaryContainer,
+              t,
+            )!,
+            onTap: onTap,
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 18 * t,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: t),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: prism.AppTextStyle.footnote
+                        .of(context, emphasized: selected)
+                        .copyWith(
+                          color: Color.lerp(
+                            scheme.onSurfaceVariant,
+                            scheme.onPrimaryContainer,
+                            t,
+                          )!,
+                        ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 }
 
-/// 结果块的 200ms 淡入：key 换掉（分类 / 搜索词 / 状态变化）就重新播一次。
-class _FadeSliver extends StatefulWidget {
-  const _FadeSliver({super.key, required this.sliver});
+/// 切换分类/搜索词时结果块的「AnimatedSwitcher」：key 一换就新建，
+/// 240ms 淡入并向上归位 12dp（AppMotion.enter + AppMotion.fade）。
+///
+/// 用 sliver 版本而不是 box 版 AnimatedSwitcher，是为了不把整块结果
+/// 塞进一个会 `shrinkWrap` 的第二层滚动视图里。
+class _SwitchSliver extends StatefulWidget {
+  const _SwitchSliver({super.key, required this.sliver});
 
   final Widget sliver;
 
   @override
-  State<_FadeSliver> createState() => _FadeSliverState();
+  State<_SwitchSliver> createState() => _SwitchSliverState();
 }
 
-class _FadeSliverState extends State<_FadeSliver>
+class _SwitchSliverState extends State<_SwitchSliver>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 200),
+    duration: AppMotion.enter,
   )..forward();
   late final Animation<double> _opacity = CurvedAnimation(
     parent: _controller,
-    curve: Curves.easeOut,
+    curve: AppMotion.fade,
   );
 
   @override
@@ -864,10 +909,15 @@ class _FadeSliverState extends State<_FadeSliver>
   }
 
   @override
-  Widget build(BuildContext context) => SliverFadeTransition(
-    opacity: disableAnimationsOf(context)
-        ? const AlwaysStoppedAnimation<double>(1)
-        : _opacity,
-    sliver: widget.sliver,
-  );
+  Widget build(BuildContext context) {
+    final reduce = disableAnimationsOf(context);
+    final opacity = reduce ? const AlwaysStoppedAnimation<double>(1) : _opacity;
+    return AnimatedBuilder(
+      animation: opacity,
+      builder: (context, _) => SliverPadding(
+        padding: EdgeInsets.only(top: reduce ? 0 : 12 * (1 - opacity.value)),
+        sliver: SliverFadeTransition(opacity: opacity, sliver: widget.sliver),
+      ),
+    );
+  }
 }

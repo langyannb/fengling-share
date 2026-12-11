@@ -368,17 +368,17 @@ class StoreAppGridCard extends StatelessWidget {
                         item.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: prism.AppTextStyle.subheadline
+                        style: prism.AppTextStyle.callout
                             .of(context, emphasized: true)
-                            .copyWith(color: scheme.onSurface),
+                            .copyWith(color: scheme.onSurface, height: 1.25),
                       ),
                       if (meta.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Text(
                           meta,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: prism.AppTextStyle.caption2
+                          style: prism.AppTextStyle.caption1
                               .of(context)
                               .copyWith(color: scheme.onSurfaceVariant),
                         ),
