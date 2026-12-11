@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
 import '../config/app_info.dart';
+import '../config/community_links.dart';
 import '../config/legacy_migration.dart';
 import '../config/server_config.dart';
 import '../design/components/settings_group.dart';
@@ -58,16 +61,9 @@ class _AboutBody extends StatelessWidget {
   final SiteInfo data;
   final String? migrationSummary;
 
-  static String _webUrl(String raw) {
-    final text = raw.trim();
-    if (text.isEmpty) return text;
-    if (text.contains('://')) return text;
-    return text.contains('.') ? 'https://$text' : text;
-  }
-
   static void _open(BuildContext context, String url, String title) {
-    final uri = Uri.tryParse(_webUrl(url));
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
+    final uri = webTarget(url);
+    if (uri == null) {
       unawaited(
         showMessage(
           context,
@@ -79,8 +75,46 @@ class _AboutBody extends StatelessWidget {
     }
     prism.BaseNavigator.push(
       context,
-      WebPage(url: _webUrl(url), title: title),
+      WebPage(url: normalizeLink(url), title: title),
     );
+  }
+
+  /// 社区入口交给 QQ 自己处理，不进 WebView。
+  ///
+  /// [copyText] 是拉起失败后的兜底：QQ 群没装 QQ 时让用户复制群号去搜索。
+  static Future<void> _openCommunity(
+    BuildContext context,
+    Uri uri, {
+    String? copyText,
+    String? copyLabel,
+  }) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // 没装 QQ 时 mqqapi 会抛异常，统一走下面的失败提示。
+    }
+    if (opened || !context.mounted) return;
+    if (copyText == null) {
+      await showMessage(
+        context,
+        title: '没有应用能打开',
+        message: '请确认已安装 QQ，或稍后再试。',
+      );
+      return;
+    }
+    final copy = await confirmDialog(
+      context,
+      title: '没有找到 QQ',
+      message: '没能拉起 QQ。可以复制$copyLabel，到 QQ 里搜索加入。',
+      confirmLabel: '复制$copyLabel',
+    );
+    if (!copy || !context.mounted) return;
+    await Clipboard.setData(ClipboardData(text: copyText));
+    if (!context.mounted) return;
+    prism.BannerHost.maybeOf(
+      context,
+    )?.show('$copyLabel已复制', level: prism.BannerLevel.success);
   }
 
   @override
@@ -91,14 +125,15 @@ class _AboutBody extends StatelessWidget {
     final noticeText = _plainText(data.notice.content);
     // 链接只认服务端 config.json 的 links：没配就不显示，别留死链。
     final feedback = links.feedback;
-    final community = <(IconData, String, String)>[
-      if (about.qqGroup.trim().isNotEmpty)
-        (CupertinoIcons.person_2, 'QQ 群', about.qqGroup.trim()),
-      if (about.qqChannel.trim().isNotEmpty)
-        (CupertinoIcons.chat_bubble_2, 'QQ 频道', about.qqChannel.trim()),
-      if (about.donate.trim().isNotEmpty)
-        (CupertinoIcons.gift, '捐赠', about.donate.trim()),
-    ];
+    final qqGroup = about.qqGroup.trim();
+    final qqUrl = links.qqUrl.isNotEmpty ? links.qqUrl : about.qqUrl.trim();
+    final qqGroupUri = qqGroupTarget(qqUrl, qqGroup);
+    final channelUri = webTarget(
+      links.qqChannel.isNotEmpty ? links.qqChannel : about.qqChannel,
+    );
+    final donate = links.donate.isNotEmpty ? links.donate : about.donate.trim();
+    final hasCommunity =
+        qqGroupUri != null || channelUri != null || donate.isNotEmpty;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.page,
@@ -138,17 +173,35 @@ class _AboutBody extends StatelessWidget {
             ],
           ),
         ],
-        if (community.isNotEmpty) ...[
+        if (hasCommunity) ...[
           const SizedBox(height: AppSpacing.section),
           SettingsGroup(
             title: '社区',
             children: [
-              for (final (icon, title, value) in community)
+              if (qqGroupUri != null)
                 SettingsRow(
-                  icon: icon,
-                  title: title,
-                  value: value,
-                  showChevron: false,
+                  icon: CupertinoIcons.person_2,
+                  title: 'QQ 群',
+                  value: qqGroup.isEmpty ? '一键加入' : '群号 $qqGroup',
+                  onTap: () => _openCommunity(
+                    context,
+                    qqGroupUri,
+                    copyText: qqGroup.isEmpty ? null : qqGroup,
+                    copyLabel: '群号',
+                  ),
+                ),
+              if (channelUri != null)
+                SettingsRow(
+                  icon: CupertinoIcons.chat_bubble_2,
+                  title: 'QQ 频道',
+                  value: '进入频道',
+                  onTap: () => _openCommunity(context, channelUri),
+                ),
+              if (donate.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.gift,
+                  title: '捐赠',
+                  onTap: () => _open(context, donate, '捐赠'),
                 ),
             ],
           ),
