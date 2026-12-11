@@ -93,10 +93,17 @@ class WebViewBridge(private val activity: Activity, private val engine: FlutterE
         val settings = view.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
-        // 只留这两行：WebView 在 0 尺寸下加载时 html/body 的百分比高度会算成 0
+        // 只留这几行：WebView 在 0 尺寸下加载时 html/body 的百分比高度会算成 0
         // （DOM 有内容却整页空白）。其余全用 webview_flutter / WebView 的默认值。
         settings.loadWithOverviewMode = false
         settings.useWideViewPort = true
+        // window.open 落到当前 WebView：插件默认开多窗口但没实现 onCreateWindow，
+        // 新窗口请求会被直接丢掉（蓝奏云的下载/新窗口链接就是这种）。
+        settings.setSupportMultipleWindows(false)
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(view, true)
+        }
         view.setDownloadListener(
             DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                 if (!url.startsWith("http")) return@DownloadListener
