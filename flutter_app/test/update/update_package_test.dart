@@ -118,21 +118,21 @@ void main() {
     );
     expect(
       isForceUpdate(
-        _info(version: '1.1.31', forceUpdate: 1),
+        _info(version: '1.1.32', forceUpdate: 1),
         minVersionExceeded: false,
       ),
       isTrue,
     );
     expect(
       isForceUpdate(
-        _info(version: '1.1.30', forceUpdate: 1),
+        _info(version: '1.1.31', forceUpdate: 1),
         minVersionExceeded: false,
       ),
       isFalse,
       reason: '同版本上的 force_update 不挡用户',
     );
     expect(
-      isForceUpdate(_info(version: '1.1.31'), minVersionExceeded: false),
+      isForceUpdate(_info(version: '1.1.32'), minVersionExceeded: false),
       isFalse,
       reason: 'force_update=0 只弹普通更新',
     );
