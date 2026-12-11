@@ -103,7 +103,6 @@ class _WebPageState extends ConsumerState<WebPage> {
               _historyCleared = true;
               unawaited(_clearHistory());
             }
-            unawaited(_probeTimer());
           },
           onWebResourceError: (error) {
             // 子资源失败不打扰用户，只有主文档打不开才算错误。
@@ -173,25 +172,6 @@ class _WebPageState extends ConsumerState<WebPage> {
       }
       await Future<void>.delayed(const Duration(milliseconds: 150));
       if (!mounted) return;
-    }
-  }
-
-  /// 临时诊断：蓝奏云的文件列表靠 jQuery 1.2.6 的 `$.ajax`，它的回调是
-  /// `setTimeout(..., 13)` 里派发的。如果 WebView 的定时器不跑，请求 200 了
-  /// 回调也不会执行 —— 页面就永远停在站点自己的「努力加载中」。
-  Future<void> _probeTimer() async {
-    try {
-      await _controller.runJavaScript(
-        'window.__flT=0;setTimeout(function(){window.__flT=1},120)',
-      );
-      await Future<void>.delayed(const Duration(seconds: 2));
-      if (!mounted) return;
-      final value = await _controller.runJavaScriptReturningResult(
-        'window.__flT',
-      );
-      debugPrint('[FLWebView] timer=$value');
-    } catch (_) {
-      // 页面已经跳走，忽略。
     }
   }
 
@@ -460,6 +440,12 @@ class _WebPageState extends ConsumerState<WebPage> {
             onPressed: _reload,
             icon: const Icon(CupertinoIcons.refresh, size: 20),
             tooltip: '刷新',
+          ),
+          // 站点在 WebView 里不肯干活时的出口：同一链接交给系统浏览器。
+          prism.IconButton(
+            onPressed: () => _openExternal(_url, scheme: schemeOf(_url)),
+            icon: const Icon(CupertinoIcons.square_arrow_right, size: 20),
+            tooltip: '用系统浏览器打开',
           ),
         ],
       ),
