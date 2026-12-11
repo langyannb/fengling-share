@@ -421,6 +421,9 @@ class _ComposerState extends State<_Composer> {
   final _text = TextEditingController();
   int? _rating;
 
+  /// 刚发成功：清空后不要被「自己的评论」回填一次。
+  bool _skipSeed = false;
+
   @override
   void initState() {
     super.initState();
@@ -437,6 +440,10 @@ class _ComposerState extends State<_Composer> {
 
   /// 服务端返回自己的评论（编辑态）后填入；用户已经打了字就不覆盖。
   void _seedIfEmpty() {
+    if (_skipSeed) {
+      _skipSeed = false;
+      return;
+    }
     final mine = widget.myComment;
     if (!mounted || mine == null || _text.text.trim().isNotEmpty) return;
     setState(() {
@@ -511,6 +518,7 @@ class _ComposerState extends State<_Composer> {
                       final ok = await widget.onSubmit(content, _rating);
                       // 发成功后清空输入；发失败保留原文，星级不动。
                       if (!ok || !mounted || _text.text != content) return;
+                      _skipSeed = true;
                       setState(_text.clear);
                     }
                   : null,
