@@ -25,7 +25,20 @@ class PointsController extends ChangeNotifier {
   int _page = 0;
   bool hasMoreLogs = true;
 
+  List<PointsProduct> products = [];
+  bool productsLoading = false;
+  String? productsError;
+
+  final List<PointsOrder> orders = [];
+  bool ordersLoading = false;
+  bool ordersLoadingMore = false;
+  String? ordersError;
+  int _ordersPage = 0;
+  bool hasMoreOrders = true;
+
   bool checking = false;
+  bool exchanging = false;
+  int? exchangingId;
   int? lastEarned;
   Timer? _earnedTimer;
   bool _disposed = false;
@@ -126,6 +139,105 @@ class PointsController extends ChangeNotifier {
       logsLoading = false;
     } else {
       logsLoadingMore = false;
+    }
+    _notify();
+  }
+
+  Future<void> loadProducts() async {
+    if (_disposed || productsLoading) return;
+    productsLoading = true;
+    productsError = null;
+    _notify();
+    try {
+      products = await _api.pointsProducts();
+    } catch (error) {
+      if (_disposed) return;
+      productsError = messageOf(error);
+    }
+    productsLoading = false;
+    _notify();
+  }
+
+  /// 兑换成功返回 null；积分不足/网络失败返回服务端文案。
+  Future<String?> exchange(PointsProduct product) async {
+    if (_disposed || exchanging) return null;
+    exchanging = true;
+    exchangingId = product.id;
+    _notify();
+    try {
+      await _api.pointsExchange(product.id);
+      if (_disposed) return null;
+      await load();
+      await loadProducts();
+      return null;
+    } catch (error) {
+      return messageOf(error);
+    } finally {
+      exchanging = false;
+      exchangingId = null;
+      _notify();
+    }
+  }
+
+  Future<({PayOrder? order, String? error})> createOrder({
+    required int productId,
+    required String payType,
+  }) async {
+    try {
+      final order = await _api.pointsCreateOrder(
+        productId: productId,
+        payType: payType,
+      );
+      return (order: order, error: null);
+    } catch (error) {
+      return (order: null, error: messageOf(error));
+    }
+  }
+
+  /// 轮询只看服务端状态；网络失败返回 null，调用方继续等下一轮。
+  Future<String?> orderStatus(String orderNo) async {
+    try {
+      return (await _api.pointsOrder(orderNo)).status;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> loadOrders({bool refresh = true}) async {
+    if (_disposed) return;
+    if (refresh) {
+      if (ordersLoading) return;
+      ordersLoading = true;
+      ordersError = null;
+    } else {
+      if (ordersLoadingMore || !hasMoreOrders) return;
+      ordersLoadingMore = true;
+      ordersError = null;
+    }
+    _notify();
+    try {
+      final page = await _api.pointsOrders(
+        page: refresh ? 1 : _ordersPage + 1,
+        pageSize: pageSize,
+      );
+      if (_disposed) return;
+      if (refresh) orders.clear();
+      orders.addAll(page.list);
+      _ordersPage = page.page > 0
+          ? page.page
+          : (refresh ? 1 : _ordersPage + 1);
+      hasMoreOrders =
+          page.hasMore ??
+          (page.list.length >= page.pageSize &&
+              (page.total <= 0 || orders.length < page.total));
+    } catch (error) {
+      if (_disposed) return;
+      ordersError = messageOf(error);
+    }
+    if (refresh) {
+      ordersLoading = false;
+    } else {
+      ordersLoadingMore = false;
     }
     _notify();
   }

@@ -122,4 +122,104 @@ void main() {
       ),
     );
   });
+
+  test('GET /api/products：解析兑换与充值商品', () async {
+    final api = await apiWith(
+      (_) => ok({
+        'items': [
+          {
+            'id': 1,
+            'name': '10 次抽奖',
+            'kind': 'exchange_quota',
+            'points': 100,
+            'quota': 10,
+            'price_cents': 0,
+            'price': '',
+            'description': '兑换 10 次',
+          },
+          {
+            'id': 2,
+            'name': '500 积分',
+            'kind': 'points_pack',
+            'points': 500,
+            'quota': 0,
+            'price_cents': 500,
+            'price': '5.00',
+            'description': '',
+          },
+        ],
+      }),
+    );
+
+    final products = await api.pointsProducts();
+    expect(products, hasLength(2));
+    expect(products.first.isExchange, isTrue);
+    expect(products.first.quota, 10);
+    expect(products.last.isPack, isTrue);
+    expect(products.last.priceLabel, '¥5.00');
+    expect(requests.single.url.path, '/api/products');
+  });
+
+  test('POST /api/exchange：product_id 走 JSON body', () async {
+    final api = await apiWith((_) => ok(null));
+
+    await api.pointsExchange(7);
+    expect(requests.single.method, 'POST');
+    expect(requests.single.url.path, '/api/exchange');
+    expect(jsonDecode(requests.single.body)['product_id'], 7);
+  });
+
+  test('POST /api/orders 与订单状态/列表', () async {
+    final api = await apiWith((request) {
+      if (request.method == 'POST') {
+        return ok({
+          'order_no': 'A1',
+          'money': 5,
+          'points': 500,
+          'pay_url': 'https://pay.example/x',
+          'method': 'POST',
+          'params': {'a': 'b'},
+        });
+      }
+      if (request.url.path == '/api/orders/A1') {
+        return ok({
+          'order_no': 'A1',
+          'status': 'paid',
+          'money': 5,
+          'points': 500,
+          'created_at': '2026-12-11 21:00:00',
+        });
+      }
+      return ok({
+        'items': [
+          {
+            'order_no': 'A1',
+            'status': 'paid',
+            'money': 5,
+            'points': 500,
+            'created_at': '2026-12-11 21:00:00',
+          },
+        ],
+        'total': 1,
+        'page': 1,
+        'pageSize': 20,
+      });
+    });
+
+    final order = await api.pointsCreateOrder(
+      productId: 2,
+      payType: 'alipay',
+    );
+    expect(order.orderNo, 'A1');
+    expect(order.payUrl, 'https://pay.example/x');
+    expect(order.params['a'], 'b');
+    expect(jsonDecode(requests.first.body)['pay_type'], 'alipay');
+
+    final status = await api.pointsOrder('A1');
+    expect(status.status, 'paid');
+
+    final page = await api.pointsOrders();
+    expect(page.list.single.statusLabel, '已支付');
+    expect(page.list.single.money, 5);
+  });
 }

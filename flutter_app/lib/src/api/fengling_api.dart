@@ -588,6 +588,50 @@ class FenglingApi {
     return parsePointsLogPage(_pointsMap(data));
   }
 
+  /// 积分商品（兑换次数 / 充值包）。
+  Future<List<PointsProduct>> pointsProducts() async {
+    final data = await _client.getPath('/api/products');
+    return parsePointsProducts(_pointsMap(data));
+  }
+
+  /// 兑换抽奖次数；积分不足由服务端返回 code=1。
+  Future<void> pointsExchange(int productId) => _client.postPath(
+    '/api/exchange',
+    body: {'product_id': productId},
+  );
+
+  /// 创建充值订单，返回服务端签好的支付表单参数。
+  Future<PayOrder> pointsCreateOrder({
+    required int productId,
+    required String payType,
+  }) async {
+    final data = await _client.postPath(
+      '/api/orders',
+      body: {'product_id': productId, 'pay_type': payType},
+    );
+    return parsePayOrder(_pointsMap(data));
+  }
+
+  /// 订单状态：pending / paid。
+  Future<PointsOrder> pointsOrder(String orderNo) async {
+    final data = await _client.getPath(
+      '/api/orders/${Uri.encodeComponent(orderNo)}',
+    );
+    return parsePointsOrder(_pointsMap(data));
+  }
+
+  /// 我的订单分页。
+  Future<PointsOrderPage> pointsOrders({
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final data = await _client.getPath(
+      '/api/orders',
+      query: {'page': page, 'pageSize': pageSize},
+    );
+    return parsePointsOrderPage(_pointsMap(data));
+  }
+
   Map<String, dynamic> _pointsMap(Object? data) {
     final map = JsonConvert.asMap(data);
     if (map == null) {

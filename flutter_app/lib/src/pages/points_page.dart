@@ -5,7 +5,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../auth/auth_providers.dart';
 import '../auth/require_auth.dart';
 import '../browse/widgets/browse_states.dart' show SectionTitle;
-import '../browse/widgets/dialogs.dart' show showMessage;
+import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../design/components/states.dart';
 import '../design/motion/format_count.dart';
 import '../models/points.dart';
@@ -14,6 +14,7 @@ import '../points/points_providers.dart';
 import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
+import 'payment_web_page.dart';
 
 /// 游客在「我的」或积分页点入口时的统一动作：先登录，再进积分中心。
 Future<void> openPointsPage(BuildContext context, WidgetRef ref) async {
@@ -22,20 +23,165 @@ Future<void> openPointsPage(BuildContext context, WidgetRef ref) async {
   await prism.BaseNavigator.push(context, const PointsPage());
 }
 
-/// 积分中心：余额 + 今日积分 + 连续签到 + 签到按钮 + 明细分页。
-class PointsPage extends ConsumerWidget {
+/// 积分中心：余额、签到、兑换 / 充值、明细分页与订单。
+class PointsPage extends ConsumerStatefulWidget {
   const PointsPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PointsPage> createState() => _PointsPageState();
+}
+
+class _PointsPageState extends ConsumerState<PointsPage> {
+  static const _payAttempts = 10;
+  static const _payPollDelay = Duration(seconds: 3);
+
+  int _tab = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadCatalog();
+    });
+  }
+
+  void _loadCatalog() {
+    if (!ref.read(authSessionProvider).isSignedIn) return;
+    final controller = ref.read(pointsProvider);
+    if (controller.products.isEmpty && !controller.productsLoading) {
+      controller.loadProducts();
+    }
+    if (controller.orders.isEmpty && !controller.ordersLoading) {
+      controller.loadOrders();
+    }
+  }
+
+  void _banner(
+    String text, {
+    prism.BannerLevel level = prism.BannerLevel.info,
+  }) {
+    final host = prism.BannerHost.maybeOf(context);
+    if (host != null) host.show(text, level: level);
+  }
+
+  Future<void> _exchange(
+    PointsController controller,
+    PointsProduct product,
+  ) async {
+    final ok = await confirmDialog(
+      context,
+      title: '兑换 ${product.quota} 次抽奖？',
+      message: '将消耗 ${formatCount(product.points)} 积分，兑换后不可撤回。',
+      confirmLabel: '兑换',
+    );
+    if (!ok || !mounted) return;
+    final error = await controller.exchange(product);
+    if (!mounted) return;
+    if (error != null) {
+      await showMessage(context, title: '兑换失败', message: error);
+      return;
+    }
+    _banner(
+      '已兑换 ${product.quota} 次抽奖',
+      level: prism.BannerLevel.success,
+    );
+  }
+
+  Future<void> _buy(PointsController controller, PointsProduct product) async {
+    final payType = await prism.showFloatingDialog<String>(
+      context: context,
+      child: prism.AlertDialog(
+        title: '选择支付方式',
+        actions: [
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop('alipay'),
+            child: const Text('支付宝'),
+          ),
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop('wxpay'),
+            child: const Text('微信'),
+          ),
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
+        ],
+        child: Text(
+          '购买 ${formatCount(product.points)} 积分 · ${product.priceLabel}',
+        ),
+      ),
+    );
+    if (payType == null || !mounted) return;
+
+    final result = await controller.createOrder(
+      productId: product.id,
+      payType: payType,
+    );
+    if (!mounted) return;
+    final order = result.order;
+    if (result.error != null || order == null) {
+      await showMessage(
+        context,
+        title: '创建订单失败',
+        message: result.error ?? '服务端没有返回订单',
+      );
+      return;
+    }
+    if (order.payUrl.trim().isEmpty) {
+      await showMessage(
+        context,
+        title: '创建订单失败',
+        message: '服务端没有返回支付地址',
+      );
+      return;
+    }
+    final html = buildPaymentFormHtml(
+      action: order.payUrl,
+      method: order.method,
+      params: order.params,
+    );
+    await prism.BaseNavigator.push(
+      context,
+      PaymentWebPage(html: html),
+    );
+    if (!mounted) return;
+    await _pollOrder(controller, order.orderNo);
+  }
+
+  /// 只轮询服务端订单状态；超时不替用户判断支付结果。
+  Future<void> _pollOrder(PointsController controller, String orderNo) async {
+    for (var i = 0; i < _payAttempts; i++) {
+      await Future<void>.delayed(_payPollDelay);
+      if (!mounted) return;
+      final status = await controller.orderStatus(orderNo);
+      if (!mounted) return;
+      if (status == 'paid') {
+        await controller.load();
+        await controller.loadOrders(refresh: true);
+        if (!mounted) return;
+        _banner('支付成功，积分已到账', level: prism.BannerLevel.success);
+        return;
+      }
+      if (status == 'closed' || status == 'cancelled' || status == 'failed') {
+        break;
+      }
+    }
+    if (!mounted) return;
+    _banner('如已支付请稍后刷新', level: prism.BannerLevel.warning);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final signedIn = ref.watch(authSessionProvider).isSignedIn;
     final controller = ref.watch(pointsProvider);
+    ref.listen(authSessionProvider, (previous, next) {
+      if (next.isSignedIn) _loadCatalog();
+    });
     return prism.PrismScaffold(
       bar: PageBar(title: '积分中心', leading: PageBar.back(context)),
       body: PageBody(
-        child: signedIn
-            ? _PointsBody(controller: controller)
-            : ListView(
+        child: !signedIn
+            ? ListView(
                 padding: const EdgeInsets.all(AppSpacing.page),
                 children: const [
                   SignInHint(
@@ -43,6 +189,13 @@ class PointsPage extends ConsumerWidget {
                     action: '查看积分',
                   ),
                 ],
+              )
+            : _PointsBody(
+                controller: controller,
+                tab: _tab,
+                onTabChanged: (value) => setState(() => _tab = value),
+                onExchange: (product) => _exchange(controller, product),
+                onBuy: (product) => _buy(controller, product),
               ),
       ),
     );
@@ -50,9 +203,19 @@ class PointsPage extends ConsumerWidget {
 }
 
 class _PointsBody extends StatelessWidget {
-  const _PointsBody({required this.controller});
+  const _PointsBody({
+    required this.controller,
+    required this.tab,
+    required this.onTabChanged,
+    required this.onExchange,
+    required this.onBuy,
+  });
 
   final PointsController controller;
+  final int tab;
+  final ValueChanged<int> onTabChanged;
+  final ValueChanged<PointsProduct> onExchange;
+  final ValueChanged<PointsProduct> onBuy;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +246,22 @@ class _PointsBody extends StatelessWidget {
       ),
       children: [
         _BalanceCard(controller: controller, summary: summary),
+        const SizedBox(height: AppSpacing.md),
+        prism.SegmentedControl<int>(
+          segments: const <(int, String)>[(0, '兑换'), (1, '充值')],
+          value: tab,
+          onChanged: onTabChanged,
+          size: prism.TonalButtonSize.compact,
+          stretches: true,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _ProductSection(
+          controller: controller,
+          tab: tab,
+          balance: summary.balance,
+          onExchange: onExchange,
+          onBuy: onBuy,
+        ),
         const SizedBox(height: AppSpacing.section),
         SectionTitle(
           '积分明细',
@@ -91,6 +270,14 @@ class _PointsBody extends StatelessWidget {
               : '共 ${controller.logs.length} 条',
         ),
         _Logs(controller: controller),
+        const SizedBox(height: AppSpacing.section),
+        SectionTitle(
+          '我的订单',
+          trailing: controller.orders.isEmpty
+              ? null
+              : '共 ${controller.orders.length} 条',
+        ),
+        _Orders(controller: controller),
         const SizedBox(height: AppSpacing.lg),
         Text(
           '积分由签到和活动发放，明细以服务端记录为准。',
@@ -100,6 +287,153 @@ class _PointsBody extends StatelessWidget {
               .copyWith(color: prism.Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
+    );
+  }
+}
+
+class _ProductSection extends StatelessWidget {
+  const _ProductSection({
+    required this.controller,
+    required this.tab,
+    required this.balance,
+    required this.onExchange,
+    required this.onBuy,
+  });
+
+  final PointsController controller;
+  final int tab;
+  final int balance;
+  final ValueChanged<PointsProduct> onExchange;
+  final ValueChanged<PointsProduct> onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    if (controller.productsLoading && controller.products.isEmpty) {
+      return const _ProductSkeleton();
+    }
+    if (controller.productsError != null && controller.products.isEmpty) {
+      return SizedBox(
+        height: 220,
+        child: ErrorState(
+          message: controller.productsError!,
+          onRetry: () => controller.loadProducts(),
+        ),
+      );
+    }
+    final products = [
+      for (final product in controller.products)
+        if (tab == 0 ? product.isExchange : product.isPack) product,
+    ];
+    if (products.isEmpty) {
+      return SizedBox(
+        height: 220,
+        child: EmptyState(
+          label: tab == 0 ? '暂无可兑换商品' : '暂无充值商品',
+          description: tab == 0
+              ? '管理员上架后会出现在这里。'
+              : '稍后再来看看，或者先做签到攒积分。',
+        ),
+      );
+    }
+    return prism.FadeThroughBox(
+      child: KeyedSubtree(
+        key: ValueKey(tab),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final product in products)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: _ProductCard(
+                  product: product,
+                  balance: balance,
+                  busy: controller.exchangingId == product.id,
+                  onPressed: () => tab == 0
+                      ? onExchange(product)
+                      : onBuy(product),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({
+    required this.product,
+    required this.balance,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final PointsProduct product;
+  final int balance;
+  final bool busy;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final short = product.isExchange
+        ? (balance < product.points ? '积分不足' : '需 ${formatCount(product.points)} 积分')
+        : '${formatCount(product.points)} 积分 · ${product.priceLabel}';
+    return GlassSurface(
+      layer: AppGlassLayer.glass,
+      radius: AppRadii.card,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.name.trim().isEmpty ? product.kind : product.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: prism.AppTextStyle.headline
+                      .of(context, emphasized: true)
+                      .copyWith(color: scheme.onSurface),
+                ),
+                if (product.description.trim().isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    product.description,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.xxs),
+                Text(
+                  short,
+                  style: prism.AppTextStyle.caption1.of(context).copyWith(
+                    color: product.isExchange && balance < product.points
+                        ? scheme.error
+                        : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          prism.FilledButton(
+            onPressed: busy ? null : onPressed,
+            child: Text(
+              busy
+                  ? '处理中…'
+                  : product.isExchange
+                  ? '兑换'
+                  : '购买',
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -384,6 +718,109 @@ class _LogRow extends StatelessWidget {
   }
 }
 
+class _Orders extends StatelessWidget {
+  const _Orders({required this.controller});
+
+  final PointsController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    if (controller.ordersLoading && controller.orders.isEmpty) {
+      return const _OrderSkeleton();
+    }
+    if (controller.ordersError != null && controller.orders.isEmpty) {
+      return SizedBox(
+        height: 220,
+        child: ErrorState(
+          message: controller.ordersError!,
+          onRetry: () => controller.loadOrders(),
+        ),
+      );
+    }
+    if (controller.orders.isEmpty) {
+      return const SizedBox(
+        height: 220,
+        child: EmptyState(
+          label: '还没有订单',
+          description: '充值积分后会显示在这里。',
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        prism.generateGroup([
+          for (final order in controller.orders) _OrderRow(order: order),
+        ]),
+        if (controller.hasMoreOrders)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.sm),
+            child: Center(
+              child: prism.TonalButton(
+                label: controller.ordersLoadingMore ? '加载中…' : '加载更多',
+                size: prism.TonalButtonSize.compact,
+                onPressed: controller.ordersLoadingMore
+                    ? null
+                    : () => controller.loadOrders(refresh: false),
+              ),
+            ),
+          ),
+        if (controller.ordersError != null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Text(
+              controller.ordersError!,
+              textAlign: TextAlign.center,
+              style: prism.AppTextStyle.caption1.of(context).copyWith(
+                color: prism.Theme.of(context).colorScheme.error,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _OrderRow extends StatelessWidget {
+  const _OrderRow({required this.order});
+
+  final PointsOrder order;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final paid = order.status == 'paid';
+    return prism.DecorationListItem(
+      title: Text(
+        order.orderNo.trim().isEmpty ? '订单' : order.orderNo,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      subtitle: Text(
+        '${order.createdAt} · ${formatCount(order.points)} 积分',
+      ),
+      trailing: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(
+            '¥${order.money.toStringAsFixed(2)}',
+            style: prism.AppTextStyle.caption1
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.onSurface),
+          ),
+          Text(
+            order.statusLabel,
+            style: prism.AppTextStyle.caption2.of(context).copyWith(
+              color: paid ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _PointsSkeleton extends StatelessWidget {
   const _PointsSkeleton();
 
@@ -415,6 +852,32 @@ class _PointsSkeleton extends StatelessWidget {
   }
 }
 
+class _ProductSkeleton extends StatelessWidget {
+  const _ProductSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < 2; i++)
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
+            child: prism.Card(
+              inert: true,
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Expanded(child: prism.SkeletonText(width: 180)),
+                  prism.SkeletonPill(width: 72, height: 36),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _LogSkeleton extends StatelessWidget {
   const _LogSkeleton();
 
@@ -432,6 +895,32 @@ class _LogSkeleton extends StatelessWidget {
                 children: [
                   Expanded(child: prism.SkeletonText(width: 140)),
                   prism.SkeletonText(width: 48),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _OrderSkeleton extends StatelessWidget {
+  const _OrderSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        for (var i = 0; i < 2; i++)
+          const Padding(
+            padding: EdgeInsets.only(bottom: AppSpacing.sm),
+            child: prism.Card(
+              inert: true,
+              padding: EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Expanded(child: prism.SkeletonText(width: 180)),
+                  prism.SkeletonText(width: 64),
                 ],
               ),
             ),

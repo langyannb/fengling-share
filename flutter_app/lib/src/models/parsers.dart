@@ -633,3 +633,59 @@ List<String> _pointRules(Object? value) {
   }
   return out;
 }
+
+PointsProduct parsePointsProduct(Map<String, dynamic> json) => PointsProduct(
+  id: JsonConvert.intOr(json['id']),
+  name: JsonConvert.asString(json['name']),
+  kind: JsonConvert.asString(json['kind']),
+  points: JsonConvert.intOr(json['points']),
+  quota: JsonConvert.intOr(json['quota']),
+  priceCents: JsonConvert.intOr(json['price_cents']),
+  price: JsonConvert.asString(json['price']),
+  description: JsonConvert.asString(json['description']),
+);
+
+List<PointsProduct> parsePointsProducts(Map<String, dynamic> json) => [
+  for (final item in _objectList(json['items'] ?? json['list']))
+    parsePointsProduct(item),
+];
+
+PayOrder parsePayOrder(Map<String, dynamic> json) => PayOrder(
+  orderNo: JsonConvert.asString(json['order_no']),
+  money: JsonConvert.asDouble(json['money']) ?? 0,
+  points: JsonConvert.intOr(json['points']),
+  payUrl: JsonConvert.asString(json['pay_url']),
+  method: JsonConvert.asString(json['method'], 'POST'),
+  params: _stringMap(json['params']),
+);
+
+PointsOrder parsePointsOrder(Map<String, dynamic> json) => PointsOrder(
+  orderNo: JsonConvert.asString(json['order_no']),
+  status: JsonConvert.asString(json['status']),
+  money: JsonConvert.asDouble(json['money']) ?? 0,
+  points: JsonConvert.intOr(json['points']),
+  createdAt: JsonConvert.asString(json['created_at']),
+);
+
+PointsOrderPage parsePointsOrderPage(Map<String, dynamic> json) {
+  final hasMoreRaw = json['has_more'] ?? json['hasMore'];
+  return PointsOrderPage(
+    list: [
+      for (final item in _objectList(json['items'] ?? json['list']))
+        parsePointsOrder(item),
+    ],
+    total: JsonConvert.intOr(json['total']),
+    page: JsonConvert.intOr(json['page'] ?? json['current_page'], 1),
+    pageSize: JsonConvert.intOr(json['page_size'] ?? json['pageSize'], 20),
+    hasMore: hasMoreRaw == null ? null : JsonConvert.asBool(hasMoreRaw),
+  );
+}
+
+Map<String, String> _stringMap(Object? value) {
+  final map = JsonConvert.asMap(value);
+  if (map == null) return const {};
+  return {
+    for (final entry in map.entries)
+      entry.key: JsonConvert.asString(entry.value),
+  };
+}
