@@ -47,6 +47,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -136,6 +137,10 @@ import com.fengling.share.data.ApiClient
 import com.fengling.share.data.MessageStream
 import com.fengling.share.data.SocialGroup
 import com.fengling.share.data.StreamEvent
+import com.fengling.share.data.Outbox
+import com.fengling.share.data.PendingSend
+import com.fengling.share.data.WsSignal
+import com.fengling.share.data.WsSocket
 import com.fengling.share.data.SocialGroupMember
 import com.fengling.share.data.SocialMessage
 import com.fengling.share.data.VideoProbe
@@ -169,10 +174,15 @@ import com.fengling.share.ui.components.chat.ChatAvatar
 import com.fengling.share.ui.components.chat.ChatCenterHint
 import com.fengling.share.ui.components.chat.ChatRefreshBar
 import com.fengling.share.ui.components.chat.ChatSheetAction
+import com.fengling.share.ui.components.chat.ListStatStrip
+import com.fengling.share.ui.components.chat.NoticeEditorSheet
 import com.fengling.share.ui.components.chat.RECALL_SHATTER_MS
 import com.fengling.share.ui.components.chat.RecallShatter
 import com.fengling.share.ui.components.chat.SmallActionButton
 import com.fengling.share.ui.components.chat.chatMenuSummary
+import com.fengling.share.ui.components.enterUp
+import com.fengling.share.ui.theme.LocalAnimPageSwitch
+import com.fengling.share.ui.components.GradientAvatar
 import com.fengling.share.ui.components.ChatEmojiPanel
 import com.fengling.share.ui.components.ChatPanelItem
 import com.fengling.share.ui.components.ChatPlusPanel
@@ -622,20 +632,26 @@ fun SocialScreen(
                     // v1.1.20: 群组/私聊切换加 Telegram 式的横向滑动 + 淡入淡出。
                     // 用 AnimatedContent 而不是 when 直切: 直切是硬闪一下, 观感很廉价;
                     // 这里切 tab 时旧列表淡出微缩, 新列表从对应方向滑进来。
+                    // transitionSpec 不是 @Composable: 开关值必须在这里读好再带进 lambda
+                    val pageSwitchOn = LocalAnimPageSwitch.current
                     AnimatedContent(
                         targetState = if (showTabs) tab else 0,
                         transitionSpec = {
-                            val dir = if (targetState > initialState) 1 else -1
-                            (fadeIn(tween(220, delayMillis = 60)) +
-                                slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) {
-                                    it * dir / 12
-                                })
-                                .togetherWith(
-                                    fadeOut(tween(150)) +
-                                        slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
-                                            -it * dir / 24
-                                        },
-                                )
+                            if (!pageSwitchOn) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                val dir = if (targetState > initialState) 1 else -1
+                                (fadeIn(tween(220, delayMillis = 60)) +
+                                    slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) {
+                                        it * dir / 12
+                                    })
+                                    .togetherWith(
+                                        fadeOut(tween(150)) +
+                                            slideOutHorizontally(tween(200, easing = FastOutSlowInEasing)) {
+                                                -it * dir / 24
+                                            },
+                                    )
+                            }
                         },
                         label = "social-tab",
                         modifier = Modifier.fillMaxSize(),
@@ -807,20 +823,19 @@ private fun GroupList(
                 contentPadding = PaddingValues(top = topPadding, bottom = 100.dp),
             ) {
             item {
-                // 顺手汇总一下未读总数 (免打扰的群也算在里面)
-                val totalUnread = groups.sumOf { it.unread }
-                val listHint = "点击群组进入聊天 · 群公告与消息实时同步" +
-                    (if (totalUnread > 0) " · 未读 " + totalUnread + " 条" else "")
-                Text(
-                    text = listHint,
-                    fontSize = 12.sp,
-                    color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                // 未读总数 (免打扰的群也算在里面)
+                ListStatStrip(
+                    count = groups.size,
+                    unit = "群组",
+                    unread = groups.sumOf { it.unread },
+                    hint = "点进群聊 · 公告与消息实时同步",
                 )
             }
-            items(groups, key = { it.id }) { g ->
+            itemsIndexed(groups, key = { _, g -> g.id }) { index, g ->
                 GroupCard(
                     group = g,
+                    index = index,
+                    modifier = Modifier.animateItem(),
                     onClick = { onOpen(g) },
                     onOpenAt = { mid -> onOpenAt(g, mid) },
                 )
@@ -840,8 +855,10 @@ private fun GroupList(
 @Composable
 private fun GroupCard(
     group: SocialGroup,
+    index: Int = 0,
     onClick: () -> Unit,
     onOpenAt: (Int) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val last = group.lastMessage
     // 副标题: 别人发的显示「昵称: 内容」; 纯图片显示 [图片]; 撤回/空显示「暂无消息」
@@ -861,8 +878,9 @@ private fun GroupCard(
         label = "groupCardPress",
     )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .enterUp(index)
             .padding(horizontal = GlassSpacing.page, vertical = GlassSpacing.cardGap)
             .graphicsLayer {
                 scaleX = pressScale
@@ -881,37 +899,24 @@ private fun GroupCard(
                 .padding(GlassSpacing.cardInner),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 群图标: 有图用图, 没有用群名首字占位
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MiuixTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (group.icon.isNotBlank()) {
-                    AsyncImage(
-                        model = group.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        contentScale = ContentScale.Crop,
-                    )
-                } else {
-                    Text(
-                        text = group.name.take(1).ifBlank { "群" },
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MiuixTheme.colorScheme.primary,
-                    )
-                }
-            }
+            // 群图标: 有图用图, 没有用「按群名取色的渐变 + 首字」——
+            // 一整列同一个灰块的时代过去了, 现在扫一眼就能认出是哪个群。
+            // 未读时套一圈主题色描边 (比只在右边挂个数字更容易被余光抓到)。
+            GradientAvatar(
+                imageUrl = group.icon,
+                fallbackText = group.name,
+                size = 50.dp,
+                seed = group.name + group.id,
+                ring = group.unread > 0 && !group.muted,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = group.name,
                         fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        // 有未读时加粗一档, 让眼睛先落到"要看的群"上
+                        fontWeight = if (group.unread > 0) FontWeight.Bold else FontWeight.SemiBold,
                         color = MiuixTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1119,6 +1124,15 @@ private fun ChatView(
     var input by remember { mutableStateOf(TextFieldValue("")) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
+    // 首屏消息整批组合时先不开进场动画，避免进群瞬间 30 条同时跑 fade 造成掉帧
+    var allowItemAnim by remember(group.id) { mutableStateOf(false) }
+    LaunchedEffect(group.id) {
+        kotlinx.coroutines.delay(48)
+        allowItemAnim = true
+    }
+    var typingUntil by remember(group.id) { mutableStateOf(0L) }
+    var lastTypingSent by remember(group.id) { mutableStateOf(0L) }
+    var otherReadMax by remember(group.id) { mutableStateOf(0L) }
     var sending by remember { mutableStateOf(false) }
     // v1.1.12 乐观发送: 本地临时消息 (发送中转圈 / 失败可点重发), 服务端返回后用真实消息替换
     var outgoing by remember { mutableStateOf<List<OutgoingMsg>>(emptyList()) }
@@ -1506,7 +1520,12 @@ private fun ChatView(
         delay(1200L)
         if (otherMaxId <= readReported) return@LaunchedEffect
         readReported = otherMaxId
-        ApiClient.socialRead(group.id, otherMaxId).onSuccess { onMarkRead() }
+        if (WsSocket.supportsRead) {
+            WsSocket.sendRead(groupId = group.id, lastReadId = otherMaxId.toLong())
+            onMarkRead()
+        } else {
+            ApiClient.socialRead(group.id, otherMaxId).onSuccess { onMarkRead() }
+        }
     }
 
     /**
@@ -1703,6 +1722,40 @@ private fun ChatView(
         autoScrollPending = true
     }
 
+    // outbox 补发/服务端 ack 成功后摘掉本地失败气泡；同时接收群输入中信号。
+    LaunchedEffect(Unit) {
+        WsSocket.signals.collect { signal ->
+            when (signal) {
+                is WsSignal.Typing -> {
+                    if (signal.groupId == group.id) {
+                        typingUntil = android.os.SystemClock.elapsedRealtime() + 3000L
+                    }
+                }
+
+                is WsSignal.Ack -> {
+                    if (outgoing.any { it.localId == signal.clientMsgId }) {
+                        val after = messages.maxOfOrNull { it.id } ?: 0
+                        ApiClient.socialMessages(group.id, afterId = after)
+                            .onSuccess { new -> mergeNew(new, forceScroll = true) }
+                        finishLocalSend(signal.clientMsgId)
+                    }
+                }
+
+                is WsSignal.Read -> {
+                    if (signal.groupId == group.id && signal.userId != me?.id) {
+                        otherReadMax = maxOf(otherReadMax, signal.lastReadId)
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(typingUntil) {
+        if (typingUntil > 0L) {
+            kotlinx.coroutines.delay(3000)
+            typingUntil = 0L
+        }
+    }
+
     suspend fun performSendVideo(localId: String) {
         val item = outgoing.firstOrNull { it.localId == localId } ?: return
         val originalUri = item.videoUri ?: return
@@ -1841,6 +1894,7 @@ private fun ChatView(
             videoDuration = uploadDuration,
             videoSize = uploadSize,
             onStart = { markSending(localId) },
+            clientMsgId = localId,
         )
             .onSuccess {
                 // 先合并真实消息, 再摘本地占位 (finishLocalSend) —— 见它的注释
@@ -1850,6 +1904,19 @@ private fun ChatView(
                 finishLocalSend(localId)
             }
             .onFailure {
+                Outbox.add(
+                    PendingSend(
+                        clientMsgId = localId,
+                        groupId = group.id,
+                        content = item.text,
+                        video = url,
+                        videoW = uploadW,
+                        videoH = uploadH,
+                        videoDuration = uploadDuration,
+                        videoSize = uploadSize,
+                        msgType = "video",
+                    )
+                )
                 outgoing = outgoing.map {
                     if (it.localId == localId) {
                         it.copy(state = SendState.Failed, cancelRequested = false)
@@ -1866,6 +1933,39 @@ private fun ChatView(
         // 视频走两段式 (先上传再发送); 文字 / 图片保持原来那条链路, 一个字节都不动
         if (item.videoUri != null) {
             performSendVideo(localId)
+            return
+        }
+        // 新 Go WS 支持 send/ack 时走 WS；旧 goapi 没有 send_ack feature，继续 HTTP。
+        if (WsSocket.supportsSendAck) {
+            markSending(localId)
+            val ack = WsSocket.sendText(
+                clientMsgId = localId,
+                content = item.text,
+                groupId = group.id,
+                at = item.mentionIds,
+                atAll = item.atAll,
+                quoteId = item.quoteId,
+            )
+            if (ack.isSuccess) {
+                val after = messages.maxOfOrNull { it.id } ?: 0
+                ApiClient.socialMessages(group.id, afterId = after)
+                    .onSuccess { new -> mergeNew(new, forceScroll = true) }
+                finishLocalSend(localId)
+            } else {
+                Outbox.add(
+                    PendingSend(
+                        clientMsgId = localId,
+                        groupId = group.id,
+                        content = item.text,
+                        at = item.mentionIds,
+                        atAll = item.atAll,
+                        quoteId = item.quoteId,
+                    )
+                )
+                outgoing = outgoing.map {
+                    if (it.localId == localId) it.copy(state = SendState.Failed) else it
+                }
+            }
             return
         }
         ApiClient.socialSend(
@@ -2048,7 +2148,19 @@ private fun ChatView(
                                     ApiClient.socialMessages(group.id, afterId = after)
                                         .onSuccess { new -> mergeNew(new) }
                                 }
-                                .onFailure { e -> onToast(e.message ?: "图片发送失败") }
+                                .onFailure { e ->
+                                    Outbox.add(
+                                        PendingSend(
+                                            clientMsgId = java.util.UUID.randomUUID().toString(),
+                                            groupId = group.id,
+                                            content = "",
+                                            image = img.url,
+                                            imageW = img.width,
+                                            imageH = img.height,
+                                        )
+                                    )
+                                    onToast(e.message ?: "图片发送失败")
+                                }
                         }
                         .onFailure { e -> onToast(e.message ?: "图片上传失败") }
                     uploading = false
@@ -2414,7 +2526,7 @@ private fun ChatView(
                                 msg = msg,
                                 groupId = group.id,
                                 onOpenUser = onOpenUser,
-                                modifier = messageItemEnter(),
+                                modifier = messageItemEnter(allowItemAnim),
                             )
                         } else {
                         val mine = me != null && msg.userId == me.id
@@ -2427,6 +2539,7 @@ private fun ChatView(
                             canRecall = !msg.isRecalled && (mine || isAdmin),
                             onLongPress = { actionTarget = msg },
                             highlight = highlightId == msg.id || unreadAnchorId == msg.id,
+                            readByOthers = mine && msg.id.toLong() <= otherReadMax,
                             modifier = messageItemEnter(),
                             // 消息里的链接: 用内置浏览器打开
                             onOpenLink = { url ->
@@ -2510,7 +2623,7 @@ private fun ChatView(
                                 },
                                 onImageTap = { url -> previewImage = url },
                                 onVideoTap = { url -> fullscreenVideo = url },
-                                modifier = messageItemEnter(),
+                                modifier = messageItemEnter(allowItemAnim),
                             )
                             }
                             Row(
@@ -2657,6 +2770,14 @@ private fun ChatView(
         }
         // 已加入: 正常输入区
         if (group.isMember) {
+        if (typingUntil > android.os.SystemClock.elapsedRealtime()) {
+            Text(
+                text = "有人正在输入…",
+                fontSize = 11.sp,
+                color = MiuixTheme.colorScheme.onBackgroundVariant,
+                modifier = Modifier.padding(start = 20.dp, bottom = 2.dp),
+            )
+        }
         Row(
             modifier = Modifier
                 // 契约 C: 输入栏玻璃化 —— 固定层, 允许 backdrop 模糊, 拿不到就退化为半透明底
@@ -2712,6 +2833,13 @@ private fun ChatView(
                                 c <= nv.text.length && nv.text[c - 1] == '@'
                             input = nv
                             if (typedAt) openMentionPicker()
+                            if (nv.text.isNotEmpty() && WsSocket.supportsTyping) {
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                if (now - lastTypingSent > 2000L) {
+                                    lastTypingSent = now
+                                    WsSocket.sendTyping(groupId = group.id)
+                                }
+                            }
                         }
                     },
                     placeholder = {
@@ -2952,66 +3080,30 @@ private fun ChatView(
         )
     }
 
-    if (menu.showNoticeEditor) {
-        AlertDialog(
-            onDismissRequest = { menu.showNoticeEditor = false },
-            title = {
-                Text(text = "群公告", color = MiuixTheme.colorScheme.onBackground)
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "发布后会显示在群聊顶部, 所有成员进群都能看到。留空则清空公告。",
-                        fontSize = 12.sp,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = menu.draft,
-                        onValueChange = { if (it.length <= 500) menu.draft = it },
-                        placeholder = { Text(text = "写点群规、活动或者通知…", fontSize = 13.sp) },
-                        textStyle = TextStyle(
-                            fontSize = 14.sp,
-                            color = MiuixTheme.colorScheme.onBackground,
-                        ),
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = menu.draft.length.toString() + " / 500",
-                        fontSize = 11.sp,
-                        color = MiuixTheme.colorScheme.onBackgroundVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                M3TextButton(
-                    onClick = {
-                        if (noticeSaving) return@M3TextButton
-                        noticeSaving = true
-                        scope.launch {
-                            ApiClient.socialSetNotice(group.id, menu.draft.trim())
-                                .onSuccess {
-                                    noticeText = menu.draft.trim()
-                                    menu.showNoticeEditor = false
-                                    onToast("公告已更新")
-                                }
-                                .onFailure { e -> onToast(e.message ?: "公告保存失败") }
-                            noticeSaving = false
+    // v1.1.23: 从 AlertDialog 换成底部玻璃面板, 键盘弹出不再被顶出屏幕
+    NoticeEditorSheet(
+        visible = menu.showNoticeEditor,
+        title = "群公告",
+        value = menu.draft,
+        onValueChange = { menu.draft = it },
+        saving = noticeSaving,
+        onDismiss = { if (!noticeSaving) menu.showNoticeEditor = false },
+        onSave = {
+            if (!noticeSaving) {
+                noticeSaving = true
+                scope.launch {
+                    ApiClient.socialSetNotice(group.id, menu.draft.trim())
+                        .onSuccess {
+                            noticeText = menu.draft.trim()
+                            menu.showNoticeEditor = false
+                            onToast("公告已更新")
                         }
-                    },
-                ) {
-                    Text(text = if (noticeSaving) "保存中…" else "保存", color = MiuixTheme.colorScheme.primary)
+                        .onFailure { e -> onToast(e.message ?: "公告保存失败") }
+                    noticeSaving = false
                 }
-            },
-            dismissButton = {
-                M3TextButton(onClick = { menu.showNoticeEditor = false }) {
-                    Text(text = "取消", color = MiuixTheme.colorScheme.onBackgroundVariant)
-                }
-            },
-        )
-    }
+            }
+        },
+    )
 
     // ===== @ 成员选择 =====
     if (showMentionPicker) {
@@ -3485,11 +3577,16 @@ private fun ChatView(
  * 只保留淡入: 不启用 placement 动画 —— 否则「加载更早的消息」往列表顶部插数据时,
  * 整列消息会被动画推着走, 和顶部锚定逻辑打架。
  */
-private fun LazyItemScope.messageItemEnter(): Modifier = Modifier.animateItem(
-    fadeInSpec = tween(durationMillis = 200),
-    placementSpec = null,
-    fadeOutSpec = null,
-)
+private fun LazyItemScope.messageItemEnter(animate: Boolean = true): Modifier =
+    if (!animate) {
+        Modifier
+    } else {
+        Modifier.animateItem(
+            fadeInSpec = tween(durationMillis = 200),
+            placementSpec = null,
+            fadeOutSpec = null,
+        )
+    }
 
 /** 单条消息: 自己靠右 (主色气泡), 别人靠左 (灰色气泡 + 头像 + 昵称 + 时间) */
 @Composable
@@ -3509,6 +3606,8 @@ private fun MessageRow(
     onVideoTap: (String) -> Unit = {},
     /** 从通知定位过来的那条消息: 给个底色方便一眼看到 */
     highlight: Boolean = false,
+    /** 自己发的消息已被群里其他人读到 */
+    readByOthers: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     // Wave 2 视频消息判定: video 非空 或 msg_type == "video" 都算 (老图片消息 msg_type 是空串, 不受影响)。
@@ -3769,6 +3868,14 @@ private fun MessageRow(
                     }
                 }
             }
+            }
+            if (mine && readByOthers) {
+                Text(
+                    text = "已读",
+                    fontSize = 9.sp,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.padding(top = 2.dp, end = 2.dp),
+                )
             }
         }
         if (mine) {

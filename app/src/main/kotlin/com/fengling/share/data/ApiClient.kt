@@ -10,12 +10,17 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import org.json.JSONArray
@@ -103,6 +108,13 @@ object ApiClient {
         client.newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    /** WebSocket 专用：复用连接池，只加业务需要的心跳间隔。 */
+    private val wsClient: OkHttpClient by lazy {
+        streamClient.newBuilder()
+            .pingInterval(15, TimeUnit.SECONDS)
             .build()
     }
 
@@ -201,9 +213,152 @@ object ApiClient {
             }
         }
 
+    /**
+     * WebSocket 实时消息流：服务端 `/ws` 已实现 hello / pm / group / ping。
+     *
+     * - token 走 `Authorization: Bearer`，不放 query（避免 nginx 访问日志泄露）。
+     * - `pm_id` / `group_id` 是客户端已见过的最大消息 id；0 = 服务端从当前 MAX(id) 开始。
+     * - `hello.data.cursor` 只是服务端基线，调用方只在本地游标为 0 时采用，不能覆盖已有游标。
+     * - 任意帧（含 `ping`）都回调 [onActivity]，让 MessageService 的 180 秒看门狗不误判。
+     * - `error` 帧以 [ApiException] 结束；正常关闭返回 success，外层决定是否重连。
+     */
+    suspend fun streamMessagesWs(
+        pmId: Int = 0,
+        groupId: Int = 0,
+        onHello: (serverPmId: Int, serverGroupId: Int) -> Unit = { _, _ -> },
+        onActivity: (() -> Unit)? = null,
+        onEvent: (StreamEvent) -> Unit,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        suspendCancellableCoroutine<Result<Unit>> { cont ->
+            val url = StringBuilder(ServerConfig.WS_URL)
+                .append("?pm_id=").append(pmId)
+                .append("&group_id=").append(groupId)
+                .toString()
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer " + UserStore.token)
+                .build()
+            // pingInterval 只负责传输层保活；业务心跳是服务端的 `ping` 文本帧。
+            val listener = object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    WsSocket.attach(webSocket)
+                    Log.i("FLS_WS", "WS 已连接: HTTP " + response.code)
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) {
+                    // 先记活动：解析失败也说明连接是活的
+                    onActivity?.invoke()
+                    runCatching {
+                        val obj = JSONObject(text)
+                        when (obj.optString("type")) {
+                            "hello" -> {
+                                val hello = obj.optJSONObject("data")
+                                val cursor = hello?.optJSONObject("cursor")
+                                if (cursor != null) {
+                                    onHello(
+                                        cursor.optInt("pm_id", 0),
+                                        cursor.optInt("group_id", 0),
+                                    )
+                                }
+                                val features = hello?.optJSONArray("features")
+                                if (features != null) {
+                                    WsSocket.setFeatures(
+                                        (0 until features.length()).map { features.optString(it) }
+                                    )
+                                }
+                            }
+
+                            "ack" -> {
+                                obj.optJSONObject("data")?.let { WsSocket.onAck(it) }
+                            }
+
+                            "read" -> {
+                                obj.optJSONObject("data")?.let { WsSocket.onRead(it) }
+                            }
+
+                            "typing" -> {
+                                obj.optJSONObject("data")?.let { WsSocket.onTyping(it) }
+                            }
+
+                            "pm" -> {
+                                val data = obj.optJSONObject("data")
+                                val ev = data?.let { parsePmStreamEvent(it) }
+                                if (ev == null) {
+                                    Log.w("FLS_WS", "WS 私聊事件解析失败 (已丢弃)")
+                                } else {
+                                    onEvent(ev)
+                                }
+                            }
+
+                            "group" -> {
+                                val data = obj.optJSONObject("data")
+                                val ev = data?.let { parseGroupStreamEvent(it) }
+                                if (ev == null) {
+                                    Log.w("FLS_WS", "WS 群事件解析失败 (已丢弃)")
+                                } else {
+                                    onEvent(ev)
+                                }
+                            }
+
+                            // 服务端业务心跳：只用来刷新活动时间
+                            "ping" -> Unit
+
+                            "error" -> {
+                                val data = obj.optJSONObject("data")
+                                val msg = data?.optString("msg")?.takeIf { it.isNotBlank() }
+                                    ?: obj.optString("msg", "实时消息连接失败")
+                                val code = data?.optInt("code", 0)?.takeIf { it != 0 }
+                                    ?: obj.optInt("code", -1)
+                                if (cont.isActive) {
+                                    cont.resume(Result.failure(ApiException(msg, code)))
+                                }
+                                runCatching { webSocket.cancel() }
+                            }
+
+                            else -> Log.w(
+                                "FLS_WS",
+                                "未知 WS 帧: " + obj.optString("type"),
+                            )
+                        }
+                    }.onFailure { Log.w("FLS_WS", "WS 帧解析失败 (已丢弃)", it) }
+                }
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    runCatching { webSocket.close(1000, null) }
+                }
+
+                override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    WsSocket.detach(webSocket)
+                    if (cont.isActive) cont.resume(Result.success(Unit))
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    WsSocket.detach(webSocket)
+                    if (!cont.isActive) return
+                    val failure = if (response != null) {
+                        ApiException(
+                            "实时消息连接失败 (HTTP ${response.code})",
+                            httpStatus = response.code,
+                        )
+                    } else {
+                        t
+                    }
+                    cont.resume(Result.failure(failure))
+                }
+            }
+            val socket = wsClient.newWebSocket(request, listener)
+            cont.invokeOnCancellation {
+                WsSocket.detach(socket)
+                runCatching { socket.cancel() }
+            }
+        }
+    }
+
     /** 解析 `event: pm` 的 data 行 (契约 A3) */
-    private fun parsePmStreamEvent(payload: String): StreamEvent.Pm? = runCatching {
-        val j = JSONObject(payload)
+    private fun parsePmStreamEvent(payload: String): StreamEvent.Pm? =
+        runCatching { JSONObject(payload) }.getOrNull()?.let { parsePmStreamEvent(it) }
+
+    private fun parsePmStreamEvent(j: JSONObject): StreamEvent.Pm? = runCatching {
         StreamEvent.Pm(
             msgId = j.optInt("id", 0),
             convId = j.optInt("conv_id", 0),
@@ -223,8 +378,10 @@ object ApiClient {
     }.getOrNull()
 
     /** 解析 `event: group` 的 data 行 (契约 A3) */
-    private fun parseGroupStreamEvent(payload: String): StreamEvent.Group? = runCatching {
-        val j = JSONObject(payload)
+    private fun parseGroupStreamEvent(payload: String): StreamEvent.Group? =
+        runCatching { JSONObject(payload) }.getOrNull()?.let { parseGroupStreamEvent(it) }
+
+    private fun parseGroupStreamEvent(j: JSONObject): StreamEvent.Group? = runCatching {
         StreamEvent.Group(
             msgId = j.optInt("id", 0),
             groupId = j.optInt("group_id", 0),
@@ -1119,7 +1276,7 @@ object ApiClient {
         atAll: Boolean = false,
         /** 引用回复: 被引用的消息 id (0 = 不引用) */
         quoteId: Int = 0,
-        /** 图片消息: 上传接口拿到的直链 (必须以 https://fenglin.cn-nb1.rains3.com/chat/ 开头) */
+        /** 图片消息: 上传接口拿到的直链 (必须以 https://fengling.cn-nb2.rains3.com/chat/ 开头) */
         image: String = "",
         /** 原图宽 (用于客户端排版, 0 = 未知) */
         imageW: Int = 0,
@@ -1137,7 +1294,30 @@ object ApiClient {
         videoSize: Long = 0L,
         /** 排队闸门轮到这条时回调: UI 把气泡从「排队中」切成「发送中」 */
         onStart: (() -> Unit)? = null,
-    ): Result<Int> = sendWithGate(groupSendGate(groupId), onStart) {
+        /** WS 幂等 id；旧 HTTP 路径忽略 */
+        clientMsgId: String = "",
+    ): Result<Int> = run {
+        if (WsSocket.supportsSendAck) {
+            onStart?.invoke()
+            val cid = clientMsgId.ifBlank { java.util.UUID.randomUUID().toString() }
+            return@run WsSocket.sendText(
+                clientMsgId = cid,
+                content = content,
+                groupId = groupId,
+                at = at,
+                atAll = atAll,
+                quoteId = quoteId,
+                image = image,
+                imageW = imageW,
+                imageH = imageH,
+                video = video,
+                videoW = videoW,
+                videoH = videoH,
+                videoDuration = videoDuration,
+                videoSize = videoSize,
+            ).map { it.id.toInt() }
+        }
+        sendWithGate(groupSendGate(groupId), onStart) {
         apiCall {
             val params = mutableMapOf<String, Any?>("group_id" to groupId, "content" to content)
             if (at.isNotEmpty()) {
@@ -1162,6 +1342,7 @@ object ApiClient {
             request("social_send", params, UserStore.token)
                 .optJSONObject("data")?.optInt("id", 0) ?: 0
         }
+    }
     }
 
     /** 撤回消息 (管理员可撤任何人, 普通用户只能撤自己 5 分钟内的) */
@@ -1280,7 +1461,7 @@ object ApiClient {
         toUser: Int = 0,
         convId: Int = 0,
         content: String = "",
-        /** 图片直链: 必须先走 social_image_upload (uploadChatImage), 前缀 https://fenglin.cn-nb1.rains3.com/chat/ */
+        /** 图片直链: 必须先走 social_image_upload (uploadChatImage), 前缀 https://fengling.cn-nb2.rains3.com/chat/ */
         image: String = "",
         imageW: Int = 0,
         imageH: Int = 0,
@@ -1291,7 +1472,28 @@ object ApiClient {
         videoDuration: Int = 0,
         videoSize: Long = 0L,
         onStart: (() -> Unit)? = null,
-    ): Result<PmSendResult> = sendWithGate(PM_SEND_GATE, onStart) {
+        /** WS 幂等 id；旧 HTTP 路径忽略 */
+        clientMsgId: String = "",
+    ): Result<PmSendResult> = run {
+        if (WsSocket.supportsSendAck) {
+            onStart?.invoke()
+            val cid = clientMsgId.ifBlank { java.util.UUID.randomUUID().toString() }
+            return@run WsSocket.sendText(
+                clientMsgId = cid,
+                content = content,
+                toUser = toUser,
+                convId = convId,
+                image = image,
+                imageW = imageW,
+                imageH = imageH,
+                video = video,
+                videoW = videoW,
+                videoH = videoH,
+                videoDuration = videoDuration,
+                videoSize = videoSize,
+            ).map { PmSendResult(id = it.id.toInt(), convId = it.convId, createdAt = it.createdAt) }
+        }
+        sendWithGate(PM_SEND_GATE, onStart) {
         apiCall {
             val params = mutableMapOf<String, Any?>("content" to content)
             if (toUser > 0) params["to_user"] = toUser
@@ -1313,6 +1515,7 @@ object ApiClient {
             val d = request("pm_send", params, UserStore.token).optJSONObject("data") ?: JSONObject()
             PmSendResult.fromJson(d)
         }
+    }
     }
 
     /**

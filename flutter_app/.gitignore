@@ -1,0 +1,18 @@
+# Dart / Flutter
+.dart_tool/
+# freezed 产物由 `dart run build_runner build`（CI 里自动跑）生成
+*.freezed.dart
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+# 本地 Android 配置（含签名口令，绝不入库）
+android/local.properties
+android/key.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
+# IDE
+.idea/
+*.iml

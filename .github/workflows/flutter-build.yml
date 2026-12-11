@@ -1,0 +1,180 @@
+name: Flutter 构建
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'flutter_app/**'
+      - '.github/workflows/flutter-build.yml'
+  pull_request:
+    paths:
+      - 'flutter_app/**'
+  workflow_dispatch:
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 编译 Flutter debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 安装 Flutter 3.50.1
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: 版本快照
+        run: |
+          flutter --version
+          echo "--- gradle wrapper"
+          grep -E '^distributionUrl' flutter_app/android/gradle/wrapper/gradle-wrapper.properties
+          echo "--- AGP / Kotlin"
+          grep -E 'com\.android\.application|kotlin\.android' flutter_app/android/settings.gradle.kts
+          echo "--- SDK 版本"
+          cat flutter_app/android/gradle/libs.versions.toml
+
+      - name: Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 Android SDK 平台 37
+        run: |
+          SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-37" "build-tools;37.0.0" \
+            || echo "::warning::android-37 预装失败, 交给 AGP 自动下载"
+          ls "$ANDROID_SDK_ROOT/platforms" || true
+
+      # 真机上已经装了同 applicationId 的正式包，debug 签名装不上去；
+      # 有密钥就额外出 release 包，用同一套签名覆盖升级。
+      - name: 还原签名密钥
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            mkdir -p keystore
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > keystore/fengling.jks
+            echo "has_key=true" >> "$GITHUB_OUTPUT"
+            echo "签名密钥已还原"
+          else
+            echo "has_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 KEYSTORE_BASE64，只能出 debug 包"
+          fi
+
+      - name: 取依赖
+        working-directory: flutter_app
+        run: flutter pub get
+
+      # pubspec.lock 必须入库：用 ^ 版本范围时，没有 lock 每次解析出的依赖可能不同，
+      # 同一个 commit 构建出的包就不可复现（GPL 也要求可重建对应源码）。
+      # 首次跑（lock 还没入库）只上传；入库后由下一步校验是否被 pub get 改写。
+      - name: 上传依赖锁（pubspec.lock）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubspec-lock-${{ github.run_number }}-${{ github.sha }}
+          path: flutter_app/pubspec.lock
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: 校验依赖锁没有漂移
+        run: |
+          set -euo pipefail
+          if git cat-file -e HEAD:flutter_app/pubspec.lock 2>/dev/null; then
+            if ! git diff --quiet -- flutter_app/pubspec.lock; then
+              echo "::error::flutter pub get 改写了已入库的 pubspec.lock：依赖在漂移。"
+              echo "::error::有意升级依赖时，用同一个 Flutter 版本重新生成 lock 并提交；否则收紧 pubspec.yaml 的版本范围。"
+              git --no-pager diff -- flutter_app/pubspec.lock
+              exit 1
+            fi
+            echo "pubspec.lock 与本次解析结果一致"
+          else
+            echo "::warning::pubspec.lock 还没入库；本次生成的文件已作为 artifact 上传，下载后提交。"
+          fi
+
+      # freezed 产物不入库，CI 每次生成；analyze/test/build 都依赖它。
+      - name: 生成代码（freezed）
+        working-directory: flutter_app
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      # 真闸门：info 只报告不挡（基线里的历史 lint 提示），warning/error 必须挡。
+      - name: 静态检查
+        uses: ./.github/actions/flutter-analyze-gate
+
+      - name: 单元测试
+        working-directory: flutter_app
+        run: flutter test --reporter expanded
+
+
+      - name: 编译 debug APK（仅 arm64-v8a）
+        working-directory: flutter_app
+        # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
+        # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
+        run: flutter build apk --debug --target-platform android-arm64
+
+      # 原生读取层（SafePrefs）的类型兜底是纯 Kotlin 逻辑，用 JVM 单测跑；
+      # 放在 flutter build 之后：此时 Flutter 已生成 local.properties 和引擎依赖。
+      - name: 原生单测（SharedPreferences 类型兜底）
+        working-directory: flutter_app/android
+        run: ./gradlew :app:testDebugUnitTest
+
+      - name: 编译 release APK（同签名，可覆盖升级；仅 arm64-v8a）
+        if: steps.keystore.outputs.has_key == 'true'
+        working-directory: flutter_app
+        env:
+          FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: 收集 APK
+        run: |
+          mkdir -p artifact
+          find flutter_app -name '*.apk' -path '*outputs*' -print -exec cp {} artifact/ \;
+          ls -l artifact
+          test -n "$(ls -A artifact)" || { echo "没有产出 APK"; exit 1; }
+          BT="$(ls -d "$ANDROID_SDK_ROOT"/build-tools/* | sort -V | tail -1)"
+          for apk in artifact/*.apk; do
+            echo "--- $apk"
+            echo "sha256: $(sha256sum "$apk" | cut -d' ' -f1)"
+            "$BT/apksigner" verify --print-certs "$apk" 2>/dev/null | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
+          done
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: fengling-flutter-debug-${{ github.run_number }}-${{ github.sha }}
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 30
+
+      # debug 包体积比 release 大好几倍；单独留一份 release（~20MB），
+      # 真机验收只下这个就够。
+      - name: 上传 release APK（精简）
+        if: steps.keystore.outputs.has_key == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fengling-flutter-release-${{ github.run_number }}-${{ github.sha }}
+          path: artifact/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: 失败提示
+        if: failure()
+        run: |
+          echo "### Flutter 编译失败" >> "$GITHUB_STEP_SUMMARY"
+          echo "查看日志: gh run view ${{ github.run_id }} -R ${{ github.repository }} --log-failed" >> "$GITHUB_STEP_SUMMARY"

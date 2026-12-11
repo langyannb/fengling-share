@@ -1,0 +1,85 @@
+风铃分享库（fengling-share）NOTICE
+==================================
+
+本仓库整体以 GNU General Public License v3.0 发布，全文见 LICENSE。
+以下第三方组件按各自许可使用；完整许可原文见对应包目录中的 LICENSE / NOTICE 文件。
+
+
+1. prism_ui 0.1.3
+------------------
+来源：https://github.com/chen08209/prism_ui
+锁定 commit：ace24eedff50bcf66c0d052076e6f490629f80a5
+许可：GPL-3.0
+用途：新的 Flutter 客户端 UI 基础库（M0 用于玻璃验证）。
+
+prism_ui 内含下列第三方代码（转录自其 NOTICE，各文件保留原许可声明）：
+
+  - lib/hct/
+      material_color_utilities
+      Copyright 2021 Google LLC
+      Apache License 2.0
+
+  - lib/shapes/
+      material_new_shapes
+      Copyright (c) 2025 Agbama Gifted
+      MIT License
+
+  - lib/sliver_list/
+      super_sliver_list
+      Copyright (c) 2024 Matej Knopp, Superlist and the contributors
+      MIT License
+
+  - lib/navigator_resizable.dart
+      navigator_resizable
+      Copyright (c) 2024 Daichi Fujita
+      MIT License
+
+  - shaders/ink_sparkle.frag
+      Flutter Authors
+      Copyright 2013 The Flutter Authors
+      BSD 3-Clause License
+
+
+2. liquidum 1.0.3（仅作玻璃选型对比，M0 后可能移除）
+------------------
+来源：https://github.com/mohamedalsamrai/liquidum
+许可：MIT License
+Copyright (c) 2026 Mohammed AL-Samarraie
+
+
+3. liquid_glass_widgets 1.25.2（仅作玻璃选型对比，M0 后可能移除）
+------------------
+来源：https://github.com/sdegenaar/liquid_glass_widgets
+许可：MIT License
+Copyright (c) 2024-2026 Sebastian Degenaar
+
+其内含下列第三方代码（转录自其 THIRD_PARTY_NOTICES，原文件保留完整许可原文）：
+
+  - lib/src/engine/（liquid_glass_renderer 派生）
+      liquid_glass_renderer
+      Copyright (c) Tim Lehmann / whynotmake.it
+      MIT License
+
+  - motor（rivership）
+      Copyright (c) whynotmake.it
+      MIT License
+
+  - progressive_blur.frag
+      Flutter Authors（packages/cupertino_ui）
+      BSD 3-Clause License
+
+
+4. Flutter SDK 及其内置包
+------------------
+来源：https://github.com/flutter/flutter
+许可：BSD 3-Clause License
+Copyright 2014 The Flutter Authors
+
+
+5. libmonet 1.2.0（M2 主题色板）
+------------------
+来源：https://github.com/deminearchiver/dart-flutter-packages/tree/main/packages/libmonet
+许可：MIT License
+Copyright (c) 2025 deminearchiver
+用途：material-color-utilities 的 Dart 移植，提供 9 种 Variant 与 2021/2025 ColorSpec。
+内含 Google 的 material-color-utilities 算法（Apache License 2.0，Copyright 2021 Google LLC）。

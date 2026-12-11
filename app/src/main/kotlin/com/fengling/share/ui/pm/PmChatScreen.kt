@@ -105,6 +105,10 @@ import com.fengling.share.data.ApiClient
 import com.fengling.share.data.MessageStream
 import com.fengling.share.data.PmMessage
 import com.fengling.share.data.StreamEvent
+import com.fengling.share.data.Outbox
+import com.fengling.share.data.PendingSend
+import com.fengling.share.data.WsSignal
+import com.fengling.share.data.WsSocket
 import com.fengling.share.data.PmPeer
 import com.fengling.share.data.UserStore
 import com.fengling.share.data.VideoProbe
@@ -194,6 +198,35 @@ fun PmChatScreen(
     var input by remember { mutableStateOf(TextFieldValue("")) }
     var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
+    // 首屏消息整批组合时先不开进场动画，避免进会话瞬间 30 条同时跑 fade 造成掉帧
+    var allowItemAnim by remember(initialConvId) { mutableStateOf(false) }
+    LaunchedEffect(initialConvId) {
+        kotlinx.coroutines.delay(48)
+        allowItemAnim = true
+    }
+    var typingUntil by remember { mutableStateOf(0L) }
+    var lastTypingSent by remember { mutableStateOf(0L) }
+    var otherReadMax by remember(initialConvId) { mutableStateOf(0L) }
+    LaunchedEffect(convId) {
+        WsSocket.signals.collect { signal ->
+            if (signal is WsSignal.Typing && signal.convId == convId &&
+                (myId <= 0 || signal.userId != myId)
+            ) {
+                typingUntil = android.os.SystemClock.elapsedRealtime() + 3000L
+            }
+            if (signal is WsSignal.Read && signal.convId == convId &&
+                (myId <= 0 || signal.userId != myId)
+            ) {
+                otherReadMax = maxOf(otherReadMax, signal.lastReadId)
+            }
+        }
+    }
+    LaunchedEffect(typingUntil) {
+        if (typingUntil > 0L) {
+            kotlinx.coroutines.delay(3000)
+            typingUntil = 0L
+        }
+    }
     // v1.1.20: 只录「消息区」这一层 —— 输入栏 / 面板 / 长按菜单都采样它做真模糊。
     // 绝不能传包含这些控件自身的捕获层: hwui 的 RenderNode 树会自引用无限递归 (真机 SIGSEGV 过)。
     val pmBackdrop = rememberLayerBackdrop()
@@ -493,7 +526,11 @@ fun PmChatScreen(
         val last = messages.lastOrNull()?.id ?: return@LaunchedEffect
         if (last <= 0 || last == lastReadReported) return@LaunchedEffect
         lastReadReported = last
-        ApiClient.pmRead(convId, last)
+        if (WsSocket.supportsRead) {
+            WsSocket.sendRead(convId = convId, lastReadId = last.toLong())
+        } else {
+            ApiClient.pmRead(convId, last)
+        }
     }
 
     /**
@@ -518,6 +555,19 @@ fun PmChatScreen(
     fun finishLocalSend(localId: String) {
         outgoing = outgoing.filterNot { it.localId == localId }
         autoScrollPending = true
+    }
+
+    // outbox 补发成功后也要把当前页面的失败气泡摘掉。
+    LaunchedEffect(Unit) {
+        WsSocket.signals.collect { signal ->
+            if (signal is WsSignal.Ack && outgoing.any { it.localId == signal.clientMsgId }) {
+                if (signal.convId > 0) convId = signal.convId
+                val after = messages.maxOfOrNull { it.id } ?: 0
+                ApiClient.pmMessages(convId = convId, afterId = after)
+                    .onSuccess { page -> mergeNew(page.list, forceScroll = true) }
+                finishLocalSend(signal.clientMsgId)
+            }
+        }
     }
 
     suspend fun performSendVideo(localId: String) {
@@ -655,6 +705,7 @@ fun PmChatScreen(
             videoDuration = uploadDuration,
             videoSize = uploadSize,
             onStart = { markSending(localId) },
+            clientMsgId = localId,
         )
             .onSuccess { res ->
                 if (res.convId > 0) convId = res.convId
@@ -664,6 +715,20 @@ fun PmChatScreen(
                 finishLocalSend(localId)
             }
             .onFailure {
+                Outbox.add(
+                    PendingSend(
+                        clientMsgId = localId,
+                        toUser = if (convId <= 0) peerUserId else 0,
+                        convId = convId,
+                        content = item.text,
+                        video = url,
+                        videoW = uploadW,
+                        videoH = uploadH,
+                        videoDuration = uploadDuration,
+                        videoSize = uploadSize,
+                        msgType = "video",
+                    )
+                )
                 outgoing = outgoing.map {
                     if (it.localId == localId) {
                         it.copy(state = SendState.Failed, cancelRequested = false)
@@ -680,6 +745,36 @@ fun PmChatScreen(
         // 视频走两段式 (先上传再发送); 文字 / 图片保持原来那条链路, 一个字节都不动
         if (item.videoUri != null) {
             performSendVideo(localId)
+            return
+        }
+        // 新 Go WS 支持 send/ack 时走 WS；旧 goapi 没有 send_ack feature，继续 HTTP。
+        if (WsSocket.supportsSendAck) {
+            markSending(localId)
+            val ack = WsSocket.sendText(
+                clientMsgId = localId,
+                content = item.text,
+                toUser = if (convId <= 0) peerUserId else 0,
+                convId = convId,
+            )
+            if (ack.isSuccess) {
+                ack.getOrNull()?.convId?.takeIf { it > 0 }?.let { convId = it }
+                val after = messages.maxOfOrNull { it.id } ?: 0
+                ApiClient.pmMessages(convId = convId, afterId = after)
+                    .onSuccess { page -> mergeNew(page.list, forceScroll = true) }
+                finishLocalSend(localId)
+            } else {
+                Outbox.add(
+                    PendingSend(
+                        clientMsgId = localId,
+                        toUser = if (convId <= 0) peerUserId else 0,
+                        convId = convId,
+                        content = item.text,
+                    )
+                )
+                outgoing = outgoing.map {
+                    if (it.localId == localId) it.copy(state = SendState.Failed) else it
+                }
+            }
             return
         }
         ApiClient.pmSend(
@@ -794,7 +889,20 @@ fun PmChatScreen(
                                     ApiClient.pmMessages(convId = convId, afterId = after)
                                         .onSuccess { page -> mergeNew(page.list, forceScroll = true) }
                                 }
-                                .onFailure { e -> onToast(e.userFriendlyMessage()) }
+                                .onFailure { e ->
+                                    Outbox.add(
+                                        PendingSend(
+                                            clientMsgId = java.util.UUID.randomUUID().toString(),
+                                            toUser = if (convId <= 0) peerUserId else 0,
+                                            convId = convId,
+                                            content = "",
+                                            image = img.url,
+                                            imageW = img.width,
+                                            imageH = img.height,
+                                        )
+                                    )
+                                    onToast(e.userFriendlyMessage())
+                                }
                         }
                         .onFailure { e -> onToast(e.userFriendlyMessage()) }
                     uploading = false
@@ -831,7 +939,20 @@ fun PmChatScreen(
                                     ApiClient.pmMessages(convId = convId, afterId = after)
                                         .onSuccess { page -> mergeNew(page.list, forceScroll = true) }
                                 }
-                                .onFailure { e -> onToast(e.userFriendlyMessage()) }
+                                .onFailure { e ->
+                                    Outbox.add(
+                                        PendingSend(
+                                            clientMsgId = java.util.UUID.randomUUID().toString(),
+                                            toUser = if (convId <= 0) peerUserId else 0,
+                                            convId = convId,
+                                            content = "",
+                                            image = img.url,
+                                            imageW = img.width,
+                                            imageH = img.height,
+                                        )
+                                    )
+                                    onToast(e.userFriendlyMessage())
+                                }
                         }
                         .onFailure { e -> onToast(e.userFriendlyMessage()) }
                     uploading = false
@@ -1157,12 +1278,13 @@ fun PmChatScreen(
                             val compact = prev != null && !prev.isRecalled && !msg.isRecalled &&
                                 prev.userId == msg.userId
                             PmMessageRow(
-                                modifier = pmMessageItemEnter(),
+                                modifier = pmMessageItemEnter(allowItemAnim),
                                 compact = compact,
                                 // 撤回破碎: 正在碎的这条把气泡切块飞散, 碎完才改数据
                                 shattering = msg.id == shatteringId,
                                 msg = msg,
                                 mine = mine,
+                                readByOthers = mine && msg.id.toLong() <= otherReadMax,
                                 peerName = peer?.displayName.orEmpty(),
                                 peerAvatar = peer?.avatar.orEmpty(),
                                 myName = UserStore.current?.displayName.orEmpty(),
@@ -1303,6 +1425,14 @@ fun PmChatScreen(
             }
 
             // ===== 底部输入区: 左边「+」(发图片), 中间输入框, 右边发送 =====
+            if (typingUntil > android.os.SystemClock.elapsedRealtime()) {
+                Text(
+                    text = "对方正在输入…",
+                    fontSize = 11.sp,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant,
+                    modifier = Modifier.padding(start = 20.dp, bottom = 2.dp),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1346,7 +1476,18 @@ fun PmChatScreen(
                 Box(Modifier.weight(1f)) {
                     OutlinedTextField(
                         value = input,
-                        onValueChange = { nv -> if (nv.text.length <= 500) input = nv },
+                        onValueChange = { nv ->
+                            if (nv.text.length <= 500) {
+                                input = nv
+                                if (nv.text.isNotEmpty() && WsSocket.supportsTyping) {
+                                    val now = android.os.SystemClock.elapsedRealtime()
+                                    if (now - lastTypingSent > 2000L) {
+                                        lastTypingSent = now
+                                        WsSocket.sendTyping(convId = convId)
+                                    }
+                                }
+                            }
+                        },
                         placeholder = {
                             Text(
                                 text = "说点什么…",
@@ -1701,6 +1842,8 @@ private fun PmMessageRow(
     /** 点气泡里的链接: 走内置浏览器 (无协议链接调用方会补 https://) */
     onOpenLink: (String) -> Unit = {},
     highlight: Boolean = false,
+    /** 自己发的消息已被对方读到 */
+    readByOthers: Boolean = false,
 ) {
     // Wave 2 视频消息判定: video 非空 或 msg_type == "video" 都算 (老图片消息 msg_type 是空串, 不受影响)。
     // 被服务端清理后 video 置空、content 追加「[视频已清理]」→ 灰底占位不可播。
@@ -1864,6 +2007,14 @@ private fun PmMessageRow(
                     MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.88f)
                 },
             )
+            if (mine && readByOthers) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "已读",
+                    fontSize = 9.sp,
+                    color = MiuixTheme.colorScheme.onBackgroundVariant.copy(alpha = 0.72f),
+                )
+            }
         }
         }
 
@@ -1896,11 +2047,16 @@ private fun PmMessageRow(
  * 只保留淡入: placementSpec = null —— 否则「加载更早的消息」往列表顶部插数据时,
  * 整列消息会被动画推着走, 和顶部锚定逻辑打架 (与群聊 messageItemEnter 同一决定)。
  */
-private fun LazyItemScope.pmMessageItemEnter(): Modifier = Modifier.animateItem(
-    fadeInSpec = tween(durationMillis = 200),
-    placementSpec = null,
-    fadeOutSpec = null,
-)
+private fun LazyItemScope.pmMessageItemEnter(animate: Boolean = true): Modifier =
+    if (!animate) {
+        Modifier
+    } else {
+        Modifier.animateItem(
+            fadeInSpec = tween(durationMillis = 200),
+            placementSpec = null,
+            fadeOutSpec = null,
+        )
+    }
 
 /** 消息里的时间只显示 HH:mm */
 private fun pmMessageTime(raw: String): String {
