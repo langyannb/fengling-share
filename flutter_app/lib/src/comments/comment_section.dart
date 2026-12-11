@@ -9,7 +9,7 @@ import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../browse/widgets/remote_image.dart';
 import '../design/components/app_card.dart';
-import '../design/components/message_composer.dart';
+import '../design/components/comment_composer.dart';
 import '../design/components/states.dart';
 import '../models/comment.dart';
 import '../theme/tokens.dart';
@@ -495,34 +495,19 @@ class _ComposerState extends State<_Composer> {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: ComposerField(
-                  controller: _text,
-                  minLines: 3,
-                  maxLines: 6,
-                  maxLength: 1000,
-                  hintText: '说说它好不好用，或者哪里有问题',
-                  fill: scheme.surfaceContainerHigh,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _text,
-                builder: (context, value, _) => ComposerSendButton(
-                  tooltip: widget.myComment == null ? '发表评论' : '更新评论',
-                  onPressed: commentCanSubmit(
-                    signedIn: true,
-                    content: value.text,
-                    submitting: widget.submitting,
-                  )
-                      ? () => widget.onSubmit(_text.text, _rating)
-                      : null,
-                ),
-              ),
-            ],
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _text,
+            builder: (context, value, _) => CommentComposer(
+              controller: _text,
+              tooltip: widget.myComment == null ? '发表评论' : '更新评论',
+              onSubmit: commentCanSubmit(
+                signedIn: true,
+                content: value.text,
+                submitting: widget.submitting,
+              )
+                  ? () => widget.onSubmit(_text.text, _rating)
+                  : null,
+            ),
           ),
         ],
       ),

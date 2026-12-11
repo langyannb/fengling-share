@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
@@ -6,25 +5,25 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
+import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:video_player/video_player.dart';
 
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
-import '../design/components/message_composer.dart';
 import '../design/components/states.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../realtime/realtime_providers.dart';
 import '../social/chat_bubble.dart';
+import '../social/chat_composer.dart';
 import '../social/chat_controller.dart';
+import '../social/chat_message_list.dart';
 import '../social/chat_store.dart';
 import '../social/chat_timeline.dart';
 import '../social/group_rules.dart';
 import '../social/social_providers.dart';
-import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'group_info_page.dart';
 import 'page_bar.dart';
@@ -45,7 +44,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
   late SocialGroup _group;
   final _input = TextEditingController();
   final _inputFocus = FocusNode();
-  final _scroll = ScrollController();
+  final _listKey = GlobalKey<ChatMessageListState>();
   bool _picking = false;
   bool _videoPicking = false;
   bool _joining = false;
@@ -62,19 +61,8 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
   bool _membersLoading = false;
   bool _membersLoaded = false;
 
-  /// 引用跳转定位：每行按消息 id 记一个 key（只给服务端消息）。
-  final Map<int, GlobalKey> _rowKeys = {};
-  int? _highlightId;
-  Timer? _highlightTimer;
-
   /// 进群前的未读基线：给「以下是新消息」分界线用，不用服务端游标猜。
   int _unreadBaseline = 0;
-  int? _unreadAnchorId;
-
-  /// 不在底部时到达的新消息数（回到底部按钮上的计数）。
-  int _lastMaxId = 0;
-  int _hiddenNew = 0;
-  bool _atBottom = true;
 
   @override
   void initState() {
@@ -95,74 +83,17 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       initialState: connection.state,
       onRead: () async => ref.invalidate(socialGroupsProvider),
     );
-    _chat.addListener(_onChatChanged);
-    _chat.load().whenComplete(() {
-      if (mounted) _resolveUnreadAnchor();
-    });
+    _chat.load();
     _input.addListener(_syncMention);
-    _scroll.addListener(_onScroll);
   }
 
   @override
   void dispose() {
-    _highlightTimer?.cancel();
-    _chat.removeListener(_onChatChanged);
     _input.removeListener(_syncMention);
-    _scroll.removeListener(_onScroll);
-    _scroll.dispose();
     _inputFocus.dispose();
     _input.dispose();
     _chat.dispose();
     super.dispose();
-  }
-
-  /// 反向列表：0 是最新，maxScrollExtent 是最早。贴到顶时补更早一页。
-  void _maybeLoadOlder() {
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    if (position.pixels > position.maxScrollExtent - 240) {
-      _chat.loadOlder();
-    }
-  }
-
-  void _onScroll() {
-    if (!_scroll.hasClients) return;
-    _maybeLoadOlder();
-    final atBottom = _scroll.position.pixels <= 24;
-    if (atBottom == _atBottom) return;
-    setState(() {
-      _atBottom = atBottom;
-      if (atBottom) _hiddenNew = 0;
-    });
-  }
-
-  /// 有新消息落进列表：用户不在底部时累计计数，用于「N 条新消息」。
-  void _onChatChanged() {
-    final maxId = _chat.store.maxId;
-    if (maxId <= _lastMaxId) return;
-    final previous = _lastMaxId;
-    _lastMaxId = maxId;
-    if (previous == 0 || _atBottom) return;
-    final fresh = countNewMessages(
-      _chat.store.messages,
-      previous,
-      myId: _chat.myId,
-    );
-    if (fresh > 0) setState(() => _hiddenNew += fresh);
-  }
-
-  /// 首屏加载完只算一次分界线：进群前有未读才插。
-  void _resolveUnreadAnchor() {
-    if (_unreadAnchorId != null || _chat.loading) return;
-    final entries = _chat.store.entries;
-    final index = unreadDividerIndex(
-      entries,
-      _unreadBaseline,
-      myId: _chat.myId,
-    );
-    if (index != null) {
-      setState(() => _unreadAnchorId = entries[index].id);
-    }
   }
 
   bool get _isAdmin => ref.read(authSessionProvider).user?.role == 'admin';
@@ -221,66 +152,6 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       );
     }
     return items;
-  }
-
-  /// 点引用块：定位到原消息并短暂高亮。原消息不在已加载范围时给提示。
-  Future<void> _jumpToQuote(int quoteId) async {
-    if (!mounted) return;
-    final entries = _chat.store.entries;
-    final index = quoteJumpIndex(entries, quoteId);
-    if (index == null) {
-      await showMessage(
-        context,
-        title: '找不到原消息',
-        message: '它可能已经被撤回，或者在更早、还没加载的记录里。',
-      );
-      return;
-    }
-    setState(() => _highlightId = quoteId);
-    _highlightTimer?.cancel();
-    _highlightTimer = Timer(const Duration(milliseconds: 1600), () {
-      if (mounted) setState(() => _highlightId = null);
-    });
-    final built = _rowKeys[quoteId]?.currentContext;
-    if (built != null) {
-      await Scrollable.ensureVisible(
-        built,
-        duration: AppMotion.exit,
-        curve: AppMotion.settle,
-        alignment: 0.4,
-      );
-      return;
-    }
-    // 目标行还没构建（懒加载）：按平均行高跳到大致位置，再等一帧微调。
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    final max = position.maxScrollExtent;
-    final average = entries.isEmpty
-        ? 64.0
-        : (max / entries.length).clamp(40.0, 160.0).toDouble();
-    final target = (max - (index + 1) * average).clamp(0.0, max).toDouble();
-    _scroll.jumpTo(target);
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    final landed = _rowKeys[quoteId]?.currentContext;
-    if (landed != null && landed.mounted) {
-      await Scrollable.ensureVisible(
-        landed,
-        duration: AppMotion.exit,
-        curve: AppMotion.settle,
-        alignment: 0.4,
-      );
-    }
-  }
-
-  Future<void> _scrollToBottom() async {
-    if (!_scroll.hasClients) return;
-    setState(() => _hiddenNew = 0);
-    await _scroll.animateTo(
-      0,
-      duration: AppMotion.release,
-      curve: AppMotion.settle,
-    );
   }
 
   /// 输入框末尾出现 `@查询词` 时弹成员选择器（只拉一次成员）。
@@ -347,7 +218,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
     );
     if (!mounted) return;
     if (result is int) {
-      await _jumpToQuote(result);
+      await _listKey.currentState?.jumpToMessage(result);
       return;
     }
     if (result == GroupInfoResult.left) {
@@ -492,7 +363,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
 
   Widget _body(BuildContext context) {
     if (_chat.loading && !_chat.hasMessages) {
-      return const _ChatSkeleton();
+      return const ChatListSkeleton();
     }
     if (_chat.loadError != null && !_chat.hasMessages) {
       return ErrorState(message: _chat.loadError!, onRetry: _chat.load);
@@ -510,85 +381,26 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
   }
 
   Widget _messageList(BuildContext context) {
-    final entries = _chat.store.entries;
-    if (entries.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.only(bottom: 96),
-          child: EmptyState(
-            label: '还没有消息',
-            description: '发第一条，或者下拉聊天看看群里聊了什么。',
-          ),
-        ),
-      );
-    }
-    return Stack(
-      children: [
-        ListView.builder(
-          controller: _scroll,
-          reverse: true,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            AppSpacing.sm,
-            AppSpacing.page,
-            AppSpacing.sm,
-          ),
-          itemCount: entries.length + 1,
-          itemBuilder: (context, index) {
-            if (index == entries.length) return _olderLoader(context);
-            final position = entries.length - 1 - index;
-            final entry = entries[position];
-            final previous = position > 0 ? entries[position - 1] : null;
-            final time = chatEntryTime(entry);
-            final dayChanged = chatNeedsDayDivider(
-              time,
-              previous == null ? null : chatEntryTime(previous),
-            );
-            return ChatMessageRow(
-              key: entry.id > 0
-                  ? _rowKeys.putIfAbsent(entry.id, GlobalKey.new)
-                  : null,
-              entry: entry,
-              myId: _chat.myId,
-              dayLabel: dayChanged && time != null
-                  ? chatDayLabel(time)
-                  : null,
-              showUnreadDivider:
-                  _unreadAnchorId != null && entry.id == _unreadAnchorId,
-              highlighted: entry.id != 0 && entry.id == _highlightId,
-              showTime: chatNeedsTime(entry, previous),
-              menuBuilder: (_) => _messageMenu(entry),
-              onQuoteTap: _jumpToQuote,
-              onReply: entry.message == null
-                  ? null
-                  : () => _startQuote(entry.message!),
-              onRetry: () => _chat.retry(entry.clientMsgId),
-              onRecall: () => _confirmRecall(entry.id),
-              onImage: _openImage,
-              onVideo: _openVideo,
-            );
-          },
-        ),
-        if (!_atBottom)
-          Positioned(
-            right: AppSpacing.md,
-            bottom: AppSpacing.md,
-            child: _JumpToBottomButton(
-              count: _hiddenNew,
-              onTap: _scrollToBottom,
-            ),
-          ),
-      ],
+    return ChatMessageList(
+      key: _listKey,
+      chat: _chat,
+      store: _chat.store,
+      myId: _chat.myId,
+      unreadBaseline: _unreadBaseline,
+      loadingOlder: _chat.loadingOlder,
+      olderError: _chat.olderError,
+      hasMoreBefore: _chat.hasMoreBefore,
+      onLoadOlder: _chat.loadOlder,
+      onRetry: (entry) => _chat.retry(entry.clientMsgId),
+      onRecall: (entry) => _confirmRecall(entry.id),
+      onImage: _openImage,
+      onVideo: _openVideo,
+      menuBuilder: (_, entry) => _messageMenu(entry),
+      onReply: _startQuote,
+      emptyLabel: '还没有消息',
+      emptyDescription: '发第一条，或者下拉聊天看看群里聊了什么。',
     );
   }
-
-  Widget _olderLoader(BuildContext context) => ChatOlderLoader(
-    loading: _chat.loadingOlder,
-    error: _chat.olderError,
-    hasMore: _chat.hasMoreBefore,
-    onRetry: _chat.loadOlder,
-  );
 
   void _showNotice(BuildContext context) {
     prism.showFloatingDialog<void>(
@@ -662,213 +474,43 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
         ),
       );
     }
-    final quote = _quote;
     final mention = _mention;
     final candidates = _mentionCandidates;
     final showMention =
         mention != null && (candidates.isNotEmpty || _membersLoading);
-    return SafeArea(
-      top: false,
-      child: Container(
-        color: scheme.surfaceContainerHigh,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_group.allMuted == 1 && _isAdmin)
-              Padding(
-                padding: const EdgeInsets.only(top: AppSpacing.xxs),
-                child: Text(
-                  '全员禁言中（管理员仍可发言）',
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            if (showMention)
-              _MentionPanel(
-                candidates: candidates,
-                loading: _membersLoading,
-                onPick: _pickMention,
-              ),
-            if (quote != null)
-              _ComposerQuoteBar(
-                quote: quote,
-                onClose: () => setState(() => _quote = null),
-              ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xs,
-                AppSpacing.xs,
-                AppSpacing.xs,
-                AppSpacing.xs,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _AttachButton(
-                    enabled: !_picking && !_videoPicking,
-                    onImage: _pickImage,
-                    onVideo: _pickVideo,
-                  ),
-                  Expanded(
-                    child: ComposerField(
-                      controller: _input,
-                      focusNode: _inputFocus,
-                      maxLines: 6,
-                      hintText: '消息',
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.xs),
-                  ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _input,
-                    builder: (context, value, _) => ComposerSendButton(
-                      onPressed: value.text.trim().isEmpty ? null : _sendText,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 附件入口：一个回形针，点开是「图片 / 视频」。
-class _AttachButton extends StatelessWidget {
-  const _AttachButton({
-    required this.enabled,
-    required this.onImage,
-    required this.onVideo,
-  });
-
-  final bool enabled;
-  final VoidCallback onImage;
-  final VoidCallback onVideo;
-
-  @override
-  Widget build(BuildContext context) {
-    return prism.PopupAnchor(
-      targetBuilder: (open) => prism.IconButton(
-        onPressed: enabled ? open : null,
-        icon: const Icon(CupertinoIcons.paperclip, size: 22),
-        tooltip: '附件',
-      ),
-      popupBuilder: (_) => prism.PopupMenu(
-        items: [
-          prism.PopupMenuItem(label: '图片', onPressed: onImage),
-          prism.PopupMenuItem(label: '视频', onPressed: onVideo),
-        ],
-      ),
-    );
-  }
-}
-
-/// 输入框上方待引用的缩略条：头像 + 昵称 + 原文摘要，点 × 取消引用。
-class _ComposerQuoteBar extends StatelessWidget {
-  const _ComposerQuoteBar({required this.quote, required this.onClose});
-
-  final SocialMessage quote;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    final initial = quote.nickname.trim().isEmpty
-        ? '?'
-        : quote.nickname.trim().substring(0, 1);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.sm,
-        AppSpacing.xs,
-        AppSpacing.sm,
-        0,
-      ),
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.xs,
-        AppSpacing.xxs,
-        AppSpacing.xxs,
-        AppSpacing.xxs,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadii.circular(AppRadii.sm),
-      ),
-      child: Row(
-        children: [
-          SizedBox.square(
-            dimension: 28,
-            child: FadeInImageBox(
-              url: quote.avatar,
-              radius: 14,
-              fallback: Container(
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.14),
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  initial,
-                  style: prism.AppTextStyle.caption2
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.primary),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Container(
-            width: 2,
-            height: 30,
-            decoration: BoxDecoration(
-              color: scheme.primary,
-              borderRadius: AppRadii.circular(AppRadii.pill),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    final mutedNote = _group.allMuted == 1 && _isAdmin;
+    return ChatComposer(
+      controller: _input,
+      focusNode: _inputFocus,
+      onSend: _sendText,
+      onImage: _pickImage,
+      onVideo: _pickVideo,
+      quote: _quote,
+      onQuoteClose: () => setState(() => _quote = null),
+      attaching: _picking || _videoPicking,
+      header: showMention || mutedNote
+          ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
-                  '引用 ${quote.nickname}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption2
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.primary),
-                ),
-                Text(
-                  quote.preview,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
+                if (mutedNote)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                    child: Text(
+                      '全员禁言中（管理员仍可发言）',
+                      style: prism.AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                if (showMention)
+                  _MentionPanel(
+                    candidates: candidates,
+                    loading: _membersLoading,
+                    onPick: _pickMention,
+                  ),
               ],
-            ),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onClose,
-            // 36dp 的点击区：图标本身 18dp，手指很难点准。
-            child: SizedBox(
-              width: 36,
-              height: 36,
-              child: Center(
-                child: Icon(
-                  CupertinoIcons.xmark_circle_fill,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+            )
+          : null,
     );
   }
 }
@@ -973,78 +615,6 @@ class _MentionAvatarFallback extends StatelessWidget {
             .of(context, emphasized: true)
             .copyWith(color: scheme.primary),
       ),
-    );
-  }
-}
-
-/// 离开底部时右下角的回到底部按钮；有新消息时显示「N 条新消息」。
-class _JumpToBottomButton extends StatelessWidget {
-  const _JumpToBottomButton({required this.count, required this.onTap});
-
-  final int count;
-  final Future<void> Function() onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    final label = count > 99 ? '99+ 条新消息' : '$count 条新消息';
-    return GestureDetector(
-      onTap: () => onTap(),
-      // 浮在消息之上：玻璃；画质关掉时 GlassSurface 自己退成实心圆片。
-      child: Container(
-        height: 40,
-        constraints: const BoxConstraints(minWidth: 40),
-        child: GlassSurface(
-          layer: AppGlassLayer.glass,
-          radius: AppRadii.pill,
-          padding: EdgeInsets.symmetric(
-            horizontal: count > 0 ? AppSpacing.sm : 0,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              GlyphIcon(Glyphs.chevronDown, size: 18, color: scheme.onSurface),
-              if (count > 0) ...[
-                const SizedBox(width: AppSpacing.xxs),
-                Text(
-                  label,
-                  style: prism.AppTextStyle.caption1
-                      .of(context, emphasized: true)
-                      .copyWith(color: scheme.primary),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ChatSkeleton extends StatelessWidget {
-  const _ChatSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.page),
-      children: [
-        for (var i = 0; i < 7; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: Row(
-              mainAxisAlignment: i.isEven
-                  ? MainAxisAlignment.start
-                  : MainAxisAlignment.end,
-              children: [
-                const prism.SkeletonPill(width: 32, height: 32),
-                const SizedBox(width: AppSpacing.xs),
-                prism.SkeletonPill(width: 80.0 + (i % 3) * 40, height: 40),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

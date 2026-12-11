@@ -54,15 +54,21 @@ prism 自己的组件与形状系统，删掉手搓的盒子。
 | `pages/group_members_page.dart` | 成员搜索 | `PrismSearchScaffold` + `PrismSearchField` |
 | `pages/explore_page.dart` | 分类页搜索 | `PrismSearchField`（同一控件，不单独成页） |
 | `pages/home_page.dart` | 首页搜索入口 | `prism.Card(AppShape.full)` → 点开 `SearchPage` |
-| `pages/group_chat_page.dart` | 群聊输入 | `ComposerField` + `ComposerSendButton` |
-| `pages/pm_chat_page.dart` | 私聊输入 | `ComposerField` + `ComposerSendButton` |
-| `comments/comment_section.dart` | 评论输入 | `ComposerField(fill: surfaceContainerHigh)` + `ComposerSendButton` |
+| `pages/group_chat_page.dart` | 群聊输入 | `ChatComposer`（`social/chat_composer.dart`，与私聊同一份） |
+| `pages/pm_chat_page.dart` | 私聊输入 | `ChatComposer`（同上） |
+| `comments/comment_section.dart` | 评论输入 | `CommentComposer`（`design/components/comment_composer.dart`） |
 | `pages/detail_page.dart` | 「反馈和谐」弹窗输入 | `prism.AlertDialog(hasFields: true)`（内部就是 `FilledInputTheme`） |
 | `pages/group_info_page.dart` | 群公告编辑弹窗 | 同上 |
 
 搜索页统一成「左上角圆形返回（`PageBar.circleBack`）+ 栏内 `PrismSearchField`」，
-不再各页写「标题栏 + 正文里塞一个搜索框」。聊天 / 私聊 / 评论共用一套输入条，
-群聊页原来那份本地 `_inputPill` / `_SendButton` 已删除。
+不再各页写「标题栏 + 正文里塞一个搜索框」。
+
+输入条只有一份：`social/chat_composer.dart` 的 `ChatComposer`（群聊、私聊都用它，
+附件 / 引用 / @ / 回车换行 / 发送后键盘不下沉都在里面）。评论不复用它——那套聊天
+语义（附件键、引用条、@ 面板、保持焦点）评论用不上，评论用
+`design/components/comment_composer.dart` 的 `CommentComposer`：同一套
+`prism.Surface` + `AppShape.full` + 无描边 `TextField` + 圆形 `IconButton.filled`，
+只有输入与提交两个动作。原来各自页面的 `_inputPill` / `_SendButton` 已删除。
 
 ## 真机验证
 
