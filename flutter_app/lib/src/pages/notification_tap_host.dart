@@ -10,6 +10,7 @@ import '../realtime/native_bridge.dart';
 import '../realtime/realtime_providers.dart';
 import '../realtime/ws_protocol.dart';
 import '../social/social_providers.dart';
+import '../startup/startup_lock.dart';
 import 'group_chat_page.dart';
 import 'pm_chat_page.dart';
 
@@ -88,6 +89,8 @@ Future<void> openConversation(
   required int groupId,
 }) async {
   if (pmConvId <= 0 && groupId <= 0) return;
+  // 强更阻断页期间不接受任何跳转（通知点击、前台横幅）。
+  if (ref.read(startupLockedProvider)) return;
   try {
     if (groupId > 0) {
       final group = await ref.read(fenglingApiProvider).socialGroup(groupId);

@@ -9,9 +9,9 @@ import 'design/components/app_dock.dart';
 import 'legal/privacy_consent.dart';
 import 'pages/message_banner.dart';
 import 'pages/permission_check_page.dart';
+import 'startup/startup_gate.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
-import 'update/update_gate.dart';
 
 /// 主题根节点：色板、themeMode 与玻璃档位都来自 [ThemeController]；
 /// 玻璃状态与 prism 的 LiquidGlassScope 在根节点给整棵树，页面不自己拼。
@@ -70,7 +70,7 @@ class FenglingApp extends StatelessWidget {
               ),
             );
           },
-          home: UpdateGate(
+          home: StartupGate(
             child: PrivacyConsentGate(
               child: PermissionOnboardingGate(
                 child: AuthGate(controller: controller),

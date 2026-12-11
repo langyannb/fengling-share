@@ -9,6 +9,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../realtime/native_bridge.dart';
 import '../realtime/realtime_providers.dart';
 import '../realtime/ws_protocol.dart';
+import '../startup/startup_lock.dart';
 import '../theme/tokens.dart';
 import 'notification_tap_host.dart';
 
@@ -70,6 +71,8 @@ class _MessageBannerHostState extends ConsumerState<MessageBannerHost>
 
   void _onEvent(RealtimeEvent event) {
     if (!_resumed) return;
+    // 强制更新阻断期间不弹横幅，避免它成为绕过阻断页的入口。
+    if (ref.read(startupLockedProvider)) return;
     final me = ref.read(authSessionProvider).user?.id ?? 0;
     final active = ref.read(activeChatProvider);
     final _Banner? banner;

@@ -6,7 +6,9 @@ import '../theme/tokens.dart';
 
 /// 启动校验期间的全屏页（不裸转圈，用 prism 骨架）。
 class SplashPage extends StatelessWidget {
-  const SplashPage({super.key});
+  const SplashPage({super.key, this.label = '正在检查登录状态…'});
+
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +30,7 @@ class SplashPage extends StatelessWidget {
               const prism.SkeletonPill(width: 140, height: 12),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                '正在检查登录状态…',
+                label,
                 style: prism.AppTextStyle.caption1
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),

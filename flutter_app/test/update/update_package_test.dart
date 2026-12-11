@@ -9,12 +9,14 @@ import 'package:fengling_share/src/update/update_package.dart';
 VersionInfo _info({
   List<ApkArtifact>? apks,
   String url = 'https://x/app.apk',
+  String version = '1.1.30',
+  int? forceUpdate = 0,
 }) => VersionInfo(
-  version: '1.1.30',
+  version: version,
   url: url,
   updateLog: '',
   updateMode: 'internal',
-  forceUpdate: 0,
+  forceUpdate: forceUpdate,
   sizeMb: null,
   releaseDate: null,
   apks: apks,
@@ -106,6 +108,35 @@ void main() {
     final choice = chooseUpdatePackage(_info(apks: const []), abi: 'arm64-v8a');
     expect(choice.unsupported, isTrue);
     expect(choice.url, isEmpty);
+  });
+
+  test('强制更新：min_app_version 更高，或服务端确有新版且 force_update=1', () {
+    expect(
+      isForceUpdate(_info(), minVersionExceeded: true),
+      isTrue,
+      reason: 'config 要求的最低版本已经高于当前版本',
+    );
+    expect(
+      isForceUpdate(
+        _info(version: '1.1.31', forceUpdate: 1),
+        minVersionExceeded: false,
+      ),
+      isTrue,
+    );
+    expect(
+      isForceUpdate(
+        _info(version: '1.1.30', forceUpdate: 1),
+        minVersionExceeded: false,
+      ),
+      isFalse,
+      reason: '同版本上的 force_update 不挡用户',
+    );
+    expect(
+      isForceUpdate(_info(version: '1.1.31'), minVersionExceeded: false),
+      isFalse,
+      reason: 'force_update=0 只弹普通更新',
+    );
+    expect(isForceUpdate(null, minVersionExceeded: false), isFalse);
   });
 
   test('sha256 校验：通过 / 不匹配', () async {

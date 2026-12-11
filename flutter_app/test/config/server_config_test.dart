@@ -182,6 +182,27 @@ void main() {
     expect(ServerConfig.takeNotice(), isNull);
   });
 
+  test('公告配置：字段缺失为 null（回退接口），存在时按 enabled 解析', () {
+    final absent = AppConfig.fromJson(<String, Object?>{
+      'api_base': 'https://example.com',
+    });
+    expect(absent.notice, isNull);
+
+    final off = AppConfig.fromJson(<String, Object?>{
+      'api_base': 'https://example.com',
+      'notice': {'enabled': false, 'mode': 'once', 'content': 'hi'},
+    });
+    expect(off.notice, isNotNull);
+    expect(off.notice!.enabled, isFalse);
+    expect(off.notice!.mode, 'once');
+    expect(off.notice!.content, 'hi');
+
+    // 缓存回读也要保留 notice（否则启动一次后会回退到旧接口）。
+    final roundTripped = AppConfig.fromJson(off.toJson());
+    expect(roundTripped.notice!.mode, 'once');
+    expect(roundTripped.notice!.content, 'hi');
+  });
+
   test('版本字段解析：合法格式保留，非法格式忽略', () {
     final config = AppConfig.fromJson(<String, Object?>{
       'api_base': 'https://example.com',

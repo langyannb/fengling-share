@@ -25,6 +25,7 @@ class AppConfig {
     this.features = const FeatureOptions(),
     this.upload = const UploadOptions(),
     this.links = const LinkOptions(),
+    this.notice,
   });
 
   /// 形如 `http://host:port`（也可带路径前缀），不带 `/api.php`。
@@ -40,6 +41,9 @@ class AppConfig {
   final FeatureOptions features;
   final UploadOptions upload;
   final LinkOptions links;
+
+  /// 启动公告；null 表示服务端还是旧配置，回退 `notice_get` 接口。
+  final NoticeOptions? notice;
 
   factory AppConfig.defaults() =>
       const AppConfig(apiBase: ServerConfig.defaultApiBase);
@@ -75,6 +79,7 @@ class AppConfig {
       features: FeatureOptions.fromJson(_section(json['feature'])),
       upload: UploadOptions.fromJson(_section(json['upload'])),
       links: LinkOptions.fromJson(_section(json['links'])),
+      notice: _noticeFromJson(json['notice']),
     );
   }
 
@@ -89,7 +94,44 @@ class AppConfig {
     'feature': features.toJson(),
     'upload': upload.toJson(),
     'links': links.toJson(),
+    if (notice != null) 'notice': notice!.toJson(),
   };
+}
+
+/// `notice`：启动公告。字段缺失时 [AppConfig.notice] 为 null，客户端回退
+/// `notice_get`；存在但 `enabled=false` 就是明确关闭，不再回退。
+class NoticeOptions {
+  const NoticeOptions({
+    this.enabled = false,
+    this.mode = 'daily',
+    this.content = '',
+  });
+
+  final bool enabled;
+
+  /// `every` / `daily` / `once`；未知值由 [noticeModeOf] 归到每天一次。
+  final String mode;
+  final String content;
+
+  factory NoticeOptions.fromJson(Map<String, Object?> json) {
+    final mode = _text(json['mode']);
+    return NoticeOptions(
+      enabled: _flag(json['enabled'], false),
+      mode: mode.isEmpty ? 'daily' : mode,
+      content: JsonConvert.asString(json['content']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'mode': mode,
+    'content': content,
+  };
+}
+
+NoticeOptions? _noticeFromJson(Object? value) {
+  final map = JsonConvert.asMap(value);
+  return map == null ? null : NoticeOptions.fromJson(map);
 }
 
 /// `register`：开关缺失时按服务端历史行为（开放、要邮箱验证码与图形码）。

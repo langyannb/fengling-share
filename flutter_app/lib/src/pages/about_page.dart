@@ -13,6 +13,7 @@ import '../browse/widgets/remote_image.dart';
 import '../config/app_info.dart';
 import '../config/community_links.dart';
 import '../config/legacy_migration.dart';
+import '../config/notice.dart';
 import '../config/server_config.dart';
 import '../design/components/settings_group.dart';
 import '../design/components/skeleton_group.dart';
@@ -122,7 +123,7 @@ class _AboutBody extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     final about = data.about;
     final links = ServerConfig.config.links;
-    final noticeText = _plainText(data.notice.content);
+    final noticeText = plainNoticeText(data.notice.content);
     // 链接只认服务端 config.json 的 links：没配就不显示，别留死链。
     final feedback = links.feedback;
     final qqGroup = about.qqGroup.trim();
@@ -264,13 +265,6 @@ class _AboutBody extends StatelessWidget {
       ],
     );
   }
-
-  /// 公告是 HTML（服务端按富文本存），这里只取纯文本展示，不做渲染。
-  static String _plainText(String html) => html
-      .replaceAll(RegExp(r'<[^>]*>'), ' ')
-      .replaceAll(RegExp(r'&[a-zA-Z#0-9]+;'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
 }
 
 class _AboutHero extends StatelessWidget {
