@@ -3,5 +3,5 @@
 ///
 /// 不在运行期读原生：设置页首帧就要显示，等一次 MethodChannel 只会多一帧空白。
 /// M4 若接入 package_info_plus，删掉这两个常量。
-const String appVersionName = '1.1.32';
-const int appVersionCode = 170;
+const String appVersionName = '1.1.33';
+const int appVersionCode = 171;
