@@ -97,19 +97,9 @@ jobs:
       - name: Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
 
-      # 整个 SDK 太大；只缓存这两个包装过的组件，命中就跳过下载。
-      # 路径与 ubuntu-latest 镜像里的 ANDROID_SDK_ROOT 一致。
-      - name: Android SDK 缓存（平台 37）
-        id: sdk
-        uses: actions/cache@v4
-        with:
-          path: |
-            /usr/local/lib/android/sdk/platforms/android-37
-            /usr/local/lib/android/sdk/build-tools/37.0.0
-          key: sdk-${{ runner.os }}-android-37.0.0-plat37
-
+      # 平台 37 在镜像里通常没预装，现装一次只要 ~8s；
+      # 系统 SDK 目录 runner 用户不可写，actions/cache 恢复会失败，所以不缓存。
       - name: 安装 Android SDK 平台 37
-        if: steps.sdk.outputs.cache-hit != 'true'
         run: |
           SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$SDKMANAGER" ] || SDKMANAGER="$(command -v sdkmanager)"
