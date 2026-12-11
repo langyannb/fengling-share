@@ -13,7 +13,7 @@ class GlassInputShell extends StatelessWidget {
     super.key,
     required this.child,
     this.focusNode,
-    this.radius = AppRadii.pill,
+    this.radius = 22,
   });
 
   final Widget child;
@@ -34,7 +34,9 @@ class GlassInputShell extends StatelessWidget {
       listenable: node,
       builder: (context, _) => AnimatedScale(
         scale: node.hasFocus ? 1.01 : 1,
-        duration: const Duration(milliseconds: 220),
+        duration: disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         child: shell,
       ),

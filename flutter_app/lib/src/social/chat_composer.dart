@@ -106,9 +106,12 @@ class ChatComposer extends StatelessWidget {
           // 移动端回车换行，不发送；发送只走右边那颗按钮。
           keyboardType: TextInputType.multiline,
           textInputAction: TextInputAction.newline,
+          // 行高钉死：中文字体回退的 ascent/descent 比拉丁字体大，不强制
+          // strut 时 prism/Flutter 会按字体度量把每行撑高。
           style: prism.AppTextStyle.callout
               .of(context)
-              .copyWith(color: scheme.onSurface),
+              .copyWith(color: scheme.onSurface, height: 1.3),
+          strutStyle: const StrutStyle(height: 1.3, forceStrutHeight: true),
           decoration: const prism.InputDecoration(
             hintText: '消息',
             counterText: '',
@@ -162,13 +165,22 @@ class _SendButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
     return ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) {
         final ready = value.text.trim().isNotEmpty;
         return prism.IconButton.filled(
           onPressed: ready ? onSend : null,
-          icon: const Icon(CupertinoIcons.paperplane_fill, size: 18),
+          // 显式给图标色：filled 按钮的 onPrimary 在部分主题/父 IconTheme
+          // 下没有落下来，真机上出现过蓝圆里看不见飞机的样子。
+          icon: Icon(
+            CupertinoIcons.paperplane_fill,
+            size: 18,
+            color: ready
+                ? scheme.onPrimary
+                : scheme.onSurface.withValues(alpha: 0.38),
+          ),
           tooltip: '发送',
         );
       },

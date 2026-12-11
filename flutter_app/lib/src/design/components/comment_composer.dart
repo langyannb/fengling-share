@@ -59,7 +59,11 @@ class CommentComposer extends StatelessWidget {
                 textInputAction: TextInputAction.newline,
                 style: prism.AppTextStyle.callout
                     .of(context)
-                    .copyWith(color: scheme.onSurface),
+                    .copyWith(color: scheme.onSurface, height: 1.3),
+                strutStyle: const StrutStyle(
+                  height: 1.3,
+                  forceStrutHeight: true,
+                ),
                 decoration: prism.InputDecoration(
                   hintText: hintText,
                   counterText: '',
@@ -75,7 +79,13 @@ class CommentComposer extends StatelessWidget {
         const SizedBox(width: 8),
         prism.IconButton.filled(
           onPressed: onSubmit,
-          icon: const Icon(CupertinoIcons.paperplane_fill, size: 18),
+          icon: Icon(
+            CupertinoIcons.paperplane_fill,
+            size: 18,
+            color: onSubmit == null
+                ? scheme.onSurface.withValues(alpha: 0.38)
+                : scheme.onPrimary,
+          ),
           tooltip: tooltip,
         ),
       ],
