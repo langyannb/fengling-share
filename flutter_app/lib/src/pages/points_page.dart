@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show TextInputFormatter, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/auth_providers.dart';
 import '../auth/require_auth.dart';
@@ -11,11 +14,11 @@ import '../design/components/states.dart';
 import '../design/motion/format_count.dart';
 import '../models/points.dart';
 import '../points/points_controller.dart';
+import '../points/payment_url.dart';
 import '../points/points_providers.dart';
 import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
-import 'payment_web_page.dart';
 
 /// 自定义金额：最多 6 位整数 + 两位小数，输入阶段就挡住非法字符。
 final _amountFormatter = TextInputFormatter.withFunction((oldValue, newValue) {
@@ -40,16 +43,23 @@ class PointsPage extends ConsumerStatefulWidget {
   ConsumerState<PointsPage> createState() => _PointsPageState();
 }
 
-class _PointsPageState extends ConsumerState<PointsPage> {
-  static const _payAttempts = 10;
+class _PointsPageState extends ConsumerState<PointsPage>
+    with WidgetsBindingObserver {
+  static const _payAttempts = 30;
   static const _payPollDelay = Duration(seconds: 3);
 
   int _tab = 0;
   final _amount = TextEditingController();
 
+  /// 从系统浏览器切回 App 后才开始轮询的待支付订单。
+  String? _pendingOrderNo;
+  bool _awaitingPayReturn = false;
+  bool _leftForPay = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadCatalog();
     });
@@ -57,8 +67,31 @@ class _PointsPageState extends ConsumerState<PointsPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _amount.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_awaitingPayReturn) return;
+    if (state != AppLifecycleState.resumed) {
+      _leftForPay = true;
+      return;
+    }
+    if (!_leftForPay) return;
+    _awaitingPayReturn = false;
+    _leftForPay = false;
+    final orderNo = _pendingOrderNo;
+    _pendingOrderNo = null;
+    if (orderNo != null) unawaited(_onReturnedFromPay(orderNo));
+  }
+
+  Future<void> _onReturnedFromPay(String orderNo) async {
+    final controller = ref.read(pointsProvider);
+    await controller.loadOrders(refresh: true);
+    if (!mounted) return;
+    await _pollOrder(controller, orderNo);
   }
 
   void _loadCatalog() {
@@ -160,17 +193,25 @@ class _PointsPageState extends ConsumerState<PointsPage> {
       );
       return;
     }
-    final html = buildPaymentFormHtml(
-      action: order.payUrl,
-      method: order.method,
-      params: order.params,
-    );
-    await prism.BaseNavigator.push(context, PaymentWebPage(html: html));
+    final uri = buildPaymentUrl(order.payUrl, order.params);
+    _pendingOrderNo = order.orderNo;
+    _awaitingPayReturn = true;
+    _leftForPay = false;
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened) {
+      _awaitingPayReturn = false;
+      _pendingOrderNo = null;
+      if (!mounted) return;
+      await showMessage(
+        context,
+        title: '打不开支付页',
+        message: '请检查是否安装了浏览器。',
+      );
+      return;
+    }
     if (!mounted) return;
-    // 新建的 pending 订单要立刻出现在「我的订单」，不能等支付轮询。
+    // 订单已创建，先刷新一次「我的订单」；支付状态等浏览器切回后再轮询。
     await controller.loadOrders(refresh: true);
-    if (!mounted) return;
-    await _pollOrder(controller, order.orderNo);
   }
 
   Future<void> _buy(PointsController controller, PointsProduct product) =>
@@ -188,7 +229,7 @@ class _PointsPageState extends ConsumerState<PointsPage> {
         summary: '充值 ¥${(amountCents / 100).toStringAsFixed(2)}',
       );
 
-  /// 只轮询服务端订单状态；超时不替用户判断支付结果。
+  /// 从浏览器切回后只轮询服务端订单状态；3s × 30 次，超时不替用户判断支付结果。
   Future<void> _pollOrder(PointsController controller, String orderNo) async {
     for (var i = 0; i < _payAttempts; i++) {
       await Future<void>.delayed(_payPollDelay);
