@@ -13,7 +13,6 @@ import 'groups_page.dart';
 import 'home_page.dart';
 import 'page_bar.dart';
 import 'profile_page.dart';
-import 'settings_page.dart';
 
 /// 应用外壳：四个 tab；首页/分类/群组/我的都接真实数据，
 /// 页面转场与返回手势由 prism 的 CardPageRoute 负责（BaseNavigator.push）。
@@ -67,23 +66,8 @@ class _ShellPageState extends ConsumerState<ShellPage> {
       },
       child: prism.PrismScaffold(
         // 应用名只出现在这一条栏上：首页内容区不再自己写一次标题。
-        // 「我的」tab 的设置入口就是这颗齿轮（iOS 的个人页做法），页内不再放按钮。
-        bar: PageBar(
-          title: _titles[_index],
-          actions: _index == 3
-              ? [
-                  PageBar.action(
-                    context,
-                    icon: CupertinoIcons.gear,
-                    tooltip: '设置',
-                    onPressed: () => prism.BaseNavigator.push(
-                      context,
-                      SettingsPage(controller: widget.controller),
-                    ),
-                  ),
-                ]
-              : const [],
-        ),
+        // 「我的」页内已有「编辑资料 | 设置」两个按钮，顶栏不再放齿轮。
+        bar: PageBar(title: _titles[_index]),
         // 键盘弹起时底栏让位：它浮在内容上，会把分类网格挤到只剩一截。
         footHidden: MediaQuery.viewInsetsOf(context).bottom > 0,
         body: _TabStack(

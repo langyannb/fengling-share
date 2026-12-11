@@ -58,11 +58,12 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
     super.dispose();
   }
 
-  Future<void> _submit(String content, int? rating) async {
+  Future<bool> _submit(String content, int? rating) async {
     final error = await _controller.submit(content: content, rating: rating);
-    if (!mounted) return;
-    if (error == null) return;
+    if (!mounted) return false;
+    if (error == null) return true;
     await showMessage(context, title: '发表失败', message: error);
+    return false;
   }
 
   Future<void> _confirmDelete(AppComment comment) async {
@@ -410,7 +411,7 @@ class _Composer extends StatefulWidget {
 
   final AppComment? myComment;
   final bool submitting;
-  final Future<void> Function(String content, int? rating) onSubmit;
+  final Future<bool> Function(String content, int? rating) onSubmit;
 
   @override
   State<_Composer> createState() => _ComposerState();
@@ -505,7 +506,13 @@ class _ComposerState extends State<_Composer> {
                 content: value.text,
                 submitting: widget.submitting,
               )
-                  ? () => widget.onSubmit(_text.text, _rating)
+                  ? () async {
+                      final content = _text.text;
+                      final ok = await widget.onSubmit(content, _rating);
+                      // 发成功后清空输入；发失败保留原文，星级不动。
+                      if (!ok || !mounted || _text.text != content) return;
+                      setState(_text.clear);
+                    }
                   : null,
             ),
           ),
