@@ -180,12 +180,14 @@ class PointsController extends ChangeNotifier {
   }
 
   Future<({PayOrder? order, String? error})> createOrder({
-    required int productId,
+    int? productId,
+    int? amountCents,
     required String payType,
   }) async {
     try {
       final order = await _api.pointsCreateOrder(
         productId: productId,
+        amountCents: amountCents,
         payType: payType,
       );
       return (order: order, error: null);

@@ -602,12 +602,17 @@ class FenglingApi {
 
   /// 创建充值订单，返回服务端签好的支付表单参数。
   Future<PayOrder> pointsCreateOrder({
-    required int productId,
+    int? productId,
+    int? amountCents,
     required String payType,
   }) async {
     final data = await _client.postPath(
       '/api/orders',
-      body: {'product_id': productId, 'pay_type': payType},
+      body: {
+        if (productId != null) 'product_id': productId,
+        if (amountCents != null) 'amount_cents': amountCents,
+        'pay_type': payType,
+      },
     );
     return parsePayOrder(_pointsMap(data));
   }

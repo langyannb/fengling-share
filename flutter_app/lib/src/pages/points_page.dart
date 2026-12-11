@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show TextInputFormatter, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -15,6 +16,14 @@ import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
 import 'payment_web_page.dart';
+
+/// 自定义金额：最多 6 位整数 + 两位小数，输入阶段就挡住非法字符。
+final _amountFormatter = TextInputFormatter.withFunction((oldValue, newValue) {
+  if (newValue.text.isEmpty) return newValue;
+  return RegExp(r'^\d{0,6}(\.\d{0,2})?$').hasMatch(newValue.text)
+      ? newValue
+      : oldValue;
+});
 
 /// 游客在「我的」或积分页点入口时的统一动作：先登录，再进积分中心。
 Future<void> openPointsPage(BuildContext context, WidgetRef ref) async {
@@ -36,6 +45,7 @@ class _PointsPageState extends ConsumerState<PointsPage> {
   static const _payPollDelay = Duration(seconds: 3);
 
   int _tab = 0;
+  final _amount = TextEditingController();
 
   @override
   void initState() {
@@ -43,6 +53,12 @@ class _PointsPageState extends ConsumerState<PointsPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadCatalog();
     });
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
   }
 
   void _loadCatalog() {
@@ -86,8 +102,8 @@ class _PointsPageState extends ConsumerState<PointsPage> {
     );
   }
 
-  Future<void> _buy(PointsController controller, PointsProduct product) async {
-    final payType = await prism.showFloatingDialog<String>(
+  Future<String?> _pickPayType(String summary) {
+    return prism.showFloatingDialog<String>(
       context: context,
       child: prism.AlertDialog(
         title: '选择支付方式',
@@ -107,15 +123,23 @@ class _PointsPageState extends ConsumerState<PointsPage> {
             child: const Text('微信'),
           ),
         ],
-        child: Text(
-          '购买 ${formatCount(product.points)} 积分 · ${product.priceLabel}',
-        ),
+        child: Text(summary),
       ),
     );
+  }
+
+  Future<void> _checkout(
+    PointsController controller, {
+    int? productId,
+    int? amountCents,
+    required String summary,
+  }) async {
+    final payType = await _pickPayType(summary);
     if (payType == null || !mounted) return;
 
     final result = await controller.createOrder(
-      productId: product.id,
+      productId: productId,
+      amountCents: amountCents,
       payType: payType,
     );
     if (!mounted) return;
@@ -141,16 +165,28 @@ class _PointsPageState extends ConsumerState<PointsPage> {
       method: order.method,
       params: order.params,
     );
-    await prism.BaseNavigator.push(
-      context,
-      PaymentWebPage(html: html),
-    );
+    await prism.BaseNavigator.push(context, PaymentWebPage(html: html));
     if (!mounted) return;
     // 新建的 pending 订单要立刻出现在「我的订单」，不能等支付轮询。
     await controller.loadOrders(refresh: true);
     if (!mounted) return;
     await _pollOrder(controller, order.orderNo);
   }
+
+  Future<void> _buy(PointsController controller, PointsProduct product) =>
+      _checkout(
+        controller,
+        productId: product.id,
+        summary:
+            '购买 ${formatCount(product.points)} 积分 · ${product.priceLabel}',
+      );
+
+  Future<void> _buyCustom(PointsController controller, int amountCents) =>
+      _checkout(
+        controller,
+        amountCents: amountCents,
+        summary: '充值 ¥${(amountCents / 100).toStringAsFixed(2)}',
+      );
 
   /// 只轮询服务端订单状态；超时不替用户判断支付结果。
   Future<void> _pollOrder(PointsController controller, String orderNo) async {
@@ -198,8 +234,10 @@ class _PointsPageState extends ConsumerState<PointsPage> {
                 controller: controller,
                 tab: _tab,
                 onTabChanged: (value) => setState(() => _tab = value),
+                amountController: _amount,
                 onExchange: (product) => _exchange(controller, product),
                 onBuy: (product) => _buy(controller, product),
+                onCustomBuy: (cents) => _buyCustom(controller, cents),
               ),
       ),
     );
@@ -210,16 +248,20 @@ class _PointsBody extends StatelessWidget {
   const _PointsBody({
     required this.controller,
     required this.tab,
+    required this.amountController,
     required this.onTabChanged,
     required this.onExchange,
     required this.onBuy,
+    required this.onCustomBuy,
   });
 
   final PointsController controller;
   final int tab;
+  final TextEditingController amountController;
   final ValueChanged<int> onTabChanged;
   final ValueChanged<PointsProduct> onExchange;
   final ValueChanged<PointsProduct> onBuy;
+  final ValueChanged<int> onCustomBuy;
 
   @override
   Widget build(BuildContext context) {
@@ -259,6 +301,13 @@ class _PointsBody extends StatelessWidget {
           stretches: true,
         ),
         const SizedBox(height: AppSpacing.md),
+        if (tab == 1) ...[
+          _CustomAmountCard(
+            controller: amountController,
+            onBuy: onCustomBuy,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         _ProductSection(
           controller: controller,
           tab: tab,
@@ -291,6 +340,95 @@ class _PointsBody extends StatelessWidget {
               .copyWith(color: prism.Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
+    );
+  }
+}
+
+class _CustomAmountCard extends StatelessWidget {
+  const _CustomAmountCard({required this.controller, required this.onBuy});
+
+  final TextEditingController controller;
+  final ValueChanged<int> onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    return GlassSurface(
+      layer: AppGlassLayer.glass,
+      radius: AppRadii.card,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '自定义金额',
+            style: prism.AppTextStyle.headline
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.onSurface),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '最低 1 元，最多两位小数',
+            style: prism.AppTextStyle.caption1
+                .of(context)
+                .copyWith(color: scheme.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: prism.TextField(
+                  controller: controller,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  inputFormatters: [_amountFormatter],
+                  style: prism.AppTextStyle.body
+                      .of(context)
+                      .copyWith(color: scheme.onSurface, height: 1.3),
+                  strutStyle: const StrutStyle(
+                    height: 1.3,
+                    forceStrutHeight: true,
+                  ),
+                  decoration: prism.InputDecoration(
+                    hintText: '1.00',
+                    prefixText: '¥ ',
+                    filled: true,
+                    fillColor: scheme.surfaceContainerHigh,
+                    isDense: true,
+                    border: const prism.NoInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: AppSpacing.sm,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              prism.FilledButton(
+                onPressed: () {
+                  final text = controller.text.trim();
+                  final amount = double.tryParse(text);
+                  if (amount == null ||
+                      amount < 1 ||
+                      (text.contains('.') &&
+                          text.split('.').last.length > 2)) {
+                    showMessage(
+                      context,
+                      title: '金额不对',
+                      message: '请输入至少 1 元，最多两位小数。',
+                    );
+                    return;
+                  }
+                  onBuy((amount * 100).round());
+                },
+                child: const Text('去支付'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

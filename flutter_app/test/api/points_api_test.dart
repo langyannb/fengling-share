@@ -222,4 +222,27 @@ void main() {
     expect(page.list.single.statusLabel, '已支付');
     expect(page.list.single.money, 5);
   });
+
+  test('POST /api/orders 自定义金额只带 amount_cents', () async {
+    final api = await apiWith(
+      (_) => ok({
+        'order_no': 'A2',
+        'money': 12.34,
+        'points': 0,
+        'pay_url': 'https://pay.example/y',
+        'method': 'POST',
+        'params': <String, Object?>{},
+      }),
+    );
+
+    final order = await api.pointsCreateOrder(
+      amountCents: 1234,
+      payType: 'alipay',
+    );
+    expect(order.orderNo, 'A2');
+    final body = jsonDecode(requests.single.body) as Map<String, Object?>;
+    expect(body['amount_cents'], 1234);
+    expect(body['pay_type'], 'alipay');
+    expect(body.containsKey('product_id'), isFalse);
+  });
 }

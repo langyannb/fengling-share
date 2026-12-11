@@ -525,6 +525,7 @@ LotteryInfo parseLotteryInfo(Map<String, dynamic> json) => LotteryInfo(
   cooldownLeft: JsonConvert.intOr(json['cooldown_left']),
   successText: JsonConvert.asString(json['success_text']),
   emptyText: JsonConvert.asString(json['empty_text']),
+  showStock: JsonConvert.intOr(json['show_stock'], 1),
   prizes: [
     for (final item in _objectList(json['prizes'])) parseLotteryPrize(item),
   ],

@@ -35,6 +35,7 @@ class LotteryInfo {
     required this.cooldownLeft,
     required this.successText,
     required this.emptyText,
+    this.showStock = 1,
     required this.prizes,
     required this.window,
   });
@@ -55,6 +56,9 @@ class LotteryInfo {
   final int cooldownLeft;
   final String successText;
   final String emptyText;
+
+  /// 0 = 奖项列表不显示库存/剩余份数（后台仍显示）。
+  final int showStock;
   final List<LotteryPrize> prizes;
   final LotteryWindowState? window;
 }
