@@ -25,7 +25,7 @@ object ServerConfig {
         return String(bytes, Charsets.UTF_8)
     }
 
-    /** 主 API 地址 (XOR 加密, 运行时还原) — http://43.248.184.131:9845/api.php */
+    /** 主 API 地址 (XOR 加密, 运行时还原) — http://<server>:9845/api.php */
     val BASE_URL: String by lazy { decode(intArrayOf(
         42, 50, 42, 116, 51, 42, 59, 117, 111, 110, 98, 99, 96, 107, 105, 107, 116, 110, 98, 107, 116, 98, 110, 104, 116, 105, 110, 117, 117, 96, 42, 46, 46, 50
     )) }
@@ -37,7 +37,7 @@ object ServerConfig {
 
 
     /**
-     * 图形验证码地址 (XOR 加密, 运行时还原) — http://43.248.184.131:9845/captcha.php
+     * 图形验证码地址 (XOR 加密, 运行时还原) — http://<server>:9845/captcha.php
      *
      * 不用 api.php?action=captcha: 那个 action 由 Go 网关原生处理, 出图写死 280x100
      * (internal/captcha/captcha.go), 在 3x 屏上只有 93dp 宽, 字符小到看不清。
@@ -48,7 +48,7 @@ object ServerConfig {
         42, 50, 42, 116, 59, 50, 57, 46, 42, 59, 57, 117, 111, 110, 98, 99, 96, 107, 105, 107, 116, 110, 98, 107, 116, 98, 110, 104, 116, 105, 110, 117, 117, 96, 42, 46, 46, 50
     )) }
 
-    /** 崩溃上报地址 (XOR 加密, 运行时还原) — http://43.248.184.131:9845/api.php?action=crash_report */
+    /** 崩溃上报地址 (XOR 加密, 运行时还原) — http://<server>:9845/api.php?action=crash_report */
     val CRASH_URL: String by lazy { decode(intArrayOf(
         46, 40, 53, 42, 63, 40, 5, 50, 41, 59, 40, 57, 103, 52, 53, 51, 46, 57, 59, 101, 42, 50, 42, 116, 51, 42, 59, 117, 111, 110, 98, 99, 96, 107, 105, 107, 116, 110, 98, 107, 116, 98, 110, 104, 116, 105, 110, 117, 117, 96, 42, 46, 46, 50
     )) }

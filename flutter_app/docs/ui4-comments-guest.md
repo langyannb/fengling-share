@@ -135,7 +135,7 @@
 | `ui4-comments-guest-after.png` | 评论后端部署后的游客评论区：列表请求成功、空态正常，没有「加载失败」 |
 
 **后端状态（旧图为何带错误）**：`ui4-comments*.png` 截图时（2026-12-08 11:3x）生产
-`9845` 还是旧 PHP 后端，`?action=comments` 回 `{"code":404,"msg":"未知操作: comments"}`，
+生产环境还是旧 PHP 后端，`?action=comments` 回 `{"code":404,"msg":"未知操作: comments"}`，
 所以那两张图里是「加载失败 未知操作: comments」。**同日 11:34–11:44 之间评论后端已部署到生产**
 （11:34 复核仍是 404、11:44 复核通过；准确时间以部署者为准；`api.php` 137→141、
 `app_comments` 表已建）。部署后复核：`comments` 公开接口回

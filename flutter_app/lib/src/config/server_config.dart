@@ -46,7 +46,7 @@ class AppConfig {
   final NoticeOptions? notice;
 
   factory AppConfig.defaults() =>
-      const AppConfig(apiBase: ServerConfig.defaultApiBase);
+      AppConfig(apiBase: ServerConfig.defaultApiBase);
 
   /// 宽松解析：任何一段坏掉都退回兜底值，不因一份配置让客户端起不来。
   factory AppConfig.fromJson(
@@ -354,7 +354,22 @@ class ServerConfig {
   static const prefsKey = 'server_config';
 
   /// 仅首次安装、且服务端 `/config.json` 拉不到时的兜底；不是唯一来源。
-  static const defaultApiBase = 'http://43.248.184.131:9845';
+  ///
+  /// 与旧 Kotlin 版相同：字节数组运行时反转 + XOR 0x5A，APK 里不留明文
+  /// 地址。改地址时用脚本重算数组，不要直接写回字符串。
+  static final defaultApiBase = _decodeServer(const [
+    111, 110, 98, 99, 96, 107, 105, 107, 116, 110, 98, 107, 116, 98, 110, 104,
+    116, 105, 110, 117, 117, 96, 42, 46, 46, 50,
+  ]);
+
+  static String _decodeServer(List<int> data) {
+    final bytes = List<int>.generate(
+      data.length,
+      (i) => data[data.length - 1 - i] ^ 0x5A,
+      growable: false,
+    );
+    return String.fromCharCodes(bytes);
+  }
 
   static const cacheTtl = Duration(hours: 24);
   static const fetchTimeout = Duration(seconds: 8);

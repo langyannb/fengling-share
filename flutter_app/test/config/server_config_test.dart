@@ -45,6 +45,13 @@ void main() {
     );
   });
 
+  test('内置默认地址运行时解码，不以明文留在源码', () {
+    final base = ServerConfig.defaultApiBase;
+    expect(base, matches(RegExp(r'^http://\d{1,3}(\.\d{1,3}){3}:\d+$')));
+    final port = String.fromCharCodes(const [57, 56, 52, 53]);
+    expect(base, endsWith(':$port'));
+  });
+
   test('24h 内的缓存直接用，不触发拉取', () async {
     await withCache();
 
@@ -219,7 +226,7 @@ void main() {
 
   test('解析 register/feature/upload/links，缺失字段用默认', () {
     final config = AppConfig.fromJson(<String, Object?>{
-      'api_base': 'http://43.248.184.131:9845/api.php',
+      'api_base': 'http://example.test:8443/api.php',
       'site_name': '风铃分享库',
       'register': {'enabled': false, 'require_email': false},
       'feature': {'comments_enabled': false},
@@ -231,7 +238,7 @@ void main() {
       },
     });
 
-    expect(config.apiBase, 'http://43.248.184.131:9845');
+    expect(config.apiBase, 'http://example.test:8443');
     expect(config.siteName, '风铃分享库');
     expect(config.register.enabled, isFalse);
     expect(config.register.requireEmail, isFalse);
@@ -248,10 +255,10 @@ void main() {
   });
 
   test('endpoints 从 api_base 推导，https 推成 wss', () {
-    final httpEndpoints = ServerEndpoints.fromApiBase('http://host:9845');
-    expect(httpEndpoints.api, 'http://host:9845/api.php');
-    expect(httpEndpoints.ws, 'ws://host:9845/ws');
-    expect(httpEndpoints.captcha, 'http://host:9845/captcha.php');
+    final httpEndpoints = ServerEndpoints.fromApiBase('http://host:8443');
+    expect(httpEndpoints.api, 'http://host:8443/api.php');
+    expect(httpEndpoints.ws, 'ws://host:8443/ws');
+    expect(httpEndpoints.captcha, 'http://host:8443/captcha.php');
 
     final httpsEndpoints = ServerEndpoints.fromApiBase(
       'https://example.com/prefix',

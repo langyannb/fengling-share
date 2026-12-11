@@ -16,7 +16,7 @@
 2026-11-27 的 WebSocket + 全 App 动效实施计划与设计稿，写作对象是旧 Kotlin/Compose 客户端。
 
 - 状态：**已过时**。
-- 当时的服务器还是 `43.248.187.94:9845`，项目后来已迁移到 `43.248.184.131:9845`。
+- 当时的服务器还是 `旧机（已停用）:9845`，项目后来已迁移到 `<server>:9845`。
 - 计划里的传输层后来由 M1b 重做，动效由 M3 视觉层取代。
 - 现行架构见 [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md)，实时通道见
   [`flutter_app/docs/m1b-realtime.md`](../../flutter_app/docs/m1b-realtime.md)。

@@ -53,7 +53,7 @@ val WS_URL: String by lazy {
 }
 ```
 
-检查 `BASE_URL` 形如 `http://43.248.187.94:9845/api.php`；`WS_URL` 必须是 `ws://43.248.187.94:9845/ws`。
+检查 `BASE_URL` 形如 `http://旧机（已停用）:9845/api.php`；`WS_URL` 必须是 `ws://旧机（已停用）:9845/ws`。
 
 - [ ] **Step 2: 解析函数改成接受 `JSONObject`**
 
@@ -79,7 +79,7 @@ val WS_URL: String by lazy {
 - [ ] **Step 4: 静态检查**
 
 Run: `git diff --check`，Expected: 无输出。
-Run: `grep -n "43.248" app/src/main/kotlin/com/fengling/share/data/ServerConfig.kt`，Expected: 只允许注释里的既有地址，不允许新增明文。
+Run: `grep -n "ServerConfig" app/src/main/kotlin/com/fengling/share/data/ServerConfig.kt`，Expected: 只允许注释里的既有地址，不允许新增明文。
 
 - [ ] **Step 5: 提交**
 
