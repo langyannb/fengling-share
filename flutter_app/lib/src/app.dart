@@ -6,6 +6,7 @@ import 'localization.dart';
 import 'auth/auth_gate.dart';
 import 'design/components/app_dock.dart';
 import 'legal/privacy_consent.dart';
+import 'pages/message_banner.dart';
 import 'pages/permission_check_page.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
@@ -58,7 +59,9 @@ class FenglingApp extends StatelessWidget {
                       mode: mode,
                       capability: controller.glassCapability,
                       forced: controller.forceFallback,
-                      child: child!,
+                      // 前台消息横幅挂在这里（Navigator 之上）：EMUI 在前台会把
+                      // 本应用的通知吞掉，前台只能自己弹横幅、自己出声。
+                      child: MessageBannerHost(child: child!),
                     ),
                   ),
                 ),

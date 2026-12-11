@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -170,6 +171,10 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 "openSettings" -> result.success(
                     mapOf("opened" to openSettings(call.argument<String>("target") ?: "appDetails")),
                 )
+                "playAlert" -> {
+                    playAlert()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         } catch (t: Throwable) {
@@ -309,6 +314,18 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
         val pm = context.getSystemService(PowerManager::class.java) ?: return@runCatching false
         pm.isIgnoringBatteryOptimizations(context.packageName)
     }.getOrDefault(false)
+
+    /**
+     * 前台横幅的提示音：直接播系统通知音，不走通知渠道。
+     *
+     * EMUI 在前台时会把本应用的通知整条吞掉（不显示也不响），前台只能自己出声。
+     */
+    private fun playAlert() {
+        runCatching {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            RingtoneManager.getRingtone(context, uri)?.play()
+        }.onFailure { Log.w(TAG, "播放提示音失败", it) }
+    }
 
     /** target: notifications | battery | autoStart | appDetails。 */
     private fun openSettings(target: String): Boolean = when (target) {

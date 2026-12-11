@@ -17,6 +17,7 @@ import '../social/chat_bubble.dart';
 import '../social/pm_chat_controller.dart';
 import '../social/social_providers.dart';
 import '../theme/tokens.dart';
+import 'message_banner.dart';
 import 'page_bar.dart';
 import 'video_player_page.dart';
 
@@ -65,10 +66,18 @@ class _PmChatPageState extends ConsumerState<PmChatPage> {
     );
     _chat.load();
     _scroll.addListener(_maybeLoadOlder);
+    // 前台横幅据此跳过「正在看的那条」
+    ref.read(activeChatProvider.notifier).state = (
+      convId: widget.convId,
+      groupId: 0,
+    );
   }
 
   @override
   void dispose() {
+    if (ref.read(activeChatProvider)?.convId == widget.convId) {
+      ref.read(activeChatProvider.notifier).state = null;
+    }
     _scroll.removeListener(_maybeLoadOlder);
     _scroll.dispose();
     _input.dispose();

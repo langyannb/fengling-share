@@ -45,6 +45,11 @@ abstract interface class NativeBridge {
 
   /// 取走「点击通知进入」的目标；没有目标时 null。只消费一次。
   Future<({int pmConvId, int groupId})?> consumeLaunchIntent();
+
+  /// 播放一次系统通知音（前台横幅用）。
+  ///
+  /// EMUI 在前台时会把本应用的通知吞掉（不显示也不响），前台只能自己出声。
+  Future<void> playAlert();
 }
 
 /// 真实的 MethodChannel / EventChannel 实现。
@@ -175,6 +180,15 @@ class PlatformNativeBridge implements NativeBridge {
       return (pmConvId: pmConvId, groupId: groupId);
     } catch (_) {
       return null;
+    }
+  }
+
+  @override
+  Future<void> playAlert() async {
+    try {
+      await _methods.invokeMethod<void>('playAlert');
+    } catch (_) {
+      // 没有原生层 / 系统不给声音都不影响横幅
     }
   }
 }

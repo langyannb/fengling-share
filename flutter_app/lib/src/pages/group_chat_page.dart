@@ -27,6 +27,7 @@ import '../social/social_providers.dart';
 import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'group_info_page.dart';
+import 'message_banner.dart';
 import 'page_bar.dart';
 import 'video_player_page.dart';
 
@@ -105,10 +106,18 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
     });
     _input.addListener(_syncMention);
     _scroll.addListener(_onScroll);
+    // 前台横幅据此跳过「正在看的那条」
+    ref.read(activeChatProvider.notifier).state = (
+      convId: 0,
+      groupId: _group.id,
+    );
   }
 
   @override
   void dispose() {
+    if (ref.read(activeChatProvider)?.groupId == _group.id) {
+      ref.read(activeChatProvider.notifier).state = null;
+    }
     _highlightTimer?.cancel();
     _chat.removeListener(_onChatChanged);
     _input.removeListener(_syncMention);
