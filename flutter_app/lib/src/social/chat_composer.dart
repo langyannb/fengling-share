@@ -54,7 +54,7 @@ class ChatComposer extends StatelessWidget {
     final header = this.header;
     return SafeArea(
       top: false,
-      child: Container(
+      child: ColoredBox(
         color: scheme.surfaceContainerHigh,
         child: Column(
           mainAxisSize: MainAxisSize.min,
