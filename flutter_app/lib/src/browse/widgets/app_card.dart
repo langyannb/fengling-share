@@ -321,6 +321,104 @@ class _InstallButtonState extends ConsumerState<_InstallButton> {
   }
 }
 
+/// 分类页网格卡：图标 + 两行标题 + 元信息 + 底部标签/安装键。
+///
+/// 与 [StoreAppRow] 的区别是给标题两行、把标签和按钮放到单独一行，
+/// 右栏只有 240~360dp 时文字不会被挤成「五个字 + 省略号」。
+class StoreAppGridCard extends StatelessWidget {
+  const StoreAppGridCard({
+    super.key,
+    required this.item,
+    this.onPressed,
+    this.heroScope,
+  });
+
+  final AppItem item;
+  final VoidCallback? onPressed;
+  final String? heroScope;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final meta = appMetaLine(item);
+    final category = (item.categoryName ?? '').trim();
+    return design.AppCard(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      onTap: onPressed,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppHero(
+                  scope: heroScope ?? '',
+                  appId: item.id,
+                  enabled: heroScope != null,
+                  child: _Icon(item: item),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.subheadline
+                            .of(context, emphasized: true)
+                            .copyWith(color: scheme.onSurface),
+                      ),
+                      if (meta.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: AppSpacing.xxs,
+                  runSpacing: AppSpacing.xxs,
+                  children: [
+                    if (category.isNotEmpty)
+                      _CategoryTag(
+                        label: category,
+                        tint: categoryColor(
+                          item.categoryColor ?? '',
+                          scheme.primary,
+                        ),
+                      ),
+                    if (item.isNew == 1) const _NewTag(),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              _InstallButton(item: item, onOpen: onPressed),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 无卡片的紧凑条目（横向精选栏用）：图标 + 名称 + 一行元信息。
 class StoreAppTile extends StatelessWidget {
   const StoreAppTile({

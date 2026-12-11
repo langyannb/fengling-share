@@ -3,14 +3,15 @@ import 'package:flutter/services.dart' show TextInputAction, TextInputType;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../design/components/glass_input.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../theme/tokens.dart';
 
 /// 群聊 / 私聊共用的底部输入区：附件 → 胶囊输入框 → 圆形发送。
 ///
-/// 样式全部落在 prism 原生组件上（[prism.Surface] + [prism.AppShape.full] 的
-/// 连续圆角、[prism.TextField]、[prism.IconButton.filled]、[prism.PopupAnchor]），
+/// 样式全部落在 prism 原生组件上（[GlassInputShell] 的液体玻璃、
+/// [prism.TextField]、[prism.IconButton.filled]、[prism.PopupAnchor]），
 /// 两个页面只是回调与顶部附加区不同。
 ///
 /// 回车只换行、不发送（`TextInputAction.newline`），发送只走右侧按钮；发送后
@@ -87,11 +88,10 @@ class ChatComposer extends StatelessWidget {
     );
   }
 
-  /// 圆角输入区：多行自适应（1~6 行），超出后在框内滚动。
+  /// 液体玻璃圆角输入区：多行自适应（1~5 行），超出后在框内滚动。
   Widget _inputPill(BuildContext context, prism.ColorScheme scheme) {
-    return prism.Surface(
-      color: scheme.surface,
-      shape: prism.AppShape.full,
+    return GlassInputShell(
+      focusNode: focusNode,
       child: Padding(
         padding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.sm,
@@ -101,7 +101,7 @@ class ChatComposer extends StatelessWidget {
           controller: controller,
           focusNode: focusNode,
           minLines: 1,
-          maxLines: 6,
+          maxLines: 5,
           maxLength: maxLength,
           // 移动端回车换行，不发送；发送只走右边那颗按钮。
           keyboardType: TextInputType.multiline,

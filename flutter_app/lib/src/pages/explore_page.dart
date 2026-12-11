@@ -10,16 +10,16 @@ import '../browse/catalog.dart';
 import '../browse/paging.dart';
 import '../browse/search_history.dart';
 import '../design/components/app_dock.dart';
-import '../browse/widgets/app_card.dart' show StoreAppRow;
+import '../browse/widgets/app_card.dart' show StoreAppGridCard;
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart' as design;
 import '../design/components/prism_search.dart';
-import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/app_item.dart';
 import '../models/category.dart';
 import '../realtime/realtime_providers.dart' show sharedPreferencesProvider;
+import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import '../nav/detail_route.dart';
 import 'page_bar.dart';
@@ -37,7 +37,8 @@ class ExplorePage extends ConsumerStatefulWidget {
   ConsumerState<ExplorePage> createState() => ExplorePageState();
 }
 
-class ExplorePageState extends ConsumerState<ExplorePage> {
+class ExplorePageState extends ConsumerState<ExplorePage>
+    with SingleTickerProviderStateMixin {
   static const _pageSize = 20;
 
   /// 左栏宽度：两字分类名一行放得下，三字换行也不挤右栏。
@@ -49,6 +50,9 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   final _search = TextEditingController();
   final _focus = FocusNode();
   final _scroll = ScrollController();
+  late final AnimationController _enter;
+  late final Animation<double> _enterFade;
+  late final Animation<Offset> _enterSlide;
   Timer? _debounce;
 
   late final SearchHistory _historyStore;
@@ -75,11 +79,22 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     _historyStore = SearchHistory(ref.read(sharedPreferencesProvider));
     _history = _historyStore.load();
     _focus.addListener(_handleFocus);
+    _enter = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+    )..forward();
+    final curve = CurvedAnimation(parent: _enter, curve: Curves.easeOutCubic);
+    _enterFade = curve;
+    _enterSlide = Tween<Offset>(
+      begin: const Offset(0, 0.02),
+      end: Offset.zero,
+    ).animate(curve);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _enter.dispose();
     _focus.removeListener(_handleFocus);
     _focus.dispose();
     _scroll.dispose();

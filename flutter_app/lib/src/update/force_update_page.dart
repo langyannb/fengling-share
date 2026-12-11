@@ -275,7 +275,7 @@ class _ForceUpdatePageState extends ConsumerState<ForceUpdatePage> {
         : 0.0;
     VoidCallback? action;
     if (canPress) {
-      action = downloaded ? () => _install(task!) : _update;
+      action = downloaded ? () => _install(task) : _update;
     }
     return PopScope(
       // 强更页不接受任何返回：系统返回键在这里被吞掉，只能更新或退到桌面。

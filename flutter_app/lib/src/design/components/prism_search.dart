@@ -2,11 +2,13 @@ import 'package:flutter/widgets.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../../pages/page_bar.dart';
+import 'glass_input.dart';
 
-/// 全 App 统一的搜索输入：prism 的 SearchField，填充面统一取 raised surface。
+/// 全 App 统一的搜索输入：prism 的 SearchField，套一层液体玻璃外壳。
 ///
 /// 单独抽出来是为了「分类页」「群成员」「聊天记录」「全局搜索」看起来是同一个控件：
-/// 之前各页要么不填底色（只剩一个放大镜），要么自己调间距。
+/// 之前各页要么不填底色（只剩一个放大镜），要么自己调间距。玻璃由
+/// [GlassInputShell] 统一给，SearchField 自己保持透明填充，别再加实心底。
 class PrismSearchField extends StatelessWidget {
   const PrismSearchField({
     super.key,
@@ -27,15 +29,16 @@ class PrismSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = prism.Theme.of(context).colorScheme;
-    return prism.SearchField(
-      controller: controller,
+    return GlassInputShell(
       focusNode: focusNode,
-      autofocus: autofocus,
-      hintText: hintText,
-      fill: prism.SurfaceLevel.floatingOf(scheme).colorOf(scheme),
-      onChanged: onChanged,
-      onSubmitted: onSubmitted,
+      child: prism.SearchField(
+        controller: controller,
+        focusNode: focusNode,
+        autofocus: autofocus,
+        hintText: hintText,
+        onChanged: onChanged,
+        onSubmitted: onSubmitted,
+      ),
     );
   }
 }
