@@ -306,6 +306,14 @@ class DownloadBridge(private val activity: Activity) : MethodChannel.MethodCallH
         call.argument<String>("referer")?.takeIf { it.isNotBlank() }?.let {
             request.addRequestHeader("Referer", it)
         }
+        // 内置浏览器触发的下载：蓝奏云这类网盘的直链是页面 JS 签出来的，
+        // 少了页面 Cookie / 真实 UA 会被防盗链挡成 403 或一张错误网页。
+        call.argument<String>("userAgent")?.takeIf { it.isNotBlank() }?.let {
+            request.addRequestHeader("User-Agent", it)
+        }
+        call.argument<String>("cookie")?.takeIf { it.isNotBlank() }?.let {
+            request.addRequestHeader("Cookie", it)
+        }
         val id = runCatching { dm.enqueue(request) }.getOrElse {
             throw IllegalArgumentException("无法开始下载，链接可能已失效")
         }

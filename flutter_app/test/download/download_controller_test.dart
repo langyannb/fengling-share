@@ -48,6 +48,8 @@ class _FakePlatform implements DownloadPlatform {
     String mimeType = '',
     String title = '',
     String referer = '',
+    String cookie = '',
+    String userAgent = '',
   }) async {
     calls.add('enqueue');
     if (enqueueError != null) throw enqueueError!;

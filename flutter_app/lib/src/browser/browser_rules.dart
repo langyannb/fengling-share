@@ -460,15 +460,17 @@ bool scrollableFromProbe(Object? raw) {
   return text == 'true' || text == '1';
 }
 
-/// 去掉 WebView 的 `; wv` 与 `Version/4.0`，并保证 `Mobile` 只出现一次。
+/// 去掉 WebView 的 `; wv`、`Version/4.0` 与 `Build/...`，并保证 `Mobile` 只出现一次。
 ///
-/// 部分网盘按 UA 判定「不是浏览器」后返回残缺页面；旧版 WebViewScreen 同样处理过。
+/// 部分网盘按 UA 判定「不是浏览器」后返回残缺页（蓝奏云的文件夹列表 XHR 会直接
+/// 回 `zt:4 请刷新`）；`Build/` 是 WebView 独有、真 Chrome 没有的标记。
 String browserUserAgentOf(String userAgent) {
   final ua = userAgent
       .replaceAll('; wv', '')
       .replaceAll(' Version/4.0', '')
       .replaceAll('Version/4.0 ', '')
       .replaceAll('Version/4.0', '')
+      .replaceAll(RegExp(r' Build/\S+'), '')
       .replaceAll('  ', ' ')
       .trim();
   return ua.contains('Mobile') ? ua : '$ua Mobile';

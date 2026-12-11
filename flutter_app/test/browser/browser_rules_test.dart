@@ -312,11 +312,15 @@ void main() {
 
   test('UA 去掉 WebView 标记且 Mobile 只出现一次', () {
     const webviewUa =
-        'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 '
-        '(KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+        'Mozilla/5.0 (Linux; Android 10; SEA-AL00 Build/HUAWEISEA-AL00; wv) '
+        'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
+        'Chrome/114.0.5735.196 Mobile Safari/537.36';
     final ua = browserUserAgentOf(webviewUa);
     expect(ua.contains('; wv'), isFalse);
     expect(ua.contains('Version/4.0'), isFalse);
+    // Build/ 是 WebView 独有的标记，真 Chrome 的 UA 里没有。
+    expect(ua.contains('Build/'), isFalse);
+    expect(ua.contains('SEA-AL00'), isTrue);
     expect('Mobile'.allMatches(ua).length, 1);
 
     final tablet = browserUserAgentOf('Mozilla/5.0 (Linux; Android 14) Chrome/120');

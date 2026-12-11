@@ -4,11 +4,13 @@ import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
 import 'package:prism_ui/icons/icons.dart' show Glyphs, GlyphIcon;
 import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+// 只用它的 webViewIdentifier（native WebView 的句柄，见 WebViewBridge.kt）。
+// ignore: depend_on_referenced_packages
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../browser/browser_rules.dart';
 import '../browse/widgets/dialogs.dart';
@@ -19,18 +21,14 @@ import '../theme/glass.dart';
 import 'download_center_page.dart';
 import 'page_bar.dart';
 
-/// 内置浏览器：网盘地址在 App 内打开，非 http(s) 交系统，文件默认进下载中心。
+/// 内置浏览器：网盘地址在 App 内打开，非 http(s) 交系统，文件进下载中心。
 ///
-/// 「能不能下」不再靠后缀白名单：后缀命中常见类型直接下；后缀不明的先发 HEAD
-/// 看 `Content-Type`，不是 HTML 就当文件（[BrowserLinkKind.probe]）。超时或
-/// 判不了就照网页加载，顶栏「下载此页」是兜底入口（图片直开时就是存图）。
-/// 只有安装包弹确认，其它文件直接入队。
+/// 页面本身不做加载判定：一切以 WebView 自己的 [NavigationDelegate] 为准
+/// （onPageStarted / onPageFinished / onProgress / onWebResourceError），
+/// 不设超时、不探类型、不拦 URL。http(s) 一律照网页加载，文件由原生
+/// DownloadListener 接住（蓝奏云的下载按钮是 JS 触发的，Flutter 层看不到）。
 ///
-/// 系统返回（[backActionOf]）：网页还有上一级就退网页，没有才关掉浏览器回原页；
-/// 左上角 × 是关闭按钮，直接关，不参与网页历史。
-///
-/// shortcut: webview_flutter 没有 DownloadListener，下载意图只能靠 URL 后缀加
-/// 一次 HEAD 探类型；HEAD 也说不清的那种（分块/流式响应）走顶栏「下载此页」。
+/// 系统返回：`canGoBack()` 有历史就退一层，到底了才关掉浏览器回原页。
 class WebPage extends ConsumerStatefulWidget {
   const WebPage({super.key, required this.url, this.password = '', this.title});
 
@@ -46,318 +44,252 @@ class _WebPageState extends ConsumerState<WebPage> {
   late final WebViewController _controller;
   late String _url = widget.url;
 
-  /// 正在加载的主文档地址；`WebResourceRequest` 只有 uri，靠它区分主文档与子资源。
-  String _loadingUrl = '';
+  /// 原生侧（WebViewBridge.kt）：WebView 设置 / 历史 / 下载。
+  static const _native = MethodChannel('fengling/webview');
+
+  int _progress = 0;
+  bool _canGoBack = false;
+  bool _canGoForward = false;
+  String? _error;
   String? _pageTitle;
-
-  BrowserChrome _chrome = const BrowserChrome();
-
-  /// 地址栏展开的完整 URL 面板。
   bool _addressOpen = false;
-
-  /// 刚复制走的文本，用来把「复制」短暂改成「已复制」。
   String? _copied;
-
-  /// 点「重试」后、新文档画出来之前：用加载遮罩顶住，别让 WebView 自己的
-  /// 英文错误页露出来（`onPageStarted` 时就换，WebView 还没画新页面）。
-  bool _retrying = false;
-
-  /// 本次主文档加载是否报过错。WebView 的错误页也会触发 `onPageFinished`，
-  /// 靠它区分「加载成功」和「画完的是错误页」，别把错误态清掉。
-  bool _loadFailed = false;
-
-  /// WebView 自己的底色，跟着主题走，换页空档不闪白。
   Color? _background;
 
-  /// 正在处理一次返回（`canGoBack` 走平台通道，期间不再接第二次）。
+  /// 原生侧握着的 WebView id；页面切走后旧的 stop 靠它作废。
+  int? _webViewId;
+
+  /// 入口文档画完清一次历史：入口的 302 跳转不该占掉一次「返回」。
+  bool _historyCleared = false;
+
+  /// 正在处理一次返回，期间不再接第二次（平台通道没回来时按没有历史处理）。
   bool _handlingBack = false;
-
-  /// 探测用的 UA：和 WebView 现在这份一致，网盘才不会给残缺的 HEAD 响应。
-  String? _userAgent;
-
-  /// 页面的第一次导航：入口地址是用户点进来的那个（网盘分享页），不探类型——
-  /// 探测最坏要等 2 秒，把它加在每次打开浏览器上不值；直链文件走「下载此页」。
-  bool _firstNavigation = true;
-
-  /// 主文档多久没画完就当卡住。WebView 卡在重定向链 / 渲染进程挂掉时不会
-  /// 报 `onWebResourceError`，没有这个看门狗就只剩一个转不完的圈。
-  static const _loadTimeout = Duration(seconds: 25);
-  Timer? _loadTimer;
-
-  /// 超时错误已经显示；之后页面真画出来了以页面为准，撤掉错误。
-  bool _timedOut = false;
 
   @override
   void initState() {
     super.initState();
     _controller = WebViewController()
-      // 网盘页面（蓝奏 / 123 / 夸克）没有 JS 就不能用；只在 http(s) 页面里跑，
-      // 且这个开关只作用于本页的 WebView 实例。
+      // 网盘页面（蓝奏 / 123 / 夸克）没有 JS 就不能用；只在 http(s) 页面里跑。
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (progress) {
-            if (!mounted) return;
-            setState(() => _chrome = _chrome.copyWith(progress: progress));
+            if (mounted) setState(() => _progress = progress);
           },
-          onPageStarted: (url) {
+          onPageStarted: (_) {
             if (!mounted) return;
             setState(() {
-              _loadingUrl = url;
               _addressOpen = false;
-              // 新文档开始了，上一次的失败不再代表这一页。
-              _loadFailed = false;
-              // 重试中不清 error：清了错误页就没了，WebView 会露出自己的错误页，
-              // 等 onPageFinished 新文档画出来再清。
-              if (!_retrying) _chrome = _chrome.restarted();
+              // 新文档开始了，上一次的错误不再代表这一页。
+              _error = null;
             });
-            _armLoadWatchdog();
           },
           onPageFinished: (url) async {
             if (!mounted) return;
-            _disarmLoadWatchdog();
             setState(() {
-              // 新文档已经画出来，这才撤重试遮罩；getTitle 挂了也不能卡住。
-              // 错误页也会走到这里，那种情况保留 error 让 ErrorState 继续盖着。
-              _retrying = false;
               _url = url;
-              // 超时之后又画出来的页面以页面为准：撤掉超时错误。
-              if (!_loadFailed || _timedOut) {
-                _timedOut = false;
-                _loadFailed = false;
-                _chrome = _chrome.restarted().copyWith(progress: 100);
-              }
+              _progress = 100;
+              _error = null;
             });
             final title = await _controller.getTitle().timeout(
               const Duration(seconds: 3),
               onTimeout: () => null,
             );
-            if (!mounted) return;
-            if (title != null && title.trim().isNotEmpty) {
+            if (mounted && title != null && title.trim().isNotEmpty) {
               setState(() => _pageTitle = title);
             }
-            await _syncChrome();
-          },
-          onUrlChange: (change) {
-            final url = change.url;
-            if (url == null || !mounted) return;
-            setState(() => _url = url);
-          },
-          onHttpError: (error) {
-            // 只有主文档自己返回 4xx/5xx 才算页面失败；图片/脚本的 404 不打扰用户。
-            final uri = error.request?.uri.toString() ?? '';
-            if (uri.isEmpty || uri != _loadingUrl) return;
-            _fail('服务器返回 ${error.response?.statusCode ?? 0}');
+            await _syncHistory();
+            if (!_historyCleared) {
+              _historyCleared = true;
+              unawaited(_clearHistory());
+            }
           },
           onWebResourceError: (error) {
             // 子资源失败不打扰用户，只有主文档打不开才算错误。
-            if (error.isForMainFrame != true) return;
-            _fail('打不开这个页面（${error.errorCode}）');
+            if (error.isForMainFrame != true || !mounted) return;
+            setState(() => _error = '打不开这个页面（${error.errorCode}）');
           },
           onNavigationRequest: _onNavigation,
         ),
       );
-    _load();
+    _native.setMethodCallHandler(_onNativeCall);
+    // 平台视图先真正进树、量出尺寸再加载：0 尺寸下加载时 html/body 的百分比
+    // 高度会算成 0，DOM 有内容却整页空白（旧版 Kotlin 踩过同一个坑）。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
   }
 
   @override
   void dispose() {
-    _disarmLoadWatchdog();
+    _native.setMethodCallHandler(null);
+    // 离开就停掉加载：上一页还在跑重定向时又打开同一链接，两个 WebView 会抢加载。
+    final id = _webViewId;
+    if (id != null) {
+      _native.invokeMethod<void>('stop', {'id': id}).catchError((Object _) {});
+    }
     super.dispose();
   }
 
-  /// 开始一次主文档加载的计时；`onPageFinished` 到了就撤。
-  void _armLoadWatchdog() {
-    _loadTimer?.cancel();
-    _loadTimer = Timer(_loadTimeout, () {
-      // 进度已经到 100 说明页面画出来了，只是回调慢；不要盖错误页。
-      if (!mounted || _chrome.failed || _chrome.progress >= 100) return;
-      _timedOut = true;
-      _fail('页面加载超时，点「重试」再试一次');
-    });
-  }
-
-  void _disarmLoadWatchdog() {
-    _loadTimer?.cancel();
-    _loadTimer = null;
-  }
-
-  /// 先把 UA 换掉再发第一个请求：网盘按 UA 判定 WebView 时会直接给残缺页。
-  ///
-  /// UA 那一步在个别机型上会一直等平台通道（WebView 还没建好时），所以整段
-  /// 带超时：拿不到就照系统 UA 加载，绝不让它挡住第一次导航。
-  Future<void> _load() async {
-    _armLoadWatchdog();
-    await _normalizeUserAgent();
+  Future<void> _start() async {
+    if (!mounted) return;
+    await _attachNative();
+    if (!mounted) return;
+    // 网盘按 UA 判定 WebView 时会直接给残缺页，换成普通手机浏览器的 UA 再加载。
+    try {
+      final ua = await _controller.getUserAgent().timeout(
+        const Duration(seconds: 3),
+      );
+      if (ua != null) {
+        await _controller.setUserAgent(browserUserAgentOf(ua));
+      }
+    } catch (_) {
+      // 拿不到默认 UA 就保持系统值，不影响加载。
+    }
     if (!mounted) return;
     try {
       await _controller.loadRequest(Uri.parse(widget.url));
     } catch (_) {
-      _fail('链接格式不对，打不开这个页面');
+      setState(() => _error = '链接格式不对，打不开这个页面');
     }
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final color = prism.SurfaceLevel.page.colorOf(
-      prism.Theme.of(context).colorScheme,
-    );
-    if (color == _background) return;
-    _background = color;
-    // 平台视图还没建好时设不了底色，失败也不影响加载。
-    _controller.setBackgroundColor(color).catchError((Object _) {});
-  }
-
-  /// 旧版会去掉 UA 里的 WebView 标记，否则部分网盘判定「不是浏览器」返回残缺页。
-  Future<void> _normalizeUserAgent() async {
-    try {
-      final userAgent = await _controller
-          .getUserAgent()
-          .timeout(const Duration(seconds: 3));
-      if (userAgent == null) return;
-      final normalized = browserUserAgentOf(userAgent);
-      await _controller.setUserAgent(normalized).timeout(
-        const Duration(seconds: 3),
-      );
-      _userAgent = normalized;
-    } catch (_) {
-      // 拿不到默认 UA 就保持系统值，不影响加载。
-    }
-  }
-
-  void _fail(String message) {
-    if (!mounted) return;
-    _disarmLoadWatchdog();
-    setState(() {
-      _retrying = false;
-      _loadFailed = true;
-      _chrome = _chrome.withError(message);
-    });
-  }
-
-  /// 加载完成后量一次页面长度；只在页面切换时更新，滚动中不切换工具栏，
-  /// 免得 WebView 跟着重新布局。
-  Future<void> _syncChrome() async {
-    try {
-      final canGoBack = await _controller.canGoBack().timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => false,
-      );
-      final canGoForward = await _controller.canGoForward().timeout(
-        const Duration(seconds: 3),
-        onTimeout: () => false,
-      );
-      final probe = await _controller.runJavaScriptReturningResult(
-        scrollableProbe,
-      ).timeout(const Duration(seconds: 3));
+  /// 把 WebView 交给原生侧调成真浏览器并挂上 DownloadListener。
+  ///
+  /// 冷启动时插件的 native WebView 可能还没建好，隔一会儿再试几次；
+  /// 一直拿不到（非 Android / 插件没起来）就只少了原生那两块能力。
+  Future<void> _attachNative() async {
+    final platform = _controller.platform;
+    if (platform is! AndroidWebViewController) return;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      try {
+        final id = platform.webViewIdentifier;
+        final ok = await _native.invokeMethod<bool>('attach', {'id': id});
+        if (ok == true) {
+          _webViewId = id;
+          return;
+        }
+      } catch (_) {
+        // 插件还没把实例交给 native，下一轮再试。
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 150));
       if (!mounted) return;
-      setState(
-        () => _chrome = _chrome.copyWith(
-          canGoBack: canGoBack,
-          canGoForward: canGoForward,
-          scrollable: scrollableFromProbe(probe),
-        ),
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    final id = _webViewId;
+    if (id == null) return;
+    try {
+      await _native.invokeMethod<void>('clearHistory', {'id': id});
+    } catch (_) {
+      // 清不掉只是返回多一层，不影响页面。
+    }
+    await _syncHistory();
+  }
+
+  Future<void> _syncHistory() async {
+    try {
+      final back = await _controller.canGoBack().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => false,
       );
+      final forward = await _controller.canGoForward().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => false,
+      );
+      if (!mounted) return;
+      setState(() {
+        _canGoBack = back;
+        _canGoForward = forward;
+      });
     } catch (_) {
       // about:blank 之类拿不到页面状态，保持原值。
     }
   }
 
-  Future<NavigationDecision> _onNavigation(NavigationRequest request) async {
-    if (!request.isMainFrame) return NavigationDecision.navigate;
-    final link = classifyLink(request.url);
-    final first = _firstNavigation;
-    _firstNavigation = false;
-    switch (link.kind) {
-      case BrowserLinkKind.navigate:
-        return NavigationDecision.navigate;
+  /// 原生 DownloadListener 报上来的下载：蓝奏云这类 JS 触发的下载只有它接得住。
+  Future<void> _onNativeCall(MethodCall call) async {
+    if (call.method != 'download' || !mounted) return;
+    final args = call.arguments;
+    if (args is! Map) return;
+    final url = '${args['url'] ?? ''}'.trim();
+    if (!url.startsWith('http')) return;
+    final mime = '${args['mimeType'] ?? ''}';
+    final installable = isInstallableFile(url: url, mimeType: mime);
+    await _download(
+      url,
+      fileName: downloadFileNameOf(
+        url,
+        disposition: '${args['contentDisposition'] ?? ''}',
+        mimeType: mime,
+        fallback: installable ? 'download.apk' : 'download',
+      ),
+      mimeType: mime,
+      referer: '${args['referer'] ?? ''}',
+      cookie: '${args['cookie'] ?? ''}',
+      userAgent: '${args['userAgent'] ?? ''}',
+    );
+  }
 
-      case BrowserLinkKind.probe:
-        // 入口页不探：它本来就是用户点进来的页面，探测只会拖慢打开速度。
-        if (first) return NavigationDecision.navigate;
-        final head = await _probe(request.url);
-        if (!mounted) return NavigationDecision.navigate;
-        if (headIntentOf(
-              statusCode: head?.statusCode,
-              contentType: head?.contentType,
-            ) !=
-            ProbeIntent.download) {
-          return NavigationDecision.navigate;
-        }
-        await _saveFile(
-          request.url,
-          head: head,
-          installable: isInstallableFile(
-            url: request.url,
-            mimeType: head?.contentType,
-          ),
-        );
-        return NavigationDecision.prevent;
-
-      case BrowserLinkKind.apk:
-        await _saveFile(request.url, installable: true);
-        return NavigationDecision.prevent;
-
-      case BrowserLinkKind.download:
-        // 后缀已经说明是文件了，不再等 HEAD：直接入队，确认框只留给安装包。
-        await _saveFile(request.url);
-        return NavigationDecision.prevent;
-
-      case BrowserLinkKind.externalApp:
-        final app = link.appName;
-        // 网盘（UC）分享页会强制唤起 App。先问一句再离开，然后**真的去拉起**：
-        // 包名检测在 Android 11+ 会因 <queries> 覆盖不到而误判「没装」，
-        // 把已经装好的 UC 当成没装是最糟的默认分支，所以只在拉起失败后提示。
-        final ok = await _confirmExternal(
-          title: '打开 $app？',
-          message: '要离开风铃分享，用 $app打开这个链接。',
-          url: request.url,
-        );
-        if (!ok || !mounted) return NavigationDecision.prevent;
-        final launched = await _launchExternal(request.url);
-        final guide = installGuideFor(request.url);
-        // 只在「没拉起来、又有安装引导」时才去查包名：查它本身就是误判的来源。
-        final installed = !launched && guide != null && await _isInstalled(guide);
-        final action = externalOpenActionOf(
-          launched: launched,
-          hasInstallGuide: guide != null,
-          installed: installed,
-        );
-        if (action == ExternalOpenAction.installGuide) {
-          if (guide != null) await _guideInstall(guide);
-        } else if (action == ExternalOpenAction.noApp && mounted) {
-          await showMessage(
-            context,
-            title: '没有应用能打开',
-            message: '系统里没有找到能处理这个链接的应用，可以复制链接到浏览器里打开。',
+  /// 入队并打开下载中心：点下去就有条目，不会静默失败。
+  Future<void> _download(
+    String url, {
+    required String fileName,
+    String mimeType = '',
+    String referer = '',
+    String cookie = '',
+    String userAgent = '',
+  }) async {
+    try {
+      await ref
+          .read(downloadControllerProvider)
+          .enqueue(
+            url: url,
+            fileName: fileName,
+            mimeType: mimeType,
+            title: _pageTitle ?? widget.title ?? '',
+            // 网盘防盗链要 Referer / Cookie / 真实 UA。
+            referer: referer.isEmpty ? _url : referer,
+            cookie: cookie,
+            userAgent: userAgent,
           );
-        }
-        return NavigationDecision.prevent;
-
-      case BrowserLinkKind.otherScheme:
-        final ok = await _confirmExternal(
-          title: '用浏览器打开？',
-          message: '这个链接内置浏览器打不开，交给系统浏览器处理。',
-          url: request.url,
-        );
-        if (ok) await _openExternal(request.url);
-        return NavigationDecision.prevent;
+      if (!mounted) return;
+      await prism.BaseNavigator.push(context, const DownloadCenterPage());
+    } catch (error) {
+      if (!mounted) return;
+      await showMessage(context, title: '下载失败', message: messageOf(error));
     }
   }
 
-  /// 外链确认框：只显示应用名和域名，完整 URL 不铺进对话框（有些 scheme 长到没法看），
-  /// 需要时用「复制链接」拿走。按确认返回 true。
-  Future<bool> _confirmExternal({
-    required String title,
-    required String message,
-    required String url,
-  }) async {
+  /// 顶栏「下载此页」：把当前地址交给下载中心（图片直开时就是存图）。
+  void _downloadCurrentPage() {
+    if (!_url.startsWith('http')) return;
+    unawaited(
+      _download(_url, fileName: downloadFileNameOf(_url, fallback: 'download')),
+    );
+  }
+
+  /// 只拦非 http(s)：其余一律交给 WebView 自己加载，文件由 DownloadListener 接。
+  Future<NavigationDecision> _onNavigation(NavigationRequest request) async {
+    if (!request.isMainFrame) return NavigationDecision.navigate;
+    final scheme = schemeOf(request.url);
+    if (scheme != 'http' && scheme != 'https') {
+      if (scheme == 'about' || scheme == 'data' || scheme == 'blob') {
+        return NavigationDecision.navigate;
+      }
+      await _openExternal(request.url, scheme: scheme);
+      return NavigationDecision.prevent;
+    }
+    return NavigationDecision.navigate;
+  }
+
+  /// 非 http(s) 链接：问一句再交给系统，拉不起来时按需引导装 App。
+  Future<void> _openExternal(String url, {required String scheme}) async {
+    final app = externalSchemes[scheme];
     final host = externalLinkHost(url);
     final ok = await prism.showFloatingDialog<bool>(
       context: context,
       child: prism.AlertDialog(
-        title: title,
+        title: app == null ? '用其它应用打开？' : '打开 $app？',
         actions: [
           prism.TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -375,10 +307,43 @@ class _WebPageState extends ConsumerState<WebPage> {
             child: const Text('打开'),
           ),
         ],
-        child: Text(host.isEmpty ? message : '$message\n\n$host'),
+        child: Text(host.isEmpty ? '要离开风铃分享，用其它应用打开这个链接。' : '要离开风铃分享，用其它应用打开这个链接。\n\n$host'),
       ),
     );
-    return ok ?? false;
+    if (ok != true || !mounted) return;
+    if (await _launch(url)) return;
+    final guide = installGuideFor(url);
+    if (guide != null && !await _isInstalled(guide)) {
+      if (!mounted) return;
+      final choice = await missingAppDialog(context, guide);
+      if (!mounted) return;
+      if (choice == 2) {
+        await _download(
+          guide.apkUrl,
+          fileName: guide.fileName,
+          mimeType: apkMime,
+        );
+      } else if (choice == 1) {
+        await _launch(_url);
+      }
+      return;
+    }
+    if (!mounted) return;
+    await showMessage(
+      context,
+      title: '没有应用能打开',
+      message: '系统里没有找到能处理这个链接的应用，可以复制链接到浏览器里打开。',
+    );
+  }
+
+  Future<bool> _launch(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return false;
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<bool> _isInstalled(ExternalAppInstall guide) async {
@@ -392,195 +357,40 @@ class _WebPageState extends ConsumerState<WebPage> {
     }
   }
 
-  /// 没装 UC：主按钮把官方安装包丢进下载中心，次按钮用系统浏览器继续。
-  Future<void> _guideInstall(ExternalAppInstall guide) async {
-    final choice = await missingAppDialog(context, guide);
-    if (!mounted) return;
-    if (choice == 2) {
-      await _downloadToCenter(
-        guide.apkUrl,
-        fileName: guide.fileName,
-        mimeType: 'application/vnd.android.package-archive',
-        doneHint:
-            '安装包在后台下载，完成后在下载中心点「安装」；'
-            '装好回网盘页面重新点链接。',
-      );
-    } else if (choice == 1) {
-      await _openExternal(_url);
-    }
-  }
-
-  /// 进下载中心：安装包先确认（装错了要卸载），其它文件直接入队，只给一条提示。
-  Future<void> _saveFile(
-    String url, {
-    HeadInfo? head,
-    bool installable = false,
-  }) async {
-    if (installable) {
-      if (!mounted) return;
-      final ok = await confirmDialog(
-        context,
-        title: '下载安装包？',
-        message: '这个链接是安装包，将加入下载中心。\n\n$url',
-        confirmLabel: '下载',
-      );
-      if (!ok) return;
-    }
-    if (!mounted) return;
-    await _downloadToCenter(
-      url,
-      fileName: downloadFileNameOf(
-        url,
-        disposition: head?.disposition,
-        mimeType: head?.contentType,
-        fallback: installable ? 'download.apk' : 'download',
-      ),
-      mimeType: installable ? apkMime : (head?.mimeType ?? ''),
-      doneHint: installable ? '安装包在后台下载，完成后在下载中心点「安装」。' : '文件在后台下载，完成后在下载中心查看。',
-      openCenter: installable,
-    );
-  }
-
-  /// 顶栏「下载此页」：把当前地址交给下载中心。图片直开时这就是「保存图片」。
-  Future<void> _downloadCurrentPage() async {
-    final url = _url;
-    if (url.isEmpty || !url.startsWith('http')) return;
-    final head = await _probe(url);
-    if (!mounted) return;
-    await _saveFile(
-      url,
-      head: head,
-      installable: isInstallableFile(url: url, mimeType: head?.contentType),
-    );
-  }
-
-  /// HEAD 探一下这个地址到底是什么。2 秒内没有答案（超时、断网、地址不合法）
-  /// 就返回 null，调用方照网页处理——判断不了别拦。
-  Future<HeadInfo?> _probe(String url) async {
-    final uri = Uri.tryParse(url.trim());
-    if (uri == null || !uri.hasAuthority) return null;
-    final headers = <String, String>{};
-    final userAgent = _userAgent;
-    if (userAgent != null) headers['user-agent'] = userAgent;
-    if (_url.isNotEmpty) headers['referer'] = _url;
-    final client = http.Client();
-    try {
-      final response = await client
-          .head(uri, headers: headers)
-          .timeout(const Duration(seconds: 2));
-      return HeadInfo(
-        statusCode: response.statusCode,
-        contentType: response.headers['content-type'],
-        disposition: response.headers['content-disposition'],
-      );
-    } catch (_) {
-      return null;
-    } finally {
-      client.close();
-    }
-  }
-
-  Future<void> _downloadToCenter(
-    String url, {
-    required String fileName,
-    String mimeType = '',
-    required String doneHint,
-    bool openCenter = true,
-  }) async {
-    try {
-      await ref
-          .read(downloadControllerProvider)
-          .enqueue(
-            url: url,
-            fileName: fileName,
-            mimeType: mimeType,
-            title: _pageTitle ?? widget.title ?? '',
-            // 网盘防盗链要 Referer，用当前页面地址。
-            referer: _url,
-          );
-      if (!mounted) return;
-      await showMessage(context, title: '已加入下载中心', message: doneHint);
-      if (!mounted || !openCenter) return;
-      await prism.BaseNavigator.push(context, const DownloadCenterPage());
-    } catch (error) {
-      if (!mounted) return;
-      await showMessage(context, title: '下载失败', message: messageOf(error));
-    }
-  }
-
-  /// 交给系统打开这个链接，返回是否真的拉起来了。
-  ///
-  /// 不在这里弹提示：调用方才知道失败后该引导装 App、还是只提示一句。
-  Future<bool> _launchExternal(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null) return false;
-    try {
-      return await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// 顶栏 / 地址面板的「系统浏览器」：拉不起来就提示，没有别的分支。
-  Future<void> _openExternal(String url) async {
-    if (await _launchExternal(url) || !mounted) return;
-    await showMessage(
-      context,
-      title: '没有应用能打开',
-      message: '系统里没有找到能处理这个链接的应用，可以复制链接到浏览器里打开。',
-    );
-  }
-
-  /// 重试时保留错误态并换成加载遮罩：`ErrorState` 一撤，WebView 会先画自己
-  /// 的英文错误页，直到新文档真正画出来（`onPageFinished`）才该撤。
-  void _reload() {
-    setState(() {
-      _loadFailed = false;
-      _timedOut = false;
-      if (_chrome.failed) {
-        _retrying = true;
-      } else {
-        _chrome = _chrome.restarted();
-      }
-    });
-    _armLoadWatchdog();
-    _controller.reload();
-  }
-
-  void _goBackInPage() => _controller.goBack();
-
-  void _goForwardInPage() => _controller.goForward();
-
-  /// 系统返回：WebView 还有历史就退网页，没有才关掉回原页。
-  ///
-  /// 历史每次现问，不看 [_chrome] 的缓存值——网盘页在页面内跳转不换文档，
-  /// 缓存值停在加载完成那一刻。
+  /// 系统返回：有历史就退一层，到底了才关浏览器。
   Future<void> _handleBack() async {
-    // 问历史要过一次平台通道：这期间再来一次返回不再排一次队，免得连环退。
     if (_handlingBack) return;
     _handlingBack = true;
     try {
       var canGoBack = false;
       try {
-        canGoBack = await _controller.canGoBack();
+        canGoBack = await _controller.canGoBack().timeout(
+          const Duration(milliseconds: 1200),
+        );
       } catch (_) {
         canGoBack = false;
       }
-      if (backActionOf(canGoBack: canGoBack, failed: _chrome.failed) ==
-          BrowserBackAction.goBackInPage) {
+      if (!mounted) return;
+      if (canGoBack) {
         await _controller.goBack();
         return;
       }
-      if (!mounted) return;
       Navigator.of(context).pop();
     } finally {
       _handlingBack = false;
     }
   }
 
-  /// 左上角关闭：直接关页面，不走网页历史，也不受 [PopScope] 拦截
-  /// （`maybePop` 会被拦成「网页后退」）。
+  /// 左上角关闭：直接关页面，不走网页历史，也不受 [PopScope] 拦截。
   void _close() => Navigator.of(context).pop();
+
+  void _reload() {
+    setState(() {
+      _error = null;
+      _progress = 0;
+    });
+    unawaited(_controller.reload());
+  }
 
   Future<void> _copy(String text) async {
     await Clipboard.setData(ClipboardData(text: text));
@@ -592,10 +402,21 @@ class _WebPageState extends ConsumerState<WebPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final color = prism.SurfaceLevel.page.colorOf(
+      prism.Theme.of(context).colorScheme,
+    );
+    if (color == _background) return;
+    _background = color;
+    // 平台视图还没建好时设不了底色，失败也不影响加载。
+    _controller.setBackgroundColor(color).catchError((Object _) {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final background = _background ?? prism.SurfaceLevel.page.colorOf(scheme);
-    final address = BrowserAddress.of(_url);
     final page = prism.PrismScaffold(
       bar: PageBar(
         leading: PageBar.action(
@@ -605,7 +426,7 @@ class _WebPageState extends ConsumerState<WebPage> {
           onPressed: _close,
         ),
         titleWidget: _AddressPill(
-          address: address,
+          address: BrowserAddress.of(_url),
           expanded: _addressOpen,
           onPressed: () => setState(() => _addressOpen = !_addressOpen),
         ),
@@ -620,6 +441,12 @@ class _WebPageState extends ConsumerState<WebPage> {
             icon: const Icon(CupertinoIcons.refresh, size: 20),
             tooltip: '刷新',
           ),
+          // 站点在 WebView 里不肯干活时的出口：同一链接交给系统浏览器。
+          prism.IconButton(
+            onPressed: () => _openExternal(_url, scheme: schemeOf(_url)),
+            icon: const Icon(CupertinoIcons.square_arrow_right, size: 20),
+            tooltip: '用系统浏览器打开',
+          ),
         ],
       ),
       body: PageBody(
@@ -630,9 +457,9 @@ class _WebPageState extends ConsumerState<WebPage> {
               children: [
                 SizedBox(
                   height: 2,
-                  child: _chrome.loading
+                  child: _progress < 100 && _error == null
                       ? prism.LinearProgressIndicator(
-                          value: _chrome.fraction,
+                          value: _progress / 100,
                           minHeight: 2,
                         )
                       : null,
@@ -669,35 +496,25 @@ class _WebPageState extends ConsumerState<WebPage> {
                         color: background,
                         child: WebViewWidget(controller: _controller),
                       ),
-                      if (_chrome.booting)
+                      if (_error case final error?)
                         ColoredBox(
                           color: background,
-                          child: const Center(
-                            child: prism.ActivityIndicator.page(),
-                          ),
-                        ),
-                      if (_chrome.failed)
-                        ColoredBox(
-                          color: background,
-                          child: _retrying
-                              ? const Center(
-                                  child: prism.ActivityIndicator.page(),
-                                )
-                              : ErrorState(
-                                  message: _chrome.error ?? '页面打不开',
-                                  onRetry: _reload,
-                                ),
+                          child: ErrorState(message: error, onRetry: _reload),
                         ),
                     ],
                   ),
                 ),
-                if (_chrome.showToolbar)
+                if (_canGoBack || _canGoForward)
                   _BrowserToolbar(
-                    chrome: _chrome,
-                    onBack: _goBackInPage,
-                    onForward: _goForwardInPage,
+                    canGoBack: _canGoBack,
+                    canGoForward: _canGoForward,
+                    onBack: _controller.goBack,
+                    onForward: _controller.goForward,
                     onReload: _reload,
-                    onOpenExternal: () => _openExternal(_url),
+                    onOpenExternal: () => _openExternal(
+                      _url,
+                      scheme: schemeOf(_url),
+                    ),
                     onCopyLink: () => _copy(_url),
                   ),
               ],
@@ -711,7 +528,10 @@ class _WebPageState extends ConsumerState<WebPage> {
                   url: _url,
                   copied: _copied == _url,
                   onCopy: () => _copy(_url),
-                  onOpenExternal: () => _openExternal(_url),
+                  onOpenExternal: () => _openExternal(
+                    _url,
+                    scheme: schemeOf(_url),
+                  ),
                 ),
               ),
           ],
@@ -719,14 +539,10 @@ class _WebPageState extends ConsumerState<WebPage> {
       ),
     );
     return PopScope(
-      // 返回一律先问本页：WebView 有历史就退网页，没有才关掉回原页。
+      // 返回一律先问本页：有历史就退网页，没有才关掉回原页。
       //
-      // `canPop: false` 同时把 prism 的拖拽返回关掉了：`ModalRoute.popGestureEnabled`
-      // 见到 `popGestureDisabled` 就为 false，`DragBackRouteMixin` 连指针都不收。
-      // 这一页必须这样——WebView 是平台视图，不参加 Flutter 的手势竞技场，
-      // prism 那个横向识别器是场上唯一的选手，横向漂移只要够就把它判成返回，
-      // 上下滑动时手指画个弧就可能在滚动的同时把页面 pop 掉。
-      // 返回被本页消费掉了：网页有历史就退网页，没有才关页面。
+      // `canPop: false` 同时把 prism 的拖拽返回关掉了：WebView 是平台视图，
+      // 不参加 Flutter 的手势竞技场，横向漂移会被判成返回而 pop 掉整页。
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
@@ -845,11 +661,11 @@ class _UrlPanel extends StatelessWidget {
 }
 
 /// 底部工具栏：后退 / 前进 / 刷新 / 系统浏览器 / 复制链接。
-/// 只在用得上时出现（[BrowserChrome.showToolbar]）；不压网页，出现时 WebView
-/// 自己让出一截，跟手机浏览器收放工具栏一样。
+/// 只在网页有历史时出现；出现时 WebView 让出一截，不压内容。
 class _BrowserToolbar extends StatelessWidget {
   const _BrowserToolbar({
-    required this.chrome,
+    required this.canGoBack,
+    required this.canGoForward,
     required this.onBack,
     required this.onForward,
     required this.onReload,
@@ -857,7 +673,8 @@ class _BrowserToolbar extends StatelessWidget {
     required this.onCopyLink,
   });
 
-  final BrowserChrome chrome;
+  final bool canGoBack;
+  final bool canGoForward;
   final VoidCallback onBack;
   final VoidCallback onForward;
   final VoidCallback onReload;
@@ -887,12 +704,12 @@ class _BrowserToolbar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               prism.IconButton(
-                onPressed: chrome.canGoBackInPage ? onBack : null,
+                onPressed: canGoBack ? onBack : null,
                 icon: const GlyphIcon(Glyphs.chevronBack),
                 tooltip: '网页后退',
               ),
               prism.IconButton(
-                onPressed: chrome.canGoForward ? onForward : null,
+                onPressed: canGoForward ? onForward : null,
                 icon: const GlyphIcon(Glyphs.chevronForward),
                 tooltip: '网页前进',
               ),
