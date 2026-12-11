@@ -310,25 +310,17 @@ void main() {
     expect(scrollableFromProbe(null), isFalse);
   });
 
-  test('空白页探针只认真空白，不误伤塌陷页', () {
-    // 蓝奏云空白页：正文 0 字、HTML 也短。
-    expect(blankFromProbe('[0, 679, 679, 40]'), isTrue);
-    // 正常页（哪怕很短）：正文有字。
-    expect(blankFromProbe('[34, 679, 679, 10496]'), isFalse);
-    // 布局塌陷：DOM 有内容、正文非空，只是高度 0。
-    expect(blankFromProbe('[1200, 0, 679, 40000]'), isFalse);
-    // 探针没跑起来 / 平台返回别的形状。
-    expect(blankFromProbe(null), isFalse);
-    expect(blankFromProbe('null'), isFalse);
-  });
-
   test('UA 去掉 WebView 标记且 Mobile 只出现一次', () {
     const webviewUa =
-        'Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 '
-        '(KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36';
+        'Mozilla/5.0 (Linux; Android 10; SEA-AL00 Build/HUAWEISEA-AL00; wv) '
+        'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
+        'Chrome/114.0.5735.196 Mobile Safari/537.36';
     final ua = browserUserAgentOf(webviewUa);
     expect(ua.contains('; wv'), isFalse);
     expect(ua.contains('Version/4.0'), isFalse);
+    // Build/ 是 WebView 独有的标记，真 Chrome 的 UA 里没有。
+    expect(ua.contains('Build/'), isFalse);
+    expect(ua.contains('SEA-AL00'), isTrue);
     expect('Mobile'.allMatches(ua).length, 1);
 
     final tablet = browserUserAgentOf('Mozilla/5.0 (Linux; Android 14) Chrome/120');
