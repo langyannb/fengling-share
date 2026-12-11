@@ -123,6 +123,9 @@ class FakeNativeBridge implements NativeBridge {
     launchTarget = null;
     return target;
   }
+
+  @override
+  Future<void> playAlert() async => calls.add('playAlert');
 }
 
 class FakeCatchUp implements CatchUpSource {

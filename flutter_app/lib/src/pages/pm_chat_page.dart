@@ -21,6 +21,7 @@ import '../social/chat_message_list.dart';
 import '../social/chat_store.dart';
 import '../social/pm_chat_controller.dart';
 import '../social/social_providers.dart';
+import 'message_banner.dart';
 import 'page_bar.dart';
 import 'video_player_page.dart';
 
@@ -75,14 +76,25 @@ class _PmChatPageState extends ConsumerState<PmChatPage> {
       events: connection.events,
       states: connection.states,
       initialState: connection.state,
-      onRead: (convId) async =>
-          ref.read(pmConversationsProvider).applyRead(convId),
+      onRead: (convId) async {
+        // 已读回执同时让原生撤掉这条会话的通知（前台也会弹，见 MessageService）
+        connection.sendRead(convId: convId, lastReadId: _chat.store.maxId);
+        ref.read(pmConversationsProvider).applyRead(convId);
+      },
     );
     _chat.load();
+    // 前台横幅据此跳过「正在看的那条」
+    ref.read(activeChatProvider.notifier).state = (
+      convId: widget.convId,
+      groupId: 0,
+    );
   }
 
   @override
   void dispose() {
+    if (ref.read(activeChatProvider)?.convId == widget.convId) {
+      ref.read(activeChatProvider.notifier).state = null;
+    }
     _inputFocus.dispose();
     _input.dispose();
     _chat.dispose();

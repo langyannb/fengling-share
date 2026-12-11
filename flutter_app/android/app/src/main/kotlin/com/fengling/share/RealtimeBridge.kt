@@ -6,6 +6,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -136,10 +139,19 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                     result,
                     JSONObject().put("type", "send").put("data", payloadOf(call)),
                 )
-                "read" -> writeFrame(
-                    result,
-                    JSONObject().put("type", "read").put("data", dataOf(call, "last_read_id", "lastReadId")),
-                )
+                "read" -> {
+                    writeFrame(
+                        result,
+                        JSONObject().put("type", "read").put("data", dataOf(call, "last_read_id", "lastReadId")),
+                    )
+                    // 读完就撤掉这条会话的通知：前台也会弹（MessageService.handleFrame），
+                    // 靠这一步做到「正在看的聊天不挂在状态栏」。
+                    MessageNotifier.cancelConversation(
+                        context,
+                        intOf(call, "convId"),
+                        intOf(call, "groupId"),
+                    )
+                }
                 "typing" -> writeFrame(
                     result,
                     JSONObject().put("type", "typing").put("data", dataOf(call, null, null)),
@@ -161,6 +173,10 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
                 "openSettings" -> result.success(
                     mapOf("opened" to openSettings(call.argument<String>("target") ?: "appDetails")),
                 )
+                "playAlert" -> {
+                    playAlert()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         } catch (t: Throwable) {
@@ -300,6 +316,31 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
         val pm = context.getSystemService(PowerManager::class.java) ?: return@runCatching false
         pm.isIgnoringBatteryOptimizations(context.packageName)
     }.getOrDefault(false)
+
+    /**
+     * 前台横幅的提示音：直接播系统通知音，不走通知渠道。
+     *
+     * EMUI 在前台时会把本应用的通知整条吞掉（不显示也不响），前台只能自己出声。
+     * 用 MediaPlayer 而不是 Ringtone：EMUI 上 Ringtone.play() 常常静默失败，
+     * 而且失败时既没异常也没声音，查不出来。
+     */
+    private fun playAlert() {
+        runCatching {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val player = MediaPlayer()
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            player.setDataSource(context, uri)
+            player.setOnCompletionListener { it.release() }
+            player.prepare()
+            player.start()
+            Log.i(TAG, "播放提示音: $uri")
+        }.onFailure { Log.w(TAG, "播放提示音失败", it) }
+    }
 
     /** target: notifications | battery | autoStart | appDetails。 */
     private fun openSettings(target: String): Boolean = when (target) {

@@ -434,3 +434,101 @@ auth_gate.dart
 前台不跑——那时 WS 是活的，Dart 的 `HttpCatchUpSource` 负责，原生别抢游标。
 
 纯决策在 `service/CatchUpRules.kt`，有 JVM 单测（CI 的 `:app:testDebugUnitTest` 会跑）。
+
+## 6. 前台也弹、读完就撤（2026-12-11 真机复测）
+
+上一轮只验了「冷启动」和「进后台几十秒」。这次在 SEA-AL00 上逐状态复测，
+发现真正丢的是**前台**这一档：
+
+- 以前 `MessageService.handleFrame` 里 `AppVisibility.isForeground` 为真就不弹通知，
+  也不出声。用户在 App 里逛别的页面（首页、设置、浏览页）时收到私聊，状态栏什么都
+  没有——正是「发消息还是状态栏还是没有消息，没有提示音」。
+- 现在前台也弹（id / 渠道 / 合并规则都不变）。为了不「看着聊天还响」，
+  `MessageNotifier.cancelConversation()` 会在 Dart 上报已读时撤掉那条会话的通知：
+  私聊页/群聊页的 `onRead` 里补了 `connection.sendRead(...)`，
+  `RealtimeBridge` 的 `read` 分支顺手 cancel 对应 id。
+- 「N 条新消息」的折叠计数改成回前台时清零（`AppVisibility.onActivityStarted`），
+  不再在每帧里清，否则前台永远数不到 2。
+
+真机事实（dumpsys 取证，供以后排查）：
+
+- 渠道：`msg_pm` / `msg_group` 都是 `mImportance=3`（IMPORTANCE_HIGH）、
+  `mSound=content://settings/system/notification_sound`、`mVibrationEnabled=true`；
+  `msg_keepalive` / `msg_activity` 是 `mImportance=2` + `mSound=null`（常驻不打扰）。
+  所以「没声音」不是渠道被建成了低重要级。
+- 提示音确认方式：`dumpsys audio` 的 `players:` 里能看到 SystemUI 起了一个
+  `MediaPlayer ... state:started ... usage=USAGE_NOTIFICATION`，就在
+  `NotificationService: enqueueNotificationInternal ... id=2003 ... importance=3` 之后。
+- 后台冻结：按 Home 约 10 秒后 `PowerGenie` 把进程冻住（`transition to: hibernation`），
+  **即使 `isForeground=true` 的前台服务也照冻**。冻结期间 WS 帧堆积，解冻后一次性投递；
+  120 秒的守护闹钟确实会把进程叫醒（`守护心跳: 服务健康` → `补拉(守护心跳): 补弹=1`），
+  所以后台/被划掉能收到，只是最多晚约 2 分钟。
+- 想做到「立刻到」只能让系统不冻：设置 → 应用 → 应用启动管理 → 风铃分享 → 手动管理，
+  打开「允许自启动 / 允许关联启动 / 允许后台活动」；再把电池优化设为「不允许限制」。
+  App 内「设置 → 通知与保活」三个入口就是跳这几页。
+
+## 7. EMUI 前台会吞掉自己的通知 → App 内横幅（2026-12-11）
+
+SEA-AL00（EMUI 13 / Android 10）实测：**应用在前台时，系统把本应用的通知整条吞掉**。
+`dumpsys notification` 里记录是齐的——
+
+```
+NotificationRecord(... id=2003 ... importance=3 channel=msg_pm)
+  extras: android.title=浪颜  android.text=前台私聊B
+          notification_should_ringtone=Boolean (true)
+  stats=... requestedImportance=4, naturalImportance=3, isNoisy=true
+  mVisibleSinceMs=0      ← 从没变成可见
+  airtimeCount=0
+```
+
+但状态栏、下拉里都没有，`dumpsys audio` 的 `players:` 也没起过
+`USAGE_NOTIFICATION` 的 MediaPlayer。同一条代码在后台（launcher 在前）就能正常显示、
+`notification_should_ringtone=true` 并出声。也就是说这不是渠道、不是权限、不是代码，
+是 EMUI 的「前台应用自己的通知不打扰」策略；`post_frequency` 里我们的
+`muted=9/9, demoted=9` 就是它记的账。
+
+所以前台这一档只能由 App 自己处理（iOS 也是这么做的）：
+`pages/message_banner.dart` 在 Navigator 之上弹一条 prism `Surface` 横幅
+（超椭圆圆角、4 秒自动收、点进对应会话），同时 `RealtimeBridge.playAlert` 播一次
+系统通知音。只在 `AppLifecycleState.resumed` 时弹，后台交给原生通知，不会双重提示；
+正在看的那个会话不弹（聊天页把 `activeChatProvider` 写成自己）。
+
+原生通知照发不误：别的 ROM 上它就是前台通知，EMUI 上被吞掉也不影响后台那条路径。
+
+## 8. 真机复测数据与 EMUI 的通知频次降级（2026-12-11）
+
+三种状态实测（SEA-AL00，构建 = `feat/notify-real`）：
+
+| 状态 | 结果 |
+|---|---|
+| 前台 | 系统通知被吞（见 §7）；App 内横幅 + `playAlert` 出声，截图 `fin/F2_banner.png`、`fin/F3_banner2.png` |
+| 按 Home 5 分钟后发消息 | 进程约 10 秒被冻；守护闹钟到点唤醒 → 补拉 → 记录生成，实测 **56 秒**（08:54:12 发，08:55:08 有记录） |
+| 从最近任务划掉 | `stopWithTask=false`，进程通常还活着（实测 pid 不变），消息照收；被 ROM 真杀掉时靠闹钟 / 15 分钟 JobService 拉起，最坏约 2 分钟 |
+
+**EMUI 的通知频次降级（这次踩到的坑）**：`dumpsys notification` 里
+`post_frequency{user_id=0,pkg=com.fengling.share,day=0,count=89,muted=25/25,demoted=25}`
+——同一天里这个包发了 89 条通知（含我们反复测试），系统就把其中 25 条记成
+muted/demoted，之后的新通知虽然记录齐全（`importance=3`、`isNoisy=true`），
+但 `airtimeCount=0`、下拉里不显示。前一天 `day=1` 只有 15 条、`muted=0/0`，
+所以正常使用量不会触发；**排查时如果看到「记录有、下拉没有」，先看这一行**，
+别怀疑渠道或权限。
+
+用户侧的两个开关（这两个才是「收不到 / 没声音」的真正开关）：
+
+1. 设置 → 通知 → 更多通知设置 → 关掉「智能通知管理 / 通知降噪」（EMUI 会按频次
+   和点击率把通知静音、降级）；
+2. 设置 → 应用 → 应用启动管理 → 风铃分享 → 手动管理，三个开关全开
+   （允许自启动 / 关联启动 / 后台活动），再把电池优化设为「不允许限制」。
+   开了之后进程不被冻，消息即时到，不用等 120 秒的闹钟。
+
+## 9. 同会话多条合并（2026-12-11 复测）
+
+- **前台**：同一会话连发 3 条，App 内横幅只显示一条并刷新成最新那条
+  （`mg/R3.png`），不会叠 3 条；通知记录也只有一条，`number` 累加
+  （`mg/R_nd.txt` 里 `number=12`、正文 `12 条新消息 · 前台合并丑3`，
+  因为进程内计数跨了前面的测试；干净的三条是 `mg/M_nd.txt` 的 `number=3`）。
+- **后台**：同一会话连发 3 条（间隔 7 秒，服务端限流要求），进程被冻，
+  闹钟唤醒后补拉只弹**一条**，正文是最新那条（`mg/I_nd.txt`：`android.text=后台合并戊3`），
+  不会 3 条各弹一次。当天已经被 EMUI 频次降级（`muted=30/30`），所以下拉里看不到，
+  见 §8；降级前的同类截图是 `bg1.png`。
+- 服务端对私聊有频率限制（`发送太快了, 请稍后再试`），验证时消息间隔 ≥7 秒。

@@ -459,13 +459,11 @@ class MessageService : Service() {
         }
         // 顺序与旧版一致：先转发事件（前台页面靠它刷新），再决定要不要弹通知
         RealtimeHub.emitFrame(text)
+        // 前台也弹：用户在 App 里逛别的页面时同样要看到状态栏通知和提示音。
+        // 正在看的那条会话由 Dart 上报 `read` 时取消（见 RealtimeBridge 的 read 分支），
+        // 所以不会「读着聊天还响」。折叠计数在回到前台时清零（AppVisibility.onActivityStarted）。
         if (type == "pm" || type == "group") {
-            if (AppVisibility.isForeground) {
-                // 回前台后清零：下次进后台的折叠计数从 1 开始
-                MessageNotifier.resetCounters()
-            } else {
-                runCatching { notifyEvent(type, data) }
-            }
+            runCatching { notifyEvent(type, data) }
         }
     }
 

@@ -26,6 +26,7 @@ import '../social/group_rules.dart';
 import '../social/social_providers.dart';
 import '../theme/tokens.dart';
 import 'group_info_page.dart';
+import 'message_banner.dart';
 import 'page_bar.dart';
 import 'video_player_page.dart';
 
@@ -81,14 +82,26 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       events: connection.events,
       states: connection.states,
       initialState: connection.state,
-      onRead: () async => ref.invalidate(socialGroupsProvider),
+      onRead: () async {
+        // 已读回执同时让原生撤掉这个群的通知（前台也会弹，见 MessageService）
+        connection.sendRead(groupId: _group.id, lastReadId: _chat.store.maxId);
+        ref.invalidate(socialGroupsProvider);
+      },
     );
     _chat.load();
     _input.addListener(_syncMention);
+    // 前台横幅据此跳过「正在看的那条」
+    ref.read(activeChatProvider.notifier).state = (
+      convId: 0,
+      groupId: _group.id,
+    );
   }
 
   @override
   void dispose() {
+    if (ref.read(activeChatProvider)?.groupId == _group.id) {
+      ref.read(activeChatProvider.notifier).state = null;
+    }
     _input.removeListener(_syncMention);
     _inputFocus.dispose();
     _input.dispose();

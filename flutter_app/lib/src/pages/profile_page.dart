@@ -100,13 +100,22 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             onAvatarTap: () => _pickAvatar(user),
           ),
           const SizedBox(height: AppSpacing.md),
-          // 设置入口在顶栏右上角的齿轮（ShellPage），这里不再摆一个描边胶囊。
-          SizedBox(
-            width: double.infinity,
-            child: prism.TonalButton(
-              label: '编辑资料',
-              onPressed: () => _openEdit(user),
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: prism.TonalButton(
+                  label: '编辑资料',
+                  onPressed: () => _openEdit(user),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: prism.TonalButton(
+                  label: '设置',
+                  onPressed: _openSettings,
+                ),
+              ),
+            ],
           ),
           SettingsGroup(
             title: '常用',
@@ -261,7 +270,14 @@ class _GuestProfile extends ConsumerWidget {
               onPressed: () => requireSignIn(context, ref, action: '进入个人页'),
             ),
           ),
-          // 设置入口在顶栏右上角的齿轮（ShellPage），这里不再摆一个描边胶囊。
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: prism.TonalButton(
+              label: '设置',
+              onPressed: onSettings,
+            ),
+          ),
           const SettingsGroup(
             title: '登录后可以',
             children: [

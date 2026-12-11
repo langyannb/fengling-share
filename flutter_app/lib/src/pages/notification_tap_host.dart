@@ -68,36 +68,51 @@ class _NotificationTapHostState extends ConsumerState<NotificationTapHost> {
     if (pmConvId <= 0 && groupId <= 0) return;
     _opening = true;
     try {
-      if (groupId > 0) {
-        final group = await ref.read(fenglingApiProvider).socialGroup(groupId);
-        if (!mounted) return;
-        await prism.BaseNavigator.push(context, GroupChatPage(group: group));
-      } else {
-        final peer = await _peerFor(pmConvId);
-        if (!mounted || peer == null) return;
-        await prism.BaseNavigator.push(
-          context,
-          PmChatPage(convId: pmConvId, peer: peer),
-        );
-      }
-    } catch (_) {
-      // 群被解散 / 会话失效：静默放弃，别在启动时弹错误框
+      await openConversation(context, ref, pmConvId: pmConvId, groupId: groupId);
     } finally {
       _opening = false;
     }
   }
 
-  Future<PmPeer?> _peerFor(int convId) async {
-    for (final conversation in ref.read(pmConversationsProvider).items) {
-      if (conversation.convId == convId) return conversation.peer;
-    }
-    // 列表里没有（刚被别的设备建了会话）：用第一条消息把对方信息捞出来
-    final page = await ref
-        .read(fenglingApiProvider)
-        .pmMessages(convId: convId, limit: 1);
-    return page.other;
-  }
-
   @override
   Widget build(BuildContext context) => widget.child;
 }
+
+/// 打开私聊 / 群聊：点通知与前台横幅共用。
+///
+/// 会话列表里没有这个私聊（刚被别的设备建了会话）时，用第一条消息把对方信息捞出来。
+Future<void> openConversation(
+  BuildContext context,
+  WidgetRef ref, {
+  required int pmConvId,
+  required int groupId,
+}) async {
+  if (pmConvId <= 0 && groupId <= 0) return;
+  try {
+    if (groupId > 0) {
+      final group = await ref.read(fenglingApiProvider).socialGroup(groupId);
+      if (!context.mounted) return;
+      await prism.BaseNavigator.push(context, GroupChatPage(group: group));
+    } else {
+      final peer = await _peerFor(ref, pmConvId);
+      if (!context.mounted || peer == null) return;
+      await prism.BaseNavigator.push(
+        context,
+        PmChatPage(convId: pmConvId, peer: peer),
+      );
+    }
+  } catch (_) {
+    // 群被解散 / 会话失效：静默放弃，别在启动时弹错误框
+  }
+}
+
+Future<PmPeer?> _peerFor(WidgetRef ref, int convId) async {
+  for (final conversation in ref.read(pmConversationsProvider).items) {
+    if (conversation.convId == convId) return conversation.peer;
+  }
+  final page = await ref
+      .read(fenglingApiProvider)
+      .pmMessages(convId: convId, limit: 1);
+  return page.other;
+}
+
