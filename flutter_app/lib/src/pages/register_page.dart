@@ -11,7 +11,9 @@ import '../auth/auth_validators.dart';
 import '../auth/code_countdown.dart';
 import '../auth/widgets/auth_ui.dart';
 import '../browse/browse_providers.dart';
+import '../config/server_config.dart';
 import '../legal/privacy_policy.dart';
+import '../network/api_exception.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
 
@@ -74,7 +76,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     });
   }
 
-  String? get _emailError => _submitted ? validateEmail(_email.text) : null;
+  bool get _requireEmail => ServerConfig.config.register.requireEmail;
+  bool get _requireCaptcha =>
+      _requireEmail && ServerConfig.config.register.requireCaptcha;
+
+  String? get _emailError =>
+      _submitted && _requireEmail ? validateEmail(_email.text) : null;
   String? get _usernameError =>
       _submitted ? validateUsername(_username.text) : null;
   String? get _nicknameError =>
@@ -83,9 +90,18 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _submitted ? validatePassword(_password.text) : null;
   String? get _confirmError =>
       _submitted ? validateConfirm(_password.text, _confirm.text) : null;
-  String? get _codeError => _submitted ? validateEmailCode(_code.text) : null;
+  String? get _codeError =>
+      _submitted && _requireEmail ? validateEmailCode(_code.text) : null;
   String? get _captchaError =>
-      _submitted ? validateCaptcha(_captchaCode.text) : null;
+      _submitted && _requireCaptcha ? validateCaptcha(_captchaCode.text) : null;
+
+  /// 服务端还没跟上下发开关时，401 会被通用文案说成「登录已过期」。
+  String _registerError(Object error) {
+    if (error is UnauthorizedException) {
+      return '服务端暂未开放这种注册方式，请稍后再试或联系管理员';
+    }
+    return authErrorMessage(error);
+  }
 
   Future<void> _sendCode() async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -95,7 +111,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _notice = null;
     });
     if (_emailError != null || _captchaError != null) return;
-    if (_captchaToken.isEmpty) {
+    if (_requireCaptcha && _captchaToken.isEmpty) {
       setState(() => _error = '图形验证码还没加载好，点图片刷新一次');
       return;
     }
@@ -106,17 +122,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           .read(fenglingApiProvider)
           .sendCode(
             email: _email.text.trim(),
-            captchaToken: _captchaToken,
-            captchaCode: _captchaCode.text.trim(),
+            captchaToken: _requireCaptcha ? _captchaToken : '',
+            captchaCode: _requireCaptcha ? _captchaCode.text.trim() : '',
           );
       if (!mounted) return;
       _startCountdown();
       // captcha 一次性；换一张，下一次发送（60 秒后）直接用新的。
-      _refreshCaptcha();
+      if (_requireCaptcha) _refreshCaptcha();
       setState(() => _notice = '验证码已发送，请查收邮件（5 分钟内有效）');
     } catch (error) {
       if (!mounted) return;
-      final message = authErrorMessage(error);
+      final message = _registerError(error);
       setState(() => _error = message);
       if (message.contains('图形验证码')) _refreshCaptcha();
     } finally {
@@ -152,15 +168,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           .register(
             username: _username.text.trim(),
             password: _password.text,
-            email: _email.text.trim(),
-            code: _code.text.trim(),
+            email: _requireEmail ? _email.text.trim() : '',
+            code: _requireEmail ? _code.text.trim() : '',
             nickname: _nickname.text,
           );
       await ref.read(authSessionProvider).save(result);
       // AuthGate 会换到首页并清掉本页（注册即登录）。
     } catch (error) {
       if (!mounted) return;
-      setState(() => _error = authErrorMessage(error));
+      setState(() => _error = _registerError(error));
     } finally {
       if (mounted) setState(() => _registering = false);
     }
@@ -177,7 +193,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           padding: authFormPadding(context),
           children: [
             Text(
-              '用邮箱验证码注册，注册后直接登录。',
+              _requireEmail
+                  ? '用邮箱验证码注册，注册后直接登录。'
+                  : '填写用户名和密码即可注册，注册后直接登录。',
               style: prism.AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),
@@ -189,49 +207,53 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             prism.FilledInputTheme(
               child: Column(
                 children: [
-                  prism.TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    textInputAction: TextInputAction.next,
-                    decoration: prism.InputDecoration(
-                      hintText: '邮箱（用于接收验证码）',
-                      errorText: _emailError,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  CaptchaInput(
-                    key: _captchaKey,
-                    codeController: _captchaCode,
-                    errorText: _captchaError,
-                    onToken: (token) => _captchaToken = token,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: prism.TextButton(
-                      onPressed: busy || _countdown.state.active
-                          ? null
-                          : _sendCode,
-                      child: Text(
-                        _sending
-                            ? '发送中…'
-                            : _countdown.state.active
-                            ? '${_countdown.state.remaining}s 后重发'
-                            : '获取邮箱验证码',
+                  if (_requireEmail) ...[
+                    prism.TextField(
+                      controller: _email,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      decoration: prism.InputDecoration(
+                        hintText: '邮箱（用于接收验证码）',
+                        errorText: _emailError,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  prism.TextField(
-                    controller: _code,
-                    keyboardType: TextInputType.number,
-                    textInputAction: TextInputAction.next,
-                    decoration: prism.InputDecoration(
-                      hintText: '6 位邮箱验证码',
-                      errorText: _codeError,
+                    if (_requireCaptcha) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      CaptchaInput(
+                        key: _captchaKey,
+                        codeController: _captchaCode,
+                        errorText: _captchaError,
+                        onToken: (token) => _captchaToken = token,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: prism.TextButton(
+                        onPressed: busy || _countdown.state.active
+                            ? null
+                            : _sendCode,
+                        child: Text(
+                          _sending
+                              ? '发送中…'
+                              : _countdown.state.active
+                              ? '${_countdown.state.remaining}s 后重发'
+                              : '获取邮箱验证码',
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: AppSpacing.xs),
+                    prism.TextField(
+                      controller: _code,
+                      keyboardType: TextInputType.number,
+                      textInputAction: TextInputAction.next,
+                      decoration: prism.InputDecoration(
+                        hintText: '6 位邮箱验证码',
+                        errorText: _codeError,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   prism.TextField(
                     controller: _username,
                     textInputAction: TextInputAction.next,

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../api/fengling_api.dart';
+import '../config/server_config.dart';
 import '../models/pm.dart';
 import '../models/social.dart';
 import '../network/api_exception.dart';
@@ -170,8 +171,9 @@ class PmChatController extends ChangeNotifier {
       quoteContent: quote?.preview ?? '',
     );
     _notify();
-    if (file.lengthSync() > 10 * 1024 * 1024) {
-      if (store.markFailed(pending.clientMsgId, '图片不能超过 10MB')) _notify();
+    final maxMb = ServerConfig.imageMaxMb;
+    if (file.lengthSync() > maxMb * 1024 * 1024) {
+      if (store.markFailed(pending.clientMsgId, '图片不能超过 $maxMb MB')) _notify();
       return;
     }
     await _uploadThenDeliver(pending, file);
@@ -199,6 +201,14 @@ class PmChatController extends ChangeNotifier {
     final tooLong = videoDurationError(durationSeconds);
     if (tooLong != null) {
       if (store.markFailed(pending.clientMsgId, tooLong)) _notify();
+      return;
+    }
+    final limit = videoSizeError(
+      maxMb: ServerConfig.videoMaxMb,
+      bytes: file.lengthSync(),
+    );
+    if (limit != null) {
+      if (store.markFailed(pending.clientMsgId, limit)) _notify();
       return;
     }
     await _uploadThenDeliverVideo(pending, file);

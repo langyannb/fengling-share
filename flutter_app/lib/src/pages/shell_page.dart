@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../config/server_config.dart';
 import '../design/components/app_dock.dart';
 import '../design/components/tab_switch.dart';
 import '../social/social_providers.dart';
@@ -26,7 +27,12 @@ class ShellPage extends ConsumerStatefulWidget {
 }
 
 class _ShellPageState extends ConsumerState<ShellPage> {
-  static const _titles = ['风铃分享', '分类', '群组', '我的'];
+  List<String> get _titles => [
+    ServerConfig.displayName,
+    '分类',
+    '群组',
+    '我的',
+  ];
 
   int _index = 0;
   final _exploreKey = GlobalKey<ExplorePageState>();

@@ -10,16 +10,15 @@ import '../browse/catalog.dart';
 import '../browse/paging.dart';
 import '../browse/search_history.dart';
 import '../design/components/app_dock.dart';
-import '../browse/widgets/app_card.dart' show StoreAppRow;
+import '../browse/widgets/app_card.dart' show StoreAppGridCard;
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
-import '../design/components/app_card.dart' as design;
 import '../design/components/prism_search.dart';
-import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/app_item.dart';
 import '../models/category.dart';
 import '../realtime/realtime_providers.dart' show sharedPreferencesProvider;
+import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import '../nav/detail_route.dart';
 import 'page_bar.dart';
@@ -37,18 +36,19 @@ class ExplorePage extends ConsumerStatefulWidget {
   ConsumerState<ExplorePage> createState() => ExplorePageState();
 }
 
-class ExplorePageState extends ConsumerState<ExplorePage> {
+class ExplorePageState extends ConsumerState<ExplorePage>
+    with SingleTickerProviderStateMixin {
   static const _pageSize = 20;
 
-  /// 左栏宽度：两字分类名一行放得下，三字换行也不挤右栏。
-  static const _railWidth = 96.0;
+  /// 左栏宽度（玻璃面板本身）：两字分类名一行放得下，三字可换行。
+  static const _railWidth = 92.0;
 
   /// Hero 来源维度，避免和首页同时挂着的同名 tag 撞车。
   static const _heroScope = 'explore';
 
   final _search = TextEditingController();
   final _focus = FocusNode();
-  final _scroll = ScrollController();
+  late final AnimationController _enter;
   Timer? _debounce;
 
   late final SearchHistory _historyStore;
@@ -75,14 +75,18 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     _historyStore = SearchHistory(ref.read(sharedPreferencesProvider));
     _history = _historyStore.load();
     _focus.addListener(_handleFocus);
+    _enter = AnimationController(
+      vsync: this,
+      duration: AppMotion.enter,
+    )..forward();
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _enter.dispose();
     _focus.removeListener(_handleFocus);
     _focus.dispose();
-    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -108,7 +112,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       _child = 0;
       _shown = _pageSize;
     });
-    _scrollToTop();
   }
 
   /// 外部带分类进分类页用（0 = 全部）：清掉子分类、搜索与页数。
@@ -121,7 +124,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       _keyword = '';
       _shown = _pageSize;
     });
-    _scrollToTop();
   }
 
   Future<void> _refresh() async {
@@ -173,7 +175,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     });
     _remember(trimmed);
     _focus.unfocus();
-    _scrollToTop();
   }
 
   void _clearSearch() {
@@ -207,7 +208,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       _keyword = '';
       _shown = _pageSize;
     });
-    _scrollToTop();
   }
 
   void _selectChild(int id) {
@@ -215,12 +215,6 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
       _child = id;
       _shown = _pageSize;
     });
-  }
-
-  /// 层级切换后回到顶部：新页面的标题/胶囊在最上面，停在旧偏移会看不到它们。
-  void _scrollToTop() {
-    if (!_scroll.hasClients || _scroll.offset <= 0) return;
-    _scroll.animateTo(0, duration: AppMotion.enter, curve: AppMotion.fade);
   }
 
   void _openApp(int id) =>
@@ -250,12 +244,23 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
             ),
           ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _rail(categories),
-                Expanded(child: _pane(categories, apps)),
-              ],
+            child: Builder(
+              builder: (context) {
+                final content = Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _rail(categories),
+                    Expanded(child: _pane(categories, apps)),
+                  ],
+                );
+                if (disableAnimationsOf(context)) return content;
+                return prism.FadeSlideEnterTransition(
+                  animation: _enter,
+                  distance: 8,
+                  axis: Axis.vertical,
+                  child: content,
+                );
+              },
             ),
           ),
         ],
@@ -311,56 +316,71 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
         },
       );
     }
-    return SizedBox(
-      width: _railWidth,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: items),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.xs, 0, 0, 0),
-            child: _RailItem(
-              label: '全部',
-              selected: _top == 0,
-              onTap: () => _selectTop(0),
-            ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xs,
+        0,
+        AppSpacing.xxs,
+        0,
+      ),
+      child: SizedBox(
+        width: _railWidth,
+        // 左栏压在内容之上：用的是和底栏同一套 prism 液体玻璃。
+        child: GlassSurface(
+          layer: AppGlassLayer.glass,
+          radius: AppRadii.lg,
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: items),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.xxs, 0, AppSpacing.xxs, 0),
+                child: _RailItem(
+                  label: '全部',
+                  selected: _top == 0,
+                  onTap: () => _selectTop(0),
+                ),
+              ),
+              SizedBox(height: AppDock.insetOf(context) - AppSpacing.md),
+            ],
           ),
-          SizedBox(height: AppDock.insetOf(context) - AppSpacing.md),
-        ],
+        ),
       ),
     );
   }
 
-  /// 右栏：搜索历史 / 选中分类的标题 / 软件列表，共用同一个 ScrollController。
+  /// 右栏：分类/搜索词一换，整块用 prism 的 FadeThroughTransition 交叉淡入；
+  /// key 变了就是新的 scroll view，天然回到顶部，不用再 animateTo。
   Widget _pane(
     AsyncValue<List<Category>> categories,
     AsyncValue<List<AppItem>> apps,
   ) {
     final all = categories.asData?.value ?? const <Category>[];
     final count = apps.asData?.value.length;
-    return CustomScrollView(
-      controller: _scroll,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
-      ),
-      slivers: [
-        CupertinoSliverRefreshControl(onRefresh: _refresh),
-        SliverToBoxAdapter(child: _historyArea()),
-        if (_searching)
-          SliverToBoxAdapter(child: _paneTitle('「$_keyword」的结果', count))
-        else if (_top == 0)
-          SliverToBoxAdapter(child: _paneTitle('全部软件', count))
-        else
-          SliverToBoxAdapter(
-            child: _categoryHeader(
-              all,
-              // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
-              _child == 0 ? count : null,
-            ),
+    return prism.FadeThroughBox(
+      child: KeyedSubtree(
+        key: ValueKey('pane:$_categoryId:$_keyword'),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
           ),
-        SliverToBoxAdapter(child: _results(apps, categories)),
-      ],
+          slivers: [
+            CupertinoSliverRefreshControl(onRefresh: _refresh),
+            SliverToBoxAdapter(child: _historyArea()),
+            SliverToBoxAdapter(child: _header(all, count)),
+            ..._results(apps, categories),
+          ],
+        ),
+      ),
     );
+  }
+
+  Widget _header(List<Category> all, int? count) {
+    if (_searching) return _paneTitle('「$_keyword」的结果', count);
+    if (_top == 0) return _paneTitle('全部软件', count);
+    // 选了子分类时列表长度是子分类的，不能当父分类的数量显示。
+    return _categoryHeader(all, _child == 0 ? count : null);
   }
 
   Widget _paneTitle(String title, int? count) => Padding(
@@ -529,61 +549,102 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
     );
   }
 
-  Widget _results(
+  /// 结果区按状态拆成 sliver：网格用 [SliverGrid] 懒构建，不再在
+  /// `CustomScrollView` 里套 `shrinkWrap` 的第二个滚动视图。
+  List<Widget> _results(
     AsyncValue<List<AppItem>> apps,
     AsyncValue<List<Category>> categories,
   ) {
-    return CrossFadeAsync<List<AppItem>>(
-      value: apps,
-      loading: Padding(
+    final bottom = AppDock.insetOf(context) + AppSpacing.sm;
+    final error = apps.error;
+    if (error != null && !apps.hasValue) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.only(bottom: bottom),
+            child: SizedBox(
+              height: 320,
+              child: BrowseErrorView(
+                message: messageOf(error),
+                onRetry: () => ref.invalidate(appsProvider(_query)),
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+    if (!apps.hasValue) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.sm,
+              AppSpacing.xs,
+              AppSpacing.page,
+              bottom,
+            ),
+            child: const BrowseSkeleton(rows: 6),
+          ),
+        ),
+      ];
+    }
+    final all = apps.asData?.value ?? const <AppItem>[];
+    if (all.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: _emptyResults(categories.asData?.value ?? const []),
+        ),
+      ];
+    }
+    final shown = revealedPage(all, _shown);
+    return [
+      SliverPadding(
         padding: EdgeInsets.fromLTRB(
           AppSpacing.sm,
           AppSpacing.xs,
           AppSpacing.page,
-          AppDock.insetOf(context),
+          0,
         ),
-        child: const BrowseSkeleton(rows: 6),
-      ),
-      onRetry: () => ref.invalidate(appsProvider(_query)),
-      error: (error, retry) => Padding(
-        padding: EdgeInsets.only(bottom: AppDock.insetOf(context)),
-        child: SizedBox(
-          height: 320,
-          child: BrowseErrorView(
-            message: messageOf(error),
-            onRetry: retry ?? () => ref.invalidate(appsProvider(_query)),
-          ),
+        sliver: SliverLayoutBuilder(
+          builder: (context, constraints) {
+            final columns = constraints.crossAxisExtent >= 520 ? 2 : 1;
+            // 卡片高度跟系统字号缩放，固定 152 在大字号下会截标题。
+            final scale = MediaQuery.textScalerOf(
+              context,
+            ).scale(1).clamp(1.0, 1.35).toDouble();
+            return SliverGrid(
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisExtent: 152 * scale,
+                crossAxisSpacing: AppSpacing.sm,
+                mainAxisSpacing: AppSpacing.sm,
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final item = shown[index];
+                  return StoreAppGridCard(
+                    item: item,
+                    heroScope: _heroScope,
+                    onPressed: () => _openApp(item.id),
+                  );
+                },
+                childCount: shown.length,
+              ),
+            );
+          },
         ),
       ),
-      data: (all) {
-        if (all.isEmpty) {
-          return _emptyResults(categories.asData?.value ?? const []);
-        }
-        final shown = revealedPage(all, _shown);
-        return Padding(
+      SliverToBoxAdapter(
+        child: Padding(
           padding: EdgeInsets.fromLTRB(
             AppSpacing.sm,
-            AppSpacing.xs,
+            AppSpacing.sm,
             AppSpacing.page,
-            AppDock.insetOf(context),
+            bottom,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final item in shown)
-                    StoreAppRow(
-                      item: item,
-                      heroScope: _heroScope,
-                      onPressed: () => _openApp(item.id),
-                    ),
-                ],
-              ),
-              if (shown.length < all.length)
-                Center(
-                  child: prism.TonalButton(
+          child: Center(
+            child: shown.length < all.length
+                ? prism.TonalButton(
                     label: '加载更多 · 还有 ${all.length - shown.length} 个',
                     onPressed: () => setState(
                       () => _shown = nextRevealCount(
@@ -592,26 +653,19 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
                         pageSize: _pageSize,
                       ),
                     ),
-                  ),
-                )
-              else
-                Center(
-                  child: Text(
+                  )
+                : Text(
                     '已经到底了',
-                    style: prism.AppTextStyle.caption1
-                        .of(context)
-                        .copyWith(
-                          color: prism.Theme.of(context)
-                              .colorScheme
-                              .onSurfaceVariant,
-                        ),
+                    style: prism.AppTextStyle.caption1.of(context).copyWith(
+                      color: prism.Theme.of(context)
+                          .colorScheme
+                          .onSurfaceVariant,
+                    ),
                   ),
-                ),
-            ],
           ),
-        );
-      },
-    );
+        ),
+      ),
+    ];
   }
 
   Widget _emptyResults(List<Category> categories) {
@@ -688,7 +742,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
   }
 }
 
-/// 左栏的一项：选中项用主色容器填底，未选中透明，只用文字色区分。
+/// 左栏的一项：选中项主色填底 + 左侧竖条，未选中透明。
 class _RailItem extends StatelessWidget {
   const _RailItem({
     required this.label,
@@ -703,27 +757,62 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final duration = disableAnimationsOf(context)
+        ? Duration.zero
+        : AppMotion.release;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-      child: design.AppCard(
-          radius: AppRadii.md,
+      // 按压与选中面由 prism PressSurface 管，指示条单独走 spring。
+      child: prism.PressSurface(
+        fill: selected ? scheme.primaryContainer : const Color(0x00000000),
+        shape: prism.AppShape.all(AppRadii.md),
+        look: prism.PressLook.tint,
+        selected: selected,
+        ringColor: scheme.primary,
+        tapTarget: const Size(48, 48),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.xs,
+          horizontal: AppSpacing.xxs,
           vertical: AppSpacing.sm,
         ),
-        fill: selected ? scheme.primaryContainer : const Color(0x00000000),
-        onTap: onTap,
-        child: Text(
-          label,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: prism.AppTextStyle.footnote
-              .of(context, emphasized: selected)
-              .copyWith(
-                color: selected
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
+        onPressed: onTap,
+        child: Row(
+          children: [
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: selected ? 1 : 0),
+              duration: duration,
+              curve: AppMotion.settle,
+              builder: (context, value, _) {
+                final t = value.clamp(0.0, 1.0).toDouble();
+                return Container(
+                  width: 3,
+                  height: 18 * t,
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: t),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: AnimatedDefaultTextStyle(
+                duration: duration,
+                curve: AppMotion.settle,
+                style: prism.AppTextStyle.footnote
+                    .of(context, emphasized: selected)
+                    .copyWith(
+                      color: selected
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
+                child: Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
+            ),
+          ],
         ),
       ),
     );

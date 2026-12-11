@@ -1,15 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
+import 'package:url_launcher/url_launcher.dart';
 
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
 import '../config/app_info.dart';
+import '../config/community_links.dart';
 import '../config/legacy_migration.dart';
+import '../config/notice.dart';
+import '../config/server_config.dart';
 import '../design/components/settings_group.dart';
 import '../design/components/skeleton_group.dart';
 import '../design/tokens.dart';
@@ -28,8 +33,6 @@ import 'web_page.dart';
 /// 取不到就静态列上游项目，不把整页拖进错误态。
 class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
-
-  static const repository = 'https://github.com/langyannb/fengling-share';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,16 +62,9 @@ class _AboutBody extends StatelessWidget {
   final SiteInfo data;
   final String? migrationSummary;
 
-  static String _webUrl(String raw) {
-    final text = raw.trim();
-    if (text.isEmpty) return text;
-    if (text.contains('://')) return text;
-    return text.contains('.') ? 'https://$text' : text;
-  }
-
   static void _open(BuildContext context, String url, String title) {
-    final uri = Uri.tryParse(_webUrl(url));
-    if (uri == null || !(uri.isScheme('http') || uri.isScheme('https'))) {
+    final uri = webTarget(url);
+    if (uri == null) {
       unawaited(
         showMessage(
           context,
@@ -80,26 +76,65 @@ class _AboutBody extends StatelessWidget {
     }
     prism.BaseNavigator.push(
       context,
-      WebPage(url: _webUrl(url), title: title),
+      WebPage(url: normalizeLink(url), title: title),
     );
+  }
+
+  /// 社区入口交给 QQ 自己处理，不进 WebView。
+  ///
+  /// [copyText] 是拉起失败后的兜底：QQ 群没装 QQ 时让用户复制群号去搜索。
+  static Future<void> _openCommunity(
+    BuildContext context,
+    Uri uri, {
+    String? copyText,
+    String? copyLabel,
+  }) async {
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // 没装 QQ 时 mqqapi 会抛异常，统一走下面的失败提示。
+    }
+    if (opened || !context.mounted) return;
+    if (copyText == null) {
+      await showMessage(
+        context,
+        title: '没有应用能打开',
+        message: '请确认已安装 QQ，或稍后再试。',
+      );
+      return;
+    }
+    final copy = await confirmDialog(
+      context,
+      title: '没有找到 QQ',
+      message: '没能拉起 QQ。可以复制$copyLabel，到 QQ 里搜索加入。',
+      confirmLabel: '复制$copyLabel',
+    );
+    if (!copy || !context.mounted) return;
+    await Clipboard.setData(ClipboardData(text: copyText));
+    if (!context.mounted) return;
+    prism.BannerHost.maybeOf(
+      context,
+    )?.show('$copyLabel已复制', level: prism.BannerLevel.success);
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final about = data.about;
-    final noticeText = _plainText(data.notice.content);
-    // 服务端 website 目前是 link3.cc，在 WebView 里打不开（301 + 错误页），
-    // 主页还没准备好就不留死链；源码与反馈都走 GitHub。
-    final feedback = '${AboutPage.repository}/issues';
-    final community = <(IconData, String, String)>[
-      if (about.qqGroup.trim().isNotEmpty)
-        (CupertinoIcons.person_2, 'QQ 群', about.qqGroup.trim()),
-      if (about.qqChannel.trim().isNotEmpty)
-        (CupertinoIcons.chat_bubble_2, 'QQ 频道', about.qqChannel.trim()),
-      if (about.donate.trim().isNotEmpty)
-        (CupertinoIcons.gift, '捐赠', about.donate.trim()),
-    ];
+    final links = ServerConfig.config.links;
+    final noticeText = plainNoticeText(data.notice.content);
+    // 链接只认服务端 config.json 的 links：没配就不显示，别留死链。
+    final feedback = links.feedback;
+    final qqGroup = about.qqGroup.trim();
+    final qqUrl = links.qqUrl.isNotEmpty ? links.qqUrl : about.qqUrl.trim();
+    final qqGroupUri = qqGroupTarget(qqUrl, qqGroup);
+    final channelUri = webTarget(
+      links.qqChannel.isNotEmpty ? links.qqChannel : about.qqChannel,
+    );
+    final donate = links.donate.isNotEmpty ? links.donate : about.donate.trim();
+    final hasCommunity =
+        qqGroupUri != null || channelUri != null || donate.isNotEmpty;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.page,
@@ -112,32 +147,62 @@ class _AboutBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.section),
         VersionSection(initial: data.version),
         const SizedBox(height: AppSpacing.section),
-        SettingsGroup(
-          title: '链接',
-          children: [
-            SettingsRow(
-              icon: CupertinoIcons.tags,
-              title: '源码仓库',
-              onTap: () => _open(context, AboutPage.repository, '源码仓库'),
-            ),
-            SettingsRow(
-              icon: CupertinoIcons.chat_bubble_text,
-              title: '问题反馈',
-              onTap: () => _open(context, feedback, '问题反馈'),
-            ),
-          ],
-        ),
-        if (community.isNotEmpty) ...[
+        if (links.github.isNotEmpty ||
+            feedback.isNotEmpty ||
+            links.website.isNotEmpty) ...[
+          SettingsGroup(
+            title: '链接',
+            children: [
+              if (links.github.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.tags,
+                  title: '源码仓库',
+                  onTap: () => _open(context, links.github, '源码仓库'),
+                ),
+              if (feedback.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.chat_bubble_text,
+                  title: '问题反馈',
+                  onTap: () => _open(context, feedback, '问题反馈'),
+                ),
+              if (links.website.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.globe,
+                  title: '官网',
+                  onTap: () => _open(context, links.website, '官网'),
+                ),
+            ],
+          ),
+        ],
+        if (hasCommunity) ...[
           const SizedBox(height: AppSpacing.section),
           SettingsGroup(
             title: '社区',
             children: [
-              for (final (icon, title, value) in community)
+              if (qqGroupUri != null)
                 SettingsRow(
-                  icon: icon,
-                  title: title,
-                  value: value,
-                  showChevron: false,
+                  icon: CupertinoIcons.person_2,
+                  title: 'QQ 群',
+                  value: qqGroup.isEmpty ? '一键加入' : '群号 $qqGroup',
+                  onTap: () => _openCommunity(
+                    context,
+                    qqGroupUri,
+                    copyText: qqGroup.isEmpty ? null : qqGroup,
+                    copyLabel: '群号',
+                  ),
+                ),
+              if (channelUri != null)
+                SettingsRow(
+                  icon: CupertinoIcons.chat_bubble_2,
+                  title: 'QQ 频道',
+                  value: '进入频道',
+                  onTap: () => _openCommunity(context, channelUri),
+                ),
+              if (donate.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.gift,
+                  title: '捐赠',
+                  onTap: () => _open(context, donate, '捐赠'),
                 ),
             ],
           ),
@@ -191,7 +256,7 @@ class _AboutBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.section),
         Center(
           child: Text(
-            '风铃分享 Flutter 版 · GPL-3.0',
+            '${ServerConfig.displayName} Flutter 版 · GPL-3.0',
             style: prism.AppTextStyle.caption1
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -200,13 +265,6 @@ class _AboutBody extends StatelessWidget {
       ],
     );
   }
-
-  /// 公告是 HTML（服务端按富文本存），这里只取纯文本展示，不做渲染。
-  static String _plainText(String html) => html
-      .replaceAll(RegExp(r'<[^>]*>'), ' ')
-      .replaceAll(RegExp(r'&[a-zA-Z#0-9]+;'), ' ')
-      .replaceAll(RegExp(r'\s+'), ' ')
-      .trim();
 }
 
 class _AboutHero extends StatelessWidget {
@@ -241,7 +299,7 @@ class _AboutHero extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          '风铃分享',
+          ServerConfig.displayName,
           style: prism.AppTextStyle.title2
               .of(context, emphasized: true)
               .copyWith(color: scheme.onSurface),

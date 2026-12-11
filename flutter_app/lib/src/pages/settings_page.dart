@@ -11,6 +11,7 @@ import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
 import '../config/app_info.dart';
 import '../config/legacy_migration.dart';
+import '../config/server_config.dart';
 import '../design/components/settings_group.dart';
 import '../legal/privacy_policy.dart';
 import '../models/user.dart';
@@ -166,7 +167,7 @@ class SettingsPage extends ConsumerWidget {
               children: [
                 SettingsRow(
                   icon: CupertinoIcons.info_circle,
-                  title: '关于风铃分享',
+                  title: '关于${ServerConfig.displayName}',
                   value: 'v$appVersionName',
                   onTap: () =>
                       prism.BaseNavigator.push(context, const AboutPage()),
@@ -221,7 +222,7 @@ class SettingsPage extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
             Center(
               child: Text(
-                '风铃分享 Flutter 版 · GPL-3.0',
+                '${ServerConfig.displayName} Flutter 版 · GPL-3.0',
                 style: prism.AppTextStyle.caption1
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),

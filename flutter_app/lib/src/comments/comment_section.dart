@@ -8,6 +8,7 @@ import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../browse/widgets/remote_image.dart';
+import '../config/server_config.dart';
 import '../design/components/app_card.dart';
 import '../design/components/comment_composer.dart';
 import '../design/components/states.dart';
@@ -419,42 +420,13 @@ class _Composer extends StatefulWidget {
 
 class _ComposerState extends State<_Composer> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
   int? _rating;
-
-  /// 刚发成功：清空后不要被「自己的评论」回填一次。
-  bool _skipSeed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _seedIfEmpty());
-  }
-
-  @override
-  void didUpdateWidget(_Composer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final mine = widget.myComment;
-    if (mine == null || _text.text.trim().isNotEmpty) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _seedIfEmpty());
-  }
-
-  /// 服务端返回自己的评论（编辑态）后填入；用户已经打了字就不覆盖。
-  void _seedIfEmpty() {
-    if (_skipSeed) {
-      _skipSeed = false;
-      return;
-    }
-    final mine = widget.myComment;
-    if (!mounted || mine == null || _text.text.trim().isNotEmpty) return;
-    setState(() {
-      _text.text = mine.content;
-      _rating = mine.rating;
-    });
-  }
 
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -507,6 +479,8 @@ class _ComposerState extends State<_Composer> {
             valueListenable: _text,
             builder: (context, value, _) => CommentComposer(
               controller: _text,
+              focusNode: _focus,
+              maxLength: ServerConfig.commentMaxLength,
               tooltip: widget.myComment == null ? '发表评论' : '更新评论',
               onSubmit: commentCanSubmit(
                 signedIn: true,
@@ -516,10 +490,14 @@ class _ComposerState extends State<_Composer> {
                   ? () async {
                       final content = _text.text;
                       final ok = await widget.onSubmit(content, _rating);
-                      // 发成功后清空输入；发失败保留原文，星级不动。
+                      // 发成功后清空 controller、失焦收键盘；发失败保留原文。
                       if (!ok || !mounted || _text.text != content) return;
-                      _skipSeed = true;
-                      setState(_text.clear);
+                      setState(() {
+                        _text.clear();
+                        _rating = null;
+                      });
+                      _focus.unfocus();
+                      FocusManager.instance.primaryFocus?.unfocus();
                     }
                   : null,
             ),

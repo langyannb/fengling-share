@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
+import '../config/app_info.dart';
 import '../models/version_info.dart';
+import 'version_check.dart';
 
 /// 设备架构没有对应安装包时的统一文案（设置页与测试共用）。
 const String unsupportedAbiTitle = '当前设备架构暂无安装包';
@@ -58,6 +60,15 @@ UpdateChoice chooseUpdatePackage(VersionInfo info, {String? abi}) {
     }
   }
   return const UpdateChoice(unsupported: true);
+}
+
+/// 强制更新：后台 `force_update=1`，或 config.json 的 `min_app_version` 已高于
+/// 当前版本。`force_update` 只在服务端确实有更新时生效，避免同版本一直挡住用户。
+bool isForceUpdate(VersionInfo? info, {required bool minVersionExceeded}) {
+  if (minVersionExceeded) return true;
+  return info != null &&
+      info.forceUpdate == 1 &&
+      isNewerVersion(latest: info.version, current: appVersionName);
 }
 
 /// 流式计算文件 SHA-256；传输是 HTTP，下载后只能靠它发现坏包。

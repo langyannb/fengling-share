@@ -4,10 +4,12 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'localization.dart';
 import 'auth/auth_gate.dart';
+import 'config/server_config.dart';
 import 'design/components/app_dock.dart';
 import 'legal/privacy_consent.dart';
 import 'pages/message_banner.dart';
 import 'pages/permission_check_page.dart';
+import 'startup/startup_gate.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
 
@@ -28,7 +30,7 @@ class FenglingApp extends StatelessWidget {
         final mode = controller.glassMode;
         return prism.PrismApp(
           navigatorKey: prism.rootNavigatorKey,
-          title: '风铃分享',
+          title: ServerConfig.displayName,
           locale: const Locale('zh', 'CN'),
           localizationsDelegates: const [AppUiLocalizations.delegate],
           supportedLocales: const [Locale('zh', 'CN')],
@@ -68,9 +70,11 @@ class FenglingApp extends StatelessWidget {
               ),
             );
           },
-          home: PrivacyConsentGate(
-            child: PermissionOnboardingGate(
-              child: AuthGate(controller: controller),
+          home: StartupGate(
+            child: PrivacyConsentGate(
+              child: PermissionOnboardingGate(
+                child: AuthGate(controller: controller),
+              ),
             ),
           ),
         );

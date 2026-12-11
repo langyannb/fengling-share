@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../config/app_info.dart';
+import '../config/server_config.dart';
 import '../design/components/app_card.dart';
 import '../design/components/settings_group.dart';
 import '../design/tokens.dart';
@@ -26,10 +27,13 @@ import 'download_center_page.dart';
 ///
 /// 更新包走同一个下载中心（系统 DownloadManager），不在设置页自己下。
 class VersionSection extends ConsumerStatefulWidget {
-  const VersionSection({super.key, this.initial});
+  const VersionSection({super.key, this.initial, this.autoCheck = false});
 
   /// 关于页已经把服务端版本取回来了，作为初值直接显示有没有新版。
   final VersionInfo? initial;
+
+  /// 强更页没有「检查更新」可点，进页面就自动请求一次。
+  final bool autoCheck;
 
   @override
   ConsumerState<VersionSection> createState() => _VersionSectionState();
@@ -46,6 +50,11 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
   void initState() {
     super.initState();
     _latest = widget.initial;
+    if (widget.autoCheck) {
+      Future.microtask(() {
+        if (mounted) _check();
+      });
+    }
   }
 
   @override
@@ -105,7 +114,7 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
             mimeType: fileName.toLowerCase().endsWith('.apk')
                 ? 'application/vnd.android.package-archive'
                 : '',
-            title: '风铃分享 ${info.version}',
+            title: '${ServerConfig.displayName} ${info.version}',
           );
       if (choice.sha256 != null && mounted) {
         _watchChecksum(id, choice.sha256!);

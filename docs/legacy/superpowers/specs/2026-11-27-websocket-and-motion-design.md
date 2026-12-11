@@ -10,16 +10,16 @@
 
 ## 2. 现状（已实测）
 
-- `https://…` 不适用，站点当前是明文：`43.248.187.94:9845/ws` 由 nginx 反代到 `127.0.0.1:9100` 的 **goapi（Go 服务）**。
+- `https://…` 不适用，站点当前是明文：`旧机（已停用）:9845/ws` 由 nginx 反代到 `127.0.0.1:9100` 的 **goapi（Go 服务）**。
 - 无 token 握手直接返回 `{"type":"error","code":401,"msg":"登录已失效"}`。
 - 用临时探针账号实测到的协议：
-  - 连接：`ws://43.248.187.94:9845/ws?pm_id=0&group_id=0`，`Authorization: Bearer <token>` 有效。
+  - 连接：`ws://旧机（已停用）:9845/ws?pm_id=0&group_id=0`，`Authorization: Bearer <token>` 有效。
   - 首帧：`{"type":"hello","data":{"user_id":261,"server_time":1795709549,"heartbeat_sec":15,"cursor":{"pm_id":536,"group_id":808}}}`。
   - 私聊：`{"type":"pm","data":{"id":537,"conv_id":95,"from_user":262,"nickname":"probe","username":"…","content":"…","image":"","msg_type":"","video":"","video_w":0,"video_h":0,"video_duration":0,"video_size":0,"created_at":"…"}}`，字段与现有 SSE `pm` 完全一致。
   - 心跳：`{"type":"ping","data":{"t":…}}`，`heartbeat_sec` 为 15。
 - 客户端 `ApiClient.streamMessages` 用 OkHttp 读 SSE；`MessageService` 是唯一连接持有者；`MessageStream` 是事件总线；`StreamCursor`、`MessageCatchUp`、`MessageNotifier` 已覆盖断线补拉和通知去重。
 - 动效已有 `EnterUp`、`InteractiveHighlight`、`DampedDragAnimation`、多个 spring sheet，但参数分散、页面覆盖不全。
-- 本机有 OkHttp 4.12、无 Android SDK/JDK 21；构建走 GitHub Actions。`ServerConfig` 解密后指向 `43.248.187.94:9845`。
+- 本机有 OkHttp 4.12、无 Android SDK/JDK 21；构建走 GitHub Actions。`ServerConfig` 解密后指向 `旧机（已停用）:9845`。
 
 ## 3. 目标 / 非目标
 

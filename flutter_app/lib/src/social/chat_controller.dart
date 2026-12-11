@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../api/fengling_api.dart';
+import '../config/server_config.dart';
 import '../models/social.dart';
 import 'group_rules.dart';
 import '../network/api_exception.dart';
@@ -162,7 +163,8 @@ class ChatController extends ChangeNotifier {
   /// 发图片：先展示本地文件（pending），上传成功后再发，失败可点气泡重试。
   Future<void> sendImage(File file, {SocialMessage? quote}) async {
     if (!group.joined) return;
-    if (file.lengthSync() > 10 * 1024 * 1024) {
+    final maxMb = ServerConfig.imageMaxMb;
+    if (file.lengthSync() > maxMb * 1024 * 1024) {
       final pending = store.addPending(
         clientMsgId: newClientMsgId(),
         userId: myId,
@@ -174,7 +176,7 @@ class ChatController extends ChangeNotifier {
         quoteNickname: quote?.nickname ?? '',
         quoteContent: quote?.preview ?? '',
       );
-      store.markFailed(pending.clientMsgId, '图片不能超过 10MB');
+      store.markFailed(pending.clientMsgId, '图片不能超过 $maxMb MB');
       _notify();
       return;
     }
@@ -236,7 +238,7 @@ class ChatController extends ChangeNotifier {
       return;
     }
     final limit = videoSizeError(
-      maxMb: cfg.maxMb,
+      maxMb: ServerConfig.videoMaxMb,
       bytes: file.lengthSync(),
     );
     if (limit != null) {

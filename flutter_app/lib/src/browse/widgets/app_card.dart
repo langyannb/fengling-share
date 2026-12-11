@@ -9,6 +9,7 @@ import '../../design/motion/app_hero.dart';
 import '../../design/motion/fade_in_image_box.dart';
 import '../../download/app_download_action.dart';
 import '../../models/app_item.dart';
+import '../../theme/glass.dart';
 import '../../theme/tokens.dart';
 import '../catalog.dart';
 import 'dialogs.dart';
@@ -318,6 +319,111 @@ class _InstallButtonState extends ConsumerState<_InstallButton> {
       child: prism.FilledButton(
         onPressed: onPressed,
         child: Text(label),
+      ),
+    );
+  }
+}
+
+/// 分类页网格卡：图标 + 两行标题 + 元信息 + 底部标签/安装键。
+///
+/// 与 [StoreAppRow] 的区别是给标题两行、把标签和按钮放到单独一行，
+/// 右栏只有 240~360dp 时文字不会被挤成「五个字 + 省略号」。
+class StoreAppGridCard extends StatelessWidget {
+  const StoreAppGridCard({
+    super.key,
+    required this.item,
+    this.onPressed,
+    this.heroScope,
+  });
+
+  final AppItem item;
+  final VoidCallback? onPressed;
+  final String? heroScope;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = prism.Theme.of(context).colorScheme;
+    final meta = appMetaLine(item);
+    final category = (item.categoryName ?? '').trim();
+    final edge = solidEdgeOf(scheme);
+    // 整面 tint 是 prism PressSurface 的 iOS 27 按法；分类页不再自己缩放。
+    return prism.PressSurface(
+      fill: context.raisedSurfaceLevel.colorOf(scheme),
+      shape: prism.AppShape.all(AppRadii.card),
+      look: prism.PressLook.tint,
+      side: edge == null ? BorderSide.none : BorderSide(color: edge),
+      ringColor: scheme.primary,
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      onPressed: onPressed,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppHero(
+                  scope: heroScope ?? '',
+                  appId: item.id,
+                  enabled: heroScope != null,
+                  child: _Icon(item: item),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        item.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: prism.AppTextStyle.callout
+                            .of(context, emphasized: true)
+                            .copyWith(color: scheme.onSurface, height: 1.25),
+                      ),
+                      if (meta.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.caption1
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Wrap(
+                  spacing: AppSpacing.xxs,
+                  runSpacing: AppSpacing.xxs,
+                  children: [
+                    if (category.isNotEmpty)
+                      _CategoryTag(
+                        label: category,
+                        tint: categoryColor(
+                          item.categoryColor ?? '',
+                          scheme.primary,
+                        ),
+                      ),
+                    if (item.isNew == 1) const _NewTag(),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              _InstallButton(item: item, onOpen: onPressed),
+            ],
+          ),
+        ],
       ),
     );
   }

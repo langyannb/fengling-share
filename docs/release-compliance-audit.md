@@ -79,7 +79,7 @@ brief 记录「`fengling-server/api.php` 里曾把 S3 密钥写死并被 git 跟
 | 项 | 内容 |
 |---|---|
 | 路径 | 已实现：`flutter_app/lib/src/config/server_config.dart`（缓存 → 内置默认 → 后台 `refresh`，失败不阻塞）、`bootstrap.dart:56`。**未完成的部分**：① `flutter_app/assets/config.json:2-5` 仍是生产地址明文，并作为 asset 打进 APK；② 服务端没有 `/config.json` |
-| 实测 | `curl http://43.248.184.131:9845/config.json` → **HTTP 404**（`api.php` 正常 200）。`fengling-server/deploy/nginx-flfxk.conf` 里也没有该 location/静态文件 |
+| 实测 | `curl http://<server>:9845/config.json` → **HTTP 404**（`api.php` 正常 200）。`fengling-server/deploy/nginx-flfxk.conf` 里也没有该 location/静态文件 |
 | 影响 | `refresh()` 每次都失败并静默忽略 → 所有客户端永远用编译进包里的生产地址。**换服务器仍必须重新发版**，brief 想要的能力等于没有。另外"藏地址"的收益也没了：地址就在 `assets/config.json` 里明文可读 |
 | 建议动作 | ① 服务端部署一个静态 `config.json`（nginx `location = /config.json`，`Cache-Control: no-cache`）；② 把 `assets/config.json` 降级为"引导地址"（只留 `configUrl` 一项），运行地址靠远端；③ 旧版 Kotlin 的 XOR 代码（`app/.../ServerConfig.kt:17`，`0x5A` + 反转，且注释第 28/40/51 行直接把明文地址写在注释里）要么同步改为远程配置，要么在仓库里删除该混淆手法（它挡不住任何人，只增加误导） |
 | 需用户决定 | **是**（是否现在改 Kotlin 旧版；它已装到用户手机上，改不改取决于它是否还会再发版） |
@@ -202,8 +202,8 @@ git ls-remote origin | grep deploy-new-host                     # 93064c4，说�
 gh repo view langyannb/fengling-server --json visibility        # PUBLIC
 
 # 3) 远程配置是否真的可达
-curl -sS -m 8 -o /dev/null -w '%{http_code}\n' http://43.248.184.131:9845/config.json   # 404
-curl -sS -m 8 -o /dev/null -w '%{http_code}\n' 'http://43.248.184.131:9845/api.php?action=version'  # 200
+curl -sS -m 8 -o /dev/null -w '%{http_code}\n' http://<server>:9845/config.json   # 404
+curl -sS -m 8 -o /dev/null -w '%{http_code}\n' 'http://<server>:9845/api.php?action=version'  # 200
 
 # 4) 签名字母指纹对比（旧包 vs CI 包）
 unzip -o -q app-release.apk 'META-INF/*.RSA' -d /tmp/x

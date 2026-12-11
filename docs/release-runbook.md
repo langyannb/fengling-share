@@ -245,7 +245,7 @@ gh release delete-asset v1.1.30 fengling-1.1.30-arm64-v8a.apk --yes
 
 #### H4. 远程配置未落地：`config.json` 404 且地址硬编码
 
-- 现状：`curl http://43.248.184.131:9845/config.json` 返回 404；
+- 现状：`curl http://<server>:9845/config.json` 返回 404；
   `lib/src/config/server_config.dart` 的 `defaultApiBase` 仍把生产 `api`/`ws`/`captcha`
   明文打进 APK；改服务器仍必须重新发版。
 - 影响：远程配置能力等于没有；「藏地址」也没收益（地址就在 APK 里可读）。

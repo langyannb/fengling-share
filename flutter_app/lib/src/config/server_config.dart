@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../network/json_convert.dart';
 import '../storage/auth_store.dart';
+import '../update/version_check.dart';
+import 'app_info.dart';
 
 /// 服务端公开配置（`GET /config.json`）。
 ///
@@ -18,6 +20,12 @@ class AppConfig {
     this.message = '',
     this.updatedAt,
     this.fetchedAt,
+    this.siteName = '',
+    this.register = const RegisterOptions(),
+    this.features = const FeatureOptions(),
+    this.upload = const UploadOptions(),
+    this.links = const LinkOptions(),
+    this.notice,
   });
 
   /// 形如 `http://host:port`（也可带路径前缀），不带 `/api.php`。
@@ -28,32 +36,50 @@ class AppConfig {
 
   /// 本地拉取成功的时间；只有缓存里有，远程 JSON 不提供。
   final DateTime? fetchedAt;
+  final String siteName;
+  final RegisterOptions register;
+  final FeatureOptions features;
+  final UploadOptions upload;
+  final LinkOptions links;
+
+  /// 启动公告；null 表示服务端还是旧配置，回退 `notice_get` 接口。
+  final NoticeOptions? notice;
 
   factory AppConfig.defaults() =>
-      const AppConfig(apiBase: ServerConfig.defaultApiBase);
+      AppConfig(apiBase: ServerConfig.defaultApiBase);
 
-  factory AppConfig.fromJson(Map<String, Object?> json, {DateTime? fetchedAt}) {
-    final apiBase = ServerConfig.normalizeApiBase(
-      JsonConvert.asString(json['api_base']),
-    );
-    if (apiBase == null) throw const FormatException('api_base 非法');
+  /// 宽松解析：任何一段坏掉都退回兜底值，不因一份配置让客户端起不来。
+  factory AppConfig.fromJson(
+    Map<String, Object?> json, {
+    DateTime? fetchedAt,
+    String? fallbackApiBase,
+  }) {
+    final apiBase =
+        ServerConfig.normalizeApiBase(JsonConvert.asString(json['api_base'])) ??
+        fallbackApiBase ??
+        ServerConfig.defaultApiBase;
 
     final minVersion = JsonConvert.asString(json['min_app_version']).trim();
-    if (minVersion.isNotEmpty &&
-        !ServerConfig.versionPattern.hasMatch(minVersion)) {
-      throw const FormatException('min_app_version 非法');
-    }
+    final validMinVersion =
+        minVersion.isNotEmpty && ServerConfig.versionPattern.hasMatch(minVersion)
+        ? minVersion
+        : null;
 
-    final message = JsonConvert.asString(json['message']).trim();
-    if (message.length > 200) throw const FormatException('message 过长');
-
-    final updatedRaw = JsonConvert.asString(json['updated_at']).trim();
+    final message = _text(json['message']);
+    final maintenance = _text(json['maintenance_message']);
+    final updatedRaw = _text(json['updated_at']);
     return AppConfig(
       apiBase: apiBase,
-      minAppVersion: minVersion.isEmpty ? null : minVersion,
-      message: message,
+      minAppVersion: validMinVersion,
+      message: maintenance.isNotEmpty ? maintenance : message,
       updatedAt: updatedRaw.isEmpty ? null : DateTime.tryParse(updatedRaw),
       fetchedAt: fetchedAt,
+      siteName: _text(json['site_name']),
+      register: RegisterOptions.fromJson(_section(json['register'])),
+      features: FeatureOptions.fromJson(_section(json['feature'])),
+      upload: UploadOptions.fromJson(_section(json['upload'])),
+      links: LinkOptions.fromJson(_section(json['links'])),
+      notice: _noticeFromJson(json['notice']),
     );
   }
 
@@ -63,7 +89,219 @@ class AppConfig {
     'message': message,
     if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     if (fetchedAt != null) 'fetched_at': fetchedAt!.toIso8601String(),
+    'site_name': siteName,
+    'register': register.toJson(),
+    'feature': features.toJson(),
+    'upload': upload.toJson(),
+    'links': links.toJson(),
+    if (notice != null) 'notice': notice!.toJson(),
   };
+}
+
+/// `notice`：启动公告。字段缺失时 [AppConfig.notice] 为 null，客户端回退
+/// `notice_get`；存在但 `enabled=false` 就是明确关闭，不再回退。
+class NoticeOptions {
+  const NoticeOptions({
+    this.enabled = false,
+    this.mode = 'daily',
+    this.content = '',
+  });
+
+  final bool enabled;
+
+  /// `every` / `daily` / `once`；未知值由 [noticeModeOf] 归到每天一次。
+  final String mode;
+  final String content;
+
+  factory NoticeOptions.fromJson(Map<String, Object?> json) {
+    final mode = _text(json['mode']);
+    return NoticeOptions(
+      enabled: _flag(json['enabled'], false),
+      mode: mode.isEmpty ? 'daily' : mode,
+      content: JsonConvert.asString(json['content']),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'mode': mode,
+    'content': content,
+  };
+}
+
+NoticeOptions? _noticeFromJson(Object? value) {
+  final map = JsonConvert.asMap(value);
+  return map == null ? null : NoticeOptions.fromJson(map);
+}
+
+/// `register`：开关缺失时按服务端历史行为（开放、要邮箱验证码与图形码）。
+class RegisterOptions {
+  const RegisterOptions({
+    this.enabled = true,
+    this.requireEmail = true,
+    this.requireCaptcha = true,
+  });
+
+  final bool enabled;
+  final bool requireEmail;
+  final bool requireCaptcha;
+
+  factory RegisterOptions.fromJson(Map<String, Object?> json) =>
+      RegisterOptions(
+        enabled: _flag(json['enabled'], true),
+        requireEmail: _flag(json['require_email'], true),
+        requireCaptcha: _flag(json['require_captcha'], true),
+      );
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'require_email': requireEmail,
+    'require_captcha': requireCaptcha,
+  };
+}
+
+class FeatureOptions {
+  const FeatureOptions({
+    this.videoEnabled = true,
+    this.commentsEnabled = true,
+    this.commentsNeedReview = false,
+    this.lotteryEnabled = true,
+    this.socialEnabled = true,
+    this.harmReportEnabled = true,
+  });
+
+  final bool videoEnabled;
+  final bool commentsEnabled;
+  final bool commentsNeedReview;
+  final bool lotteryEnabled;
+  final bool socialEnabled;
+  final bool harmReportEnabled;
+
+  factory FeatureOptions.fromJson(Map<String, Object?> json) => FeatureOptions(
+    videoEnabled: _flag(json['video_enabled'], true),
+    commentsEnabled: _flag(json['comments_enabled'], true),
+    commentsNeedReview: _flag(json['comments_need_review'], false),
+    lotteryEnabled: _flag(json['lottery_enabled'], true),
+    socialEnabled: _flag(json['social_enabled'], true),
+    harmReportEnabled: _flag(json['harm_report_enabled'], true),
+  );
+
+  Map<String, Object?> toJson() => {
+    'video_enabled': videoEnabled,
+    'comments_enabled': commentsEnabled,
+    'comments_need_review': commentsNeedReview,
+    'lottery_enabled': lotteryEnabled,
+    'social_enabled': socialEnabled,
+    'harm_report_enabled': harmReportEnabled,
+  };
+}
+
+/// 上传/评论限制；0 或缺失一律用客户端现有常量。
+class UploadOptions {
+  const UploadOptions({
+    this.imageMaxMb = 10,
+    this.apkMaxMb = 150,
+    this.videoMaxMb = 100,
+    this.videoTotalMb = 600,
+    this.videoKeepDays = 0,
+    this.commentMaxLength = 1000,
+  });
+
+  final int imageMaxMb;
+  final int apkMaxMb;
+  final int videoMaxMb;
+  final int videoTotalMb;
+  final int videoKeepDays;
+  final int commentMaxLength;
+
+  factory UploadOptions.fromJson(Map<String, Object?> json) => UploadOptions(
+    imageMaxMb: _positive(json['image_max_mb'], 10),
+    apkMaxMb: _positive(json['apk_max_mb'], 150),
+    videoMaxMb: _positive(json['video_max_mb'], 100),
+    videoTotalMb: _positive(json['video_total_mb'], 600),
+    videoKeepDays: JsonConvert.asInt(json['video_keep_days']) ?? 0,
+    // 服务端暂未下发评论长度，字段在就先读；缺了继续用 1000。
+    commentMaxLength: _positive(json['comment_max_length'], 1000),
+  );
+
+  Map<String, Object?> toJson() => {
+    'image_max_mb': imageMaxMb,
+    'apk_max_mb': apkMaxMb,
+    'video_max_mb': videoMaxMb,
+    'video_total_mb': videoTotalMb,
+    'video_keep_days': videoKeepDays,
+    'comment_max_length': commentMaxLength,
+  };
+}
+
+/// `links`：关于页/站点文案入口；空串表示没配置，UI 自己隐藏。
+class LinkOptions {
+  const LinkOptions({
+    this.qqGroup = '',
+    this.qqChannel = '',
+    this.qqUrl = '',
+    this.website = '',
+    this.github = '',
+    this.feedback = '',
+    this.donate = '',
+    this.bannerText = '',
+    this.bannerSub = '',
+    this.appName = '',
+    this.intro = '',
+  });
+
+  final String qqGroup;
+  final String qqChannel;
+  final String qqUrl;
+  final String website;
+  final String github;
+  final String feedback;
+  final String donate;
+  final String bannerText;
+  final String bannerSub;
+  final String appName;
+  final String intro;
+
+  factory LinkOptions.fromJson(Map<String, Object?> json) => LinkOptions(
+    qqGroup: _text(json['qq_group']),
+    qqChannel: _text(json['qq_channel']),
+    qqUrl: _text(json['qq_url']),
+    website: _text(json['website']),
+    github: _text(json['github']),
+    feedback: _text(json['feedback']),
+    donate: _text(json['donate']),
+    bannerText: _text(json['banner_text']),
+    bannerSub: _text(json['banner_sub']),
+    appName: _text(json['app_name']),
+    intro: _text(json['intro']),
+  );
+
+  Map<String, Object?> toJson() => {
+    'qq_group': qqGroup,
+    'qq_channel': qqChannel,
+    'qq_url': qqUrl,
+    'website': website,
+    'github': github,
+    'feedback': feedback,
+    'donate': donate,
+    'banner_text': bannerText,
+    'banner_sub': bannerSub,
+    'app_name': appName,
+    'intro': intro,
+  };
+}
+
+Map<String, Object?> _section(Object? value) =>
+    JsonConvert.asMap(value) ?? const <String, Object?>{};
+
+String _text(Object? value) => JsonConvert.asString(value).trim();
+
+bool _flag(Object? value, bool fallback) =>
+    value == null ? fallback : JsonConvert.asBool(value);
+
+int _positive(Object? value, int fallback) {
+  final number = JsonConvert.asInt(value);
+  return number != null && number > 0 ? number : fallback;
 }
 
 /// 运行期地址：全部由 [AppConfig.apiBase] 推导，代码里不再有第二个地址。
@@ -116,7 +354,22 @@ class ServerConfig {
   static const prefsKey = 'server_config';
 
   /// 仅首次安装、且服务端 `/config.json` 拉不到时的兜底；不是唯一来源。
-  static const defaultApiBase = 'http://43.248.184.131:9845';
+  ///
+  /// 与旧 Kotlin 版相同：字节数组运行时反转 + XOR 0x5A，APK 里不留明文
+  /// 地址。改地址时用脚本重算数组，不要直接写回字符串。
+  static final defaultApiBase = _decodeServer(const [
+    111, 110, 98, 99, 96, 107, 105, 107, 116, 110, 98, 107, 116, 98, 110, 104,
+    116, 105, 110, 117, 117, 96, 42, 46, 46, 50,
+  ]);
+
+  static String _decodeServer(List<int> data) {
+    final bytes = List<int>.generate(
+      data.length,
+      (i) => data[data.length - 1 - i] ^ 0x5A,
+      growable: false,
+    );
+    return String.fromCharCodes(bytes);
+  }
 
   static const cacheTtl = Duration(hours: 24);
   static const fetchTimeout = Duration(seconds: 8);
@@ -126,6 +379,9 @@ class ServerConfig {
   static final RegExp versionPattern = RegExp(
     r'^\d+(\.\d+){1,3}([-+][0-9A-Za-z.-]+)?$',
   );
+
+  /// 服务端没配 `site_name`/`app_name` 时的应用名。
+  static const fallbackName = '风铃分享';
 
   static SharedPreferences? _prefs;
   static AppConfig _config = AppConfig.defaults();
@@ -137,7 +393,29 @@ class ServerConfig {
   static final StreamController<void> _changes =
       StreamController<void>.broadcast();
 
+  /// 每次远程配置成功落地都发一次，供强更闸门等非网络组件刷新。
+  static final StreamController<void> _updates =
+      StreamController<void>.broadcast();
+
   static AppConfig get config => _config;
+
+  /// `app_name` 优先，其次 `site_name`，都没有用内置名。
+  static String get displayName {
+    final appName = _config.links.appName;
+    if (appName.isNotEmpty) return appName;
+    return _config.siteName.isEmpty ? fallbackName : _config.siteName;
+  }
+
+  /// `min_app_version` 高于当前客户端版本时必须先更新。
+  static bool get updateRequired {
+    final min = _config.minAppVersion;
+    return min != null && compareVersions(min, appVersionName) > 0;
+  }
+
+  static int get commentMaxLength => _config.upload.commentMaxLength;
+  static int get imageMaxMb => _config.upload.imageMaxMb;
+  static int get videoMaxMb => _config.upload.videoMaxMb;
+  static int get apkMaxMb => _config.upload.apkMaxMb;
 
   static ServerEndpoints get endpoints =>
       ServerEndpoints.fromApiBase(_config.apiBase);
@@ -150,6 +428,9 @@ class ServerConfig {
 
   /// 基址变化时发出事件，让登录态/实时连接立即停掉。
   static Stream<void> get changes => _changes.stream;
+
+  /// 远程配置每次成功落地都会发；不含初始缓存。
+  static Stream<void> get updates => _updates.stream;
 
   static String configUrlFor(String apiBase) => '$apiBase/config.json';
 
@@ -205,7 +486,11 @@ class ServerConfig {
       );
       if (map == null) return;
 
-      final remote = AppConfig.fromJson(map, fetchedAt: DateTime.now());
+      final remote = AppConfig.fromJson(
+        map,
+        fetchedAt: DateTime.now(),
+        fallbackApiBase: current.apiBase,
+      );
       final changed = remote.apiBase != current.apiBase;
 
       _config = remote;
@@ -213,6 +498,7 @@ class ServerConfig {
         prefsKey,
         jsonEncode({...remote.toJson(), 'config_base': _configBase}),
       );
+      _updates.add(null);
 
       if (changed) {
         await store?.clear();
