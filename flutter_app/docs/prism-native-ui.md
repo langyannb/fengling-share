@@ -33,6 +33,37 @@ prism 自己的组件与形状系统，删掉手搓的盒子。
 - prism 的 `TextField` 没有清除按钮，只有 `SearchField` 有；搜索页用的就是
   `SearchField`，所以清除按钮只在搜索框上出现，表单输入框不加自绘的清除键。
 
+## 输入控件总清单（`flutter_app/lib`）
+
+全仓 `TextField(` / `TextFormField(` / `EditableText(` / `CupertinoTextField(` / `SearchBar(`
+只有 11 个文件、23 处，全部是 prism 的控件（grep 未加 `prism.` 前缀的输入控件为空）。
+这轮把「长得不像 prism」的那些收口成两套共享组件：
+
+| 文件 | 控件 | 现在用的 |
+|---|---|---|
+| `auth/widgets/auth_ui.dart` | 图形验证码输入 | `prism.TextField` + `FilledInputTheme`（页面级） |
+| `auth/widgets/auth_ui.dart` | 密码（含眼睛） | `prism.SecretTextFormField` + `FilledInputTheme` |
+| `pages/login_page.dart` | 账号、密码 | 同上（`FilledInputTheme` 包住整组） |
+| `pages/register_page.dart` | 邮箱、验证码、用户名、昵称、两遍密码 | 同上 |
+| `pages/forgot_password_page.dart` | 邮箱、验证码、两遍新密码 | 同上 |
+| `pages/change_password_page.dart` | 原密码、新密码、确认 | 同上 |
+| `pages/email_verify_page.dart` | 邮箱、验证码 | 同上 |
+| `pages/edit_profile_page.dart` | 昵称、简介（多行） | `FilledInputTheme(borderRadius: AppRadius.xl)` |
+| `pages/search_page.dart` | 全局搜索 | `PrismSearchScaffold` + `PrismSearchField` |
+| `pages/group_chat_search_page.dart` | 聊天记录搜索 | `PrismSearchScaffold` + `PrismSearchField` |
+| `pages/group_members_page.dart` | 成员搜索 | `PrismSearchScaffold` + `PrismSearchField` |
+| `pages/explore_page.dart` | 分类页搜索 | `PrismSearchField`（同一控件，不单独成页） |
+| `pages/home_page.dart` | 首页搜索入口 | `prism.Card(AppShape.full)` → 点开 `SearchPage` |
+| `pages/group_chat_page.dart` | 群聊输入 | `ComposerField` + `ComposerSendButton` |
+| `pages/pm_chat_page.dart` | 私聊输入 | `ComposerField` + `ComposerSendButton` |
+| `comments/comment_section.dart` | 评论输入 | `ComposerField(fill: surfaceContainerHigh)` + `ComposerSendButton` |
+| `pages/detail_page.dart` | 「反馈和谐」弹窗输入 | `prism.AlertDialog(hasFields: true)`（内部就是 `FilledInputTheme`） |
+| `pages/group_info_page.dart` | 群公告编辑弹窗 | 同上 |
+
+搜索页统一成「左上角圆形返回（`PageBar.circleBack`）+ 栏内 `PrismSearchField`」，
+不再各页写「标题栏 + 正文里塞一个搜索框」。聊天 / 私聊 / 评论共用一套输入条，
+群聊页原来那份本地 `_inputPill` / `_SendButton` 已删除。
+
 ## 真机验证
 
 华为 SEA-AL00（Android 10，1080x2340@480），浅色/深色各一组（绝对路径）：
@@ -45,6 +76,7 @@ prism 自己的组件与形状系统，删掉手搓的盒子。
 | 首页搜索框 | `/tmp/opencode/pn-home-light.png` | `/tmp/opencode/pn-home-dark.png` |
 | 我的（齿轮入口） | `/tmp/opencode/pn-profile-light.png` | `/tmp/opencode/pn-profile-dark.png` |
 | 设置 | `/tmp/opencode/pn-settings-light.png` | `/tmp/opencode/pn-settings-dark.png` |
+| 搜索页 / 分类搜索 / 群聊搜索 / 评论 / 改密 / 编辑资料 / 群成员 | `/tmp/opencode/pn-*-light.png` | 首页/搜索各一张 |
 
 ## 已知边界 / 这轮踩到的坑
 
