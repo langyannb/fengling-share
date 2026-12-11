@@ -65,7 +65,9 @@ class StoreAppRow extends StatelessWidget {
                   children: [
                     Text(
                       item.name,
-                      maxLines: 1,
+                      // 分类页右栏的卡片只有 ~236dp，标题区剩 ~100dp，单行
+                      // 只放得下 5 个字；两行让 8-10 字的名字完整可读。
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: prism.AppTextStyle.subheadline
                           .of(context, emphasized: true)
