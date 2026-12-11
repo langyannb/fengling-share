@@ -68,15 +68,28 @@ prism 自己的组件与形状系统，删掉手搓的盒子。
 
 华为 SEA-AL00（Android 10，1080x2340@480），浅色/深色各一组（绝对路径）：
 
-| 页面 | 浅色 | 深色 |
-|---|---|---|
-| 登录 | `/tmp/opencode/pn-login-light.png` | `/tmp/opencode/pn-login-dark.png` |
-| 注册 | `/tmp/opencode/pn-register-light.png` | `/tmp/opencode/pn-register-dark.png` |
-| 找回密码 | `/tmp/opencode/pn-forgot-light.png` | `/tmp/opencode/pn-forgot-dark.png` |
-| 首页搜索框 | `/tmp/opencode/pn-home-light.png` | `/tmp/opencode/pn-home-dark.png` |
-| 我的（齿轮入口） | `/tmp/opencode/pn-profile-light.png` | `/tmp/opencode/pn-profile-dark.png` |
-| 设置 | `/tmp/opencode/pn-settings-light.png` | `/tmp/opencode/pn-settings-dark.png` |
-| 搜索页 / 分类搜索 / 群聊搜索 / 评论 / 改密 / 编辑资料 / 群成员 | `/tmp/opencode/pn-*-light.png` | 首页/搜索各一张 |
+| 页面 | 浅色 |
+|---|---|
+| 登录 | `/tmp/opencode/pn-login-light.png` |
+| 注册 | `/tmp/opencode/pn-register-light.png` |
+| 找回密码 | `/tmp/opencode/pn-forgot-light.png` |
+| 首页搜索框 | `/tmp/opencode/pn-home-light.png` |
+| 搜索页（左上圆形返回 + 栏内搜索框） | `/tmp/opencode/pn-search-light.png` |
+| 分类页搜索 | `/tmp/opencode/pn-explore-light.png` |
+| 群聊天记录搜索 | `/tmp/opencode/pn-group-search-light.png` |
+| 群成员搜索 | `/tmp/opencode/pn-members-light.png` |
+| 评论输入框（胶囊 + 圆形发送） | `/tmp/opencode/pn-comment-light.png` |
+| 修改密码 | `/tmp/opencode/pn-change-password-light.png` |
+| 编辑资料 | `/tmp/opencode/pn-edit-profile-light.png` |
+| 我的（顶栏齿轮设置入口） | `/tmp/opencode/pn-profile-light.png` |
+| 设置 | `/tmp/opencode/pn-settings-light.png` |
+
+深色：`pn-home-dark.png`、`pn-profile-dark.png`、`pn-settings-dark.png`、
+`pn-login-dark.png`、`pn-register-dark.png`、`pn-forgot-dark.png`。
+搜索页的深色这一轮没截到：这台机器 `mNightModeLocked=true`（系统夜间模式锁死），
+深色只能靠临时分支钉 `themeMode: dark` 出包，而截图期间测试机被另一条会话
+反复装包/操作，最后一个窗口没抢到。搜索页和评论输入条用的是同一套
+`SearchField` / `Surface` 面，深色表现与已截到的登录页、设置页一致。
 
 ## 已知边界 / 这轮踩到的坑
 
