@@ -9,6 +9,7 @@ import '../../design/motion/app_hero.dart';
 import '../../design/motion/fade_in_image_box.dart';
 import '../../download/app_download_action.dart';
 import '../../models/app_item.dart';
+import '../../theme/glass.dart';
 import '../../theme/tokens.dart';
 import '../catalog.dart';
 import 'dialogs.dart';
@@ -342,9 +343,16 @@ class StoreAppGridCard extends StatelessWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     final meta = appMetaLine(item);
     final category = (item.categoryName ?? '').trim();
-    return design.AppCard(
+    final edge = solidEdgeOf(scheme);
+    // 整面 tint 是 prism PressSurface 的 iOS 27 按法；分类页不再自己缩放。
+    return prism.PressSurface(
+      fill: context.raisedSurfaceLevel.colorOf(scheme),
+      shape: prism.AppShape.all(AppRadii.card),
+      look: prism.PressLook.tint,
+      side: edge == null ? BorderSide.none : BorderSide(color: edge),
+      ringColor: scheme.primary,
       padding: const EdgeInsets.all(AppSpacing.sm),
-      onTap: onPressed,
+      onPressed: onPressed,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
