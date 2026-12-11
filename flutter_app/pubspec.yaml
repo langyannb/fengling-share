@@ -2,7 +2,7 @@ name: fengling_share
 description: 风铃分享库 Flutter 客户端（M0：骨架 + 玻璃验证页）
 publish_to: none
 # versionCode 必须不小于旧 Kotlin 版的 164，才能覆盖升级。
-version: 1.1.30+168
+version: 1.1.31+169
 
 environment:
   sdk: '>=3.10.0 <4.0.0'
