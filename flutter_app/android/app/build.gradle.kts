@@ -63,6 +63,13 @@ android {
                 if (hasReleaseSigning) signingConfigs.getByName("release")
                 else signingConfigs.getByName("debug")
         }
+        debug {
+            // 日常 CI 只出 debug 包；有正式密钥时用同一套签名，
+            // 才能覆盖安装手机上的线上包（debug 签名装不上去）。
+            signingConfig =
+                if (hasReleaseSigning) signingConfigs.getByName("release")
+                else signingConfigs.getByName("debug")
+        }
     }
 
     testOptions {

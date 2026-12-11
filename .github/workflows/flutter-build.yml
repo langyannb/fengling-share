@@ -125,27 +125,31 @@ jobs:
             echo "::warning::未配置 KEYSTORE_BASE64，只能出 debug 包"
           fi
 
-      # 依赖已经在 flutter-setup 里取过。
-      - name: 编译 release APK（同签名，可覆盖升级；仅 arm64-v8a）
-        if: steps.keystore.outputs.has_key == 'true'
+      # tag 出正式 release；日常 push/PR 只出 debug（快一倍）。
+      # debug 变体在有密钥时也用发布签名（build.gradle.kts），可与线上包互相覆盖。
+      - name: 编译 APK
+        id: build
         working-directory: flutter_app
         env:
+          IS_TAG: ${{ github.ref_type == 'tag' }}
+          HAS_KEY: ${{ steps.keystore.outputs.has_key }}
           FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: flutter build apk --release --no-pub --target-platform android-arm64
+        run: |
+          # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
+          # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
+          if [ "$IS_TAG" = "true" ] && [ "$HAS_KEY" = "true" ]; then
+            echo "variant=release" >> "$GITHUB_OUTPUT"
+            flutter build apk --release --no-pub --target-platform android-arm64
+          else
+            echo "variant=debug" >> "$GITHUB_OUTPUT"
+            flutter build apk --debug --no-pub --target-platform android-arm64
+          fi
 
       # 原生读取层（SafePrefs）的类型兜底是纯 Kotlin 逻辑，用 JVM 单测跑。
-      # AGP 9 不生成 release 变体的单测任务，只能测 debug；它会自行编译 debug 类。
+      # AGP 9 不生成 release 变体的单测任务，只能测 debug。
       - name: 原生单测（SharedPreferences 类型兜底）
         working-directory: flutter_app/android
         run: ./gradlew :app:testDebugUnitTest --console=plain
-
-      # push 到功能分支只出 release（真机验收用它）；debug 只在 PR/手动/无密钥时出。
-      - name: 编译 debug APK（仅 arm64-v8a）
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || steps.keystore.outputs.has_key != 'true'
-        working-directory: flutter_app
-        # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
-        # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
-        run: flutter build apk --debug --no-pub --target-platform android-arm64
 
       - name: 收集 APK
         run: |
@@ -161,7 +165,7 @@ jobs:
           done
 
       - name: 上传 debug APK
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || steps.keystore.outputs.has_key != 'true'
+        if: steps.build.outputs.variant == 'debug'
         uses: actions/upload-artifact@v4
         with:
           name: fengling-flutter-debug-${{ github.run_number }}-${{ github.sha }}
@@ -171,7 +175,7 @@ jobs:
 
       # release 包体积 ~20MB，真机验收只下这个就够。名字被 release 流水线/文档引用，不要改。
       - name: 上传 release APK（精简）
-        if: steps.keystore.outputs.has_key == 'true'
+        if: steps.build.outputs.variant == 'release'
         uses: actions/upload-artifact@v4
         with:
           name: fengling-flutter-release-${{ github.run_number }}-${{ github.sha }}
