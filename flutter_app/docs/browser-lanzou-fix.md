@@ -1,7 +1,7 @@
 # 内置浏览器 · 蓝奏云链路修复（feat/browser-lanzou）
 
 - 构建：GitHub Actions run `48693853703`（`feat/browser-lanzou`）的
-  `fengling-flutter-release`，本地包 sha256 `16de0838…b645e6`，
+  `fengling-flutter-release`，本地包 sha256 `4dd03a90…a7b5dbed`，
   装机后设备 `base.apk` 的 sha256 与之一致（测完再核对一次，未被商店/其它会话换包）。
 - 设备：华为 SEA-AL00（Android 10，1080×2340@480），登录态 `test`。
 - 复现入口：首页 → `Aevum_Plugin【公益卡密】` → 获取 → 详情页「下载链接」
