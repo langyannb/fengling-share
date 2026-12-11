@@ -6,6 +6,7 @@ on:
     paths:
       - 'flutter_app/**'
       - '.github/workflows/flutter-build.yml'
+      - '.github/actions/flutter-setup/**'
   pull_request:
     paths:
       - 'flutter_app/**'
@@ -15,9 +16,64 @@ concurrency:
   group: flutter-${{ github.ref }}
   cancel-in-progress: true
 
+# 两个 job 并行：质量闸门（analyze/test）不再挡在编译前面，
+# 总时长 = max(quality, build) 而不是两者相加。
 jobs:
+  quality:
+    name: 静态检查与测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 拉取代码
+        uses: actions/checkout@v4
+
+      - name: 环境与依赖
+        uses: ./.github/actions/flutter-setup
+
+      # 首次跑（lock 还没入库）只上传；入库后由下一步校验是否被 pub get 改写。
+      - name: 上传依赖锁（pubspec.lock）
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubspec-lock-${{ github.run_number }}-${{ github.sha }}
+          path: flutter_app/pubspec.lock
+          if-no-files-found: ignore
+          retention-days: 30
+
+      # pubspec.lock 必须入库：用 ^ 版本范围时，没有 lock 每次解析出的依赖可能不同，
+      # 同一个 commit 构建出的包就不可复现（GPL 也要求可重建对应源码）。
+      - name: 校验依赖锁没有漂移
+        run: |
+          set -euo pipefail
+          if git cat-file -e HEAD:flutter_app/pubspec.lock 2>/dev/null; then
+            if ! git diff --quiet -- flutter_app/pubspec.lock; then
+              echo "::error::flutter pub get 改写了已入库的 pubspec.lock：依赖在漂移。"
+              echo "::error::有意升级依赖时，用同一个 Flutter 版本重新生成 lock 并提交；否则收紧 pubspec.yaml 的版本范围。"
+              git --no-pager diff -- flutter_app/pubspec.lock
+              exit 1
+            fi
+            echo "pubspec.lock 与本次解析结果一致"
+          else
+            echo "::warning::pubspec.lock 还没入库；本次生成的文件已作为 artifact 上传，下载后提交。"
+          fi
+
+      # 真闸门：info 只报告不挡（基线里的历史 lint 提示），warning/error 必须挡。
+      - name: 静态检查
+        uses: ./.github/actions/flutter-analyze-gate
+
+      - name: 单元测试
+        working-directory: flutter_app
+        run: flutter test --reporter expanded
+
+      - name: 失败提示
+        if: failure()
+        run: |
+          echo "### Flutter 静态检查/测试失败" >> "$GITHUB_STEP_SUMMARY"
+          echo "查看日志: gh run view ${{ github.run_id }} -R ${{ github.repository }} --log-failed" >> "$GITHUB_STEP_SUMMARY"
+
   build:
-    name: 编译 Flutter debug APK
+    name: 编译 APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -25,18 +81,8 @@ jobs:
       - name: 拉取代码
         uses: actions/checkout@v4
 
-      - name: 配置 JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: 安装 Flutter 3.50.1
-        uses: subosito/flutter-action@v2
-        with:
-          flutter-version: '3.50.1'
-          channel: stable
-          cache: true
+      - name: 环境与依赖
+        uses: ./.github/actions/flutter-setup
 
       - name: 版本快照
         run: |
@@ -51,6 +97,8 @@ jobs:
       - name: Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
 
+      # 平台 37 在镜像里通常没预装，现装一次只要 ~8s；
+      # 系统 SDK 目录 runner 用户不可写，actions/cache 恢复会失败，所以不缓存。
       - name: 安装 Android SDK 平台 37
         run: |
           SDKMANAGER="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
@@ -77,69 +125,27 @@ jobs:
             echo "::warning::未配置 KEYSTORE_BASE64，只能出 debug 包"
           fi
 
-      - name: 取依赖
-        working-directory: flutter_app
-        run: flutter pub get
-
-      # pubspec.lock 必须入库：用 ^ 版本范围时，没有 lock 每次解析出的依赖可能不同，
-      # 同一个 commit 构建出的包就不可复现（GPL 也要求可重建对应源码）。
-      # 首次跑（lock 还没入库）只上传；入库后由下一步校验是否被 pub get 改写。
-      - name: 上传依赖锁（pubspec.lock）
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pubspec-lock-${{ github.run_number }}-${{ github.sha }}
-          path: flutter_app/pubspec.lock
-          if-no-files-found: ignore
-          retention-days: 30
-
-      - name: 校验依赖锁没有漂移
-        run: |
-          set -euo pipefail
-          if git cat-file -e HEAD:flutter_app/pubspec.lock 2>/dev/null; then
-            if ! git diff --quiet -- flutter_app/pubspec.lock; then
-              echo "::error::flutter pub get 改写了已入库的 pubspec.lock：依赖在漂移。"
-              echo "::error::有意升级依赖时，用同一个 Flutter 版本重新生成 lock 并提交；否则收紧 pubspec.yaml 的版本范围。"
-              git --no-pager diff -- flutter_app/pubspec.lock
-              exit 1
-            fi
-            echo "pubspec.lock 与本次解析结果一致"
-          else
-            echo "::warning::pubspec.lock 还没入库；本次生成的文件已作为 artifact 上传，下载后提交。"
-          fi
-
-      # freezed 产物不入库，CI 每次生成；analyze/test/build 都依赖它。
-      - name: 生成代码（freezed）
-        working-directory: flutter_app
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      # 真闸门：info 只报告不挡（基线里的历史 lint 提示），warning/error 必须挡。
-      - name: 静态检查
-        uses: ./.github/actions/flutter-analyze-gate
-
-      - name: 单元测试
-        working-directory: flutter_app
-        run: flutter test --reporter expanded
-
-
-      - name: 编译 debug APK（仅 arm64-v8a）
-        working-directory: flutter_app
-        # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
-        # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
-        run: flutter build apk --debug --target-platform android-arm64
-
-      # 原生读取层（SafePrefs）的类型兜底是纯 Kotlin 逻辑，用 JVM 单测跑；
-      # 放在 flutter build 之后：此时 Flutter 已生成 local.properties 和引擎依赖。
-      - name: 原生单测（SharedPreferences 类型兜底）
-        working-directory: flutter_app/android
-        run: ./gradlew :app:testDebugUnitTest
-
+      # 依赖已经在 flutter-setup 里取过。
       - name: 编译 release APK（同签名，可覆盖升级；仅 arm64-v8a）
         if: steps.keystore.outputs.has_key == 'true'
         working-directory: flutter_app
         env:
           FENGLING_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: flutter build apk --release --target-platform android-arm64
+        run: flutter build apk --release --no-pub --target-platform android-arm64
+
+      # 原生读取层（SafePrefs）的类型兜底是纯 Kotlin 逻辑，用 JVM 单测跑。
+      # AGP 9 不生成 release 变体的单测任务，只能测 debug；它会自行编译 debug 类。
+      - name: 原生单测（SharedPreferences 类型兜底）
+        working-directory: flutter_app/android
+        run: ./gradlew :app:testDebugUnitTest --console=plain
+
+      # push 到功能分支只出 release（真机验收用它）；debug 只在 PR/手动/无密钥时出。
+      - name: 编译 debug APK（仅 arm64-v8a）
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || steps.keystore.outputs.has_key != 'true'
+        working-directory: flutter_app
+        # 真机测试只用 64 位 ARM：单 ABI 构建更快，artifact 也小一大截。
+        # abiFilters 在 android/app/build.gradle.kts；--target-platform 选引擎。
+        run: flutter build apk --debug --no-pub --target-platform android-arm64
 
       - name: 收集 APK
         run: |
@@ -154,16 +160,16 @@ jobs:
             "$BT/apksigner" verify --print-certs "$apk" 2>/dev/null | grep -E 'Signer #1 certificate (DN|SHA-256)' || true
           done
 
-      - name: 上传 APK
+      - name: 上传 debug APK
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || steps.keystore.outputs.has_key != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: fengling-flutter-debug-${{ github.run_number }}-${{ github.sha }}
-          path: artifact/
+          path: artifact/app-debug.apk
           if-no-files-found: error
           retention-days: 30
 
-      # debug 包体积比 release 大好几倍；单独留一份 release（~20MB），
-      # 真机验收只下这个就够。
+      # release 包体积 ~20MB，真机验收只下这个就够。名字被 release 流水线/文档引用，不要改。
       - name: 上传 release APK（精简）
         if: steps.keystore.outputs.has_key == 'true'
         uses: actions/upload-artifact@v4

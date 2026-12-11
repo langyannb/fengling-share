@@ -1,0 +1,56 @@
+name: Flutter 环境与依赖
+description: >-
+  JDK 21 + Flutter SDK + pub 缓存 + build_runner 产物缓存。
+  flutter-build.yml 的 quality 与 build 两个 job 共用，避免两份重复配置漂移。
+inputs:
+  flutter-version:
+    description: Flutter SDK 版本
+    required: false
+    default: '3.50.1'
+
+runs:
+  using: composite
+  steps:
+    - name: 配置 JDK 21
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: 安装 Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: ${{ inputs.flutter-version }}
+        channel: stable
+        cache: true
+
+    # lock 没变就不必再从 pub.dev 拉包。
+    - name: pub 缓存
+      uses: actions/cache@v4
+      with:
+        path: ~/.pub-cache
+        key: pub-${{ runner.os }}-${{ hashFiles('flutter_app/pubspec.lock') }}
+        restore-keys: pub-${{ runner.os }}-
+
+    - name: 取依赖
+      shell: bash
+      working-directory: flutter_app
+      run: flutter pub get
+
+    # freezed 产物不入库，CI 每次生成。key 覆盖全部输入（lock、pubspec、lib 源码、
+    # Flutter 版本），命中即源码未变，可安全跳过生成；未命中再全量跑。
+    # 只存生成出来的源文件：命中后就跳过 build_runner，.dart_tool/build 增量索引用不上。
+    - name: build_runner 产物缓存
+      id: gen
+      uses: actions/cache@v4
+      with:
+        path: |
+          flutter_app/lib/**/*.freezed.dart
+          flutter_app/lib/**/*.g.dart
+        key: br-${{ runner.os }}-${{ inputs.flutter-version }}-${{ hashFiles('flutter_app/pubspec.lock','flutter_app/pubspec.yaml','flutter_app/lib/**/*.dart') }}
+
+    - name: 生成代码（freezed）
+      if: steps.gen.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: flutter_app
+      run: dart run build_runner build --delete-conflicting-outputs
