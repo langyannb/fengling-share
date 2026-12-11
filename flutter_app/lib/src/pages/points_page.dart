@@ -51,9 +51,8 @@ class _PointsPageState extends ConsumerState<PointsPage> {
     if (controller.products.isEmpty && !controller.productsLoading) {
       controller.loadProducts();
     }
-    if (controller.orders.isEmpty && !controller.ordersLoading) {
-      controller.loadOrders();
-    }
+    // 每次进页面都刷新订单：刚创建的 pending 单不能因为缓存里有旧单就被跳过。
+    if (!controller.ordersLoading) controller.loadOrders(refresh: true);
   }
 
   void _banner(
@@ -92,7 +91,13 @@ class _PointsPageState extends ConsumerState<PointsPage> {
       context: context,
       child: prism.AlertDialog(
         title: '选择支付方式',
+        // prism 的 AlertDialog 约定：第一个是取消（放在最下面），
+        // 最后一个是默认动作（填主色）。取消不能当默认动作。
         actions: [
+          prism.TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('取消'),
+          ),
           prism.TextButton(
             onPressed: () => Navigator.of(context).pop('alipay'),
             child: const Text('支付宝'),
@@ -100,10 +105,6 @@ class _PointsPageState extends ConsumerState<PointsPage> {
           prism.TextButton(
             onPressed: () => Navigator.of(context).pop('wxpay'),
             child: const Text('微信'),
-          ),
-          prism.TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
           ),
         ],
         child: Text(
@@ -144,6 +145,9 @@ class _PointsPageState extends ConsumerState<PointsPage> {
       context,
       PaymentWebPage(html: html),
     );
+    if (!mounted) return;
+    // 新建的 pending 订单要立刻出现在「我的订单」，不能等支付轮询。
+    await controller.loadOrders(refresh: true);
     if (!mounted) return;
     await _pollOrder(controller, order.orderNo);
   }
