@@ -91,6 +91,29 @@ class _WebPageState extends ConsumerState<WebPage> {
   /// 内置浏览器的原生通道：WebView 设置 / 历史 / 下载都走它。
   static const _webViewChannel = MethodChannel('fengling/webview');
 
+  /// 诊断脚本：挂 XHR 钩子，再把站点自己的 `file()`（文件夹列表）调一次。
+  /// 只在 `_logDom` 里跑，结果打到 logcat。
+  static const _xhrHookJs = r'''
+(function(){
+  try {
+    if (!window.__flXhr) {
+      window.__flXhr = [];
+      var open = XMLHttpRequest.prototype.open;
+      var send = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function(m,u){ this.__flU = u; return open.apply(this, arguments); };
+      XMLHttpRequest.prototype.send = function(){
+        var x = this;
+        x.addEventListener('loadend', function(){
+          window.__flXhr.push((x.__flU||'?') + ' -> ' + (x.status||'ERR'));
+        });
+        return send.apply(this, arguments);
+      };
+    }
+    if (typeof file === 'function') file();
+  } catch (e) {}
+})()
+''';
+
   /// 主文档多久没画完就当卡住。WebView 卡在重定向链 / 渲染进程挂掉时不会
   /// 报 `onWebResourceError`，没有这个看门狗就只剩一个转不完的圈。
   static const _loadTimeout = Duration(seconds: 25);
@@ -286,8 +309,28 @@ class _WebPageState extends ConsumerState<WebPage> {
       if (blankFromProbe(probe) && !_chrome.failed) {
         _fail('页面是空白的，点「重试」再试一次');
       }
+      await _logXhr();
     } catch (_) {
       // 页面已经跳走或 WebView 没了，不打日志就行。
+    }
+  }
+
+  /// 诊断用：蓝奏云的文件夹列表是页面自己发的 XHR（`filemoreajax.php`）拿的，
+  /// 卡在「努力加载中」就是那条请求没回来。这里挂个钩子把站点自己的 `file()`
+  /// 再调一次，把每条 XHR 的 URL 与状态打到 logcat。
+  Future<void> _logXhr() async {
+    try {
+      await _controller.runJavaScript(_xhrHookJs).timeout(
+        const Duration(seconds: 3),
+      );
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      final result = await _controller
+          .runJavaScriptReturningResult('JSON.stringify(window.__flXhr||[])')
+          .timeout(const Duration(seconds: 3));
+      debugPrint('[FLWebView] xhr=$result');
+    } catch (_) {
+      // 不是蓝奏云那种页面（没有 file()）就算了。
     }
   }
 
