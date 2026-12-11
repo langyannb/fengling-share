@@ -6,6 +6,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -319,11 +321,24 @@ class RealtimeBridge(private val activity: Activity) : MethodChannel.MethodCallH
      * 前台横幅的提示音：直接播系统通知音，不走通知渠道。
      *
      * EMUI 在前台时会把本应用的通知整条吞掉（不显示也不响），前台只能自己出声。
+     * 用 MediaPlayer 而不是 Ringtone：EMUI 上 Ringtone.play() 常常静默失败，
+     * 而且失败时既没异常也没声音，查不出来。
      */
     private fun playAlert() {
         runCatching {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            RingtoneManager.getRingtone(context, uri)?.play()
+            val player = MediaPlayer()
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
+            player.setDataSource(context, uri)
+            player.setOnCompletionListener { it.release() }
+            player.prepare()
+            player.start()
+            Log.i(TAG, "播放提示音: $uri")
         }.onFailure { Log.w(TAG, "播放提示音失败", it) }
     }
 
