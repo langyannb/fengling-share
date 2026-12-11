@@ -144,10 +144,10 @@ jobs:
         run: flutter build apk --release --no-pub --target-platform android-arm64
 
       # 原生读取层（SafePrefs）的类型兜底是纯 Kotlin 逻辑，用 JVM 单测跑。
-      # 有密钥时 release 已编译，测 release 变体可复用产物；否则测 debug 变体兜底。
+      # AGP 9 不生成 release 变体的单测任务，只能测 debug；它会自行编译 debug 类。
       - name: 原生单测（SharedPreferences 类型兜底）
         working-directory: flutter_app/android
-        run: ./gradlew :app:test${{ steps.keystore.outputs.has_key == 'true' && 'Release' || 'Debug' }}UnitTest
+        run: ./gradlew :app:testDebugUnitTest --console=plain
 
       # push 到功能分支只出 release（真机验收用它）；debug 只在 PR/手动/无密钥时出。
       - name: 编译 debug APK（仅 arm64-v8a）
