@@ -8,6 +8,7 @@ import '../auth/require_auth.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../browse/widgets/remote_image.dart';
+import '../config/server_config.dart';
 import '../design/components/app_card.dart';
 import '../design/components/comment_composer.dart';
 import '../design/components/states.dart';
@@ -507,6 +508,7 @@ class _ComposerState extends State<_Composer> {
             valueListenable: _text,
             builder: (context, value, _) => CommentComposer(
               controller: _text,
+              maxLength: ServerConfig.commentMaxLength,
               tooltip: widget.myComment == null ? '发表评论' : '更新评论',
               onSubmit: commentCanSubmit(
                 signedIn: true,

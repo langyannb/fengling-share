@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../api/fengling_api.dart';
 import '../browse/widgets/dialogs.dart' show messageOf;
+import '../config/server_config.dart';
 import '../models/comment.dart';
 import '../network/api_exception.dart';
 import 'comment_store.dart';
@@ -140,7 +141,8 @@ class CommentsController extends ChangeNotifier {
     if (!_signedIn) return '登录后才能发表评论';
     final text = content.trim();
     if (text.isEmpty) return '先写点内容再发表';
-    if (text.length > 1000) return '评论内容不能超过 1000 字';
+    final maxLength = ServerConfig.commentMaxLength;
+    if (text.length > maxLength) return '评论内容不能超过 $maxLength 字';
     if (submitting) return null;
 
     submitting = true;

@@ -4,12 +4,14 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import 'localization.dart';
 import 'auth/auth_gate.dart';
+import 'config/server_config.dart';
 import 'design/components/app_dock.dart';
 import 'legal/privacy_consent.dart';
 import 'pages/message_banner.dart';
 import 'pages/permission_check_page.dart';
 import 'theme/glass.dart';
 import 'theme/theme_controller.dart';
+import 'update/update_gate.dart';
 
 /// 主题根节点：色板、themeMode 与玻璃档位都来自 [ThemeController]；
 /// 玻璃状态与 prism 的 LiquidGlassScope 在根节点给整棵树，页面不自己拼。
@@ -28,7 +30,7 @@ class FenglingApp extends StatelessWidget {
         final mode = controller.glassMode;
         return prism.PrismApp(
           navigatorKey: prism.rootNavigatorKey,
-          title: '风铃分享',
+          title: ServerConfig.displayName,
           locale: const Locale('zh', 'CN'),
           localizationsDelegates: const [AppUiLocalizations.delegate],
           supportedLocales: const [Locale('zh', 'CN')],
@@ -68,9 +70,11 @@ class FenglingApp extends StatelessWidget {
               ),
             );
           },
-          home: PrivacyConsentGate(
-            child: PermissionOnboardingGate(
-              child: AuthGate(controller: controller),
+          home: UpdateGate(
+            child: PrivacyConsentGate(
+              child: PermissionOnboardingGate(
+                child: AuthGate(controller: controller),
+              ),
             ),
           ),
         );

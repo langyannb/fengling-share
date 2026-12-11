@@ -8,6 +8,7 @@ import '../auth/auth_providers.dart';
 import '../auth/auth_validators.dart';
 import '../auth/widgets/auth_ui.dart';
 import '../browse/browse_providers.dart';
+import '../config/server_config.dart';
 import '../theme/tokens.dart';
 import 'forgot_password_page.dart';
 import 'page_bar.dart';
@@ -88,6 +89,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final scheme = prism.Theme.of(context).colorScheme;
     final sessionMessage = ref.watch(authSessionProvider).message;
     final message = _error ?? sessionMessage;
+    final registerEnabled = ServerConfig.config.register.enabled;
     return prism.PrismScaffold(
       bar: const PageBar(title: '登录'),
       body: PageBody(
@@ -96,7 +98,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           children: [
             const SizedBox(height: AppSpacing.lg),
             Text(
-              '风铃分享',
+              ServerConfig.displayName,
               style: prism.AppTextStyle.title1
                   .of(context, emphasized: true)
                   .copyWith(color: scheme.onSurface),
@@ -146,10 +148,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                prism.TextButton(
-                  onPressed: _loading ? null : _openRegister,
-                  child: const Text('注册新账号'),
-                ),
+                if (registerEnabled)
+                  prism.TextButton(
+                    onPressed: _loading ? null : _openRegister,
+                    child: const Text('注册新账号'),
+                  )
+                else
+                  Text(
+                    '注册暂未开放',
+                    style: prism.AppTextStyle.footnote
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 prism.TextButton(
                   onPressed: _loading ? null : _forgotPassword,
                   child: const Text('忘记密码？'),

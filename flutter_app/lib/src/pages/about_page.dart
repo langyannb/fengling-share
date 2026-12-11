@@ -10,6 +10,7 @@ import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/remote_image.dart';
 import '../config/app_info.dart';
 import '../config/legacy_migration.dart';
+import '../config/server_config.dart';
 import '../design/components/settings_group.dart';
 import '../design/components/skeleton_group.dart';
 import '../design/tokens.dart';
@@ -28,8 +29,6 @@ import 'web_page.dart';
 /// 取不到就静态列上游项目，不把整页拖进错误态。
 class AboutPage extends ConsumerWidget {
   const AboutPage({super.key});
-
-  static const repository = 'https://github.com/langyannb/fengling-share';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -88,10 +87,10 @@ class _AboutBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final about = data.about;
+    final links = ServerConfig.config.links;
     final noticeText = _plainText(data.notice.content);
-    // 服务端 website 目前是 link3.cc，在 WebView 里打不开（301 + 错误页），
-    // 主页还没准备好就不留死链；源码与反馈都走 GitHub。
-    final feedback = '${AboutPage.repository}/issues';
+    // 链接只认服务端 config.json 的 links：没配就不显示，别留死链。
+    final feedback = links.feedback;
     final community = <(IconData, String, String)>[
       if (about.qqGroup.trim().isNotEmpty)
         (CupertinoIcons.person_2, 'QQ 群', about.qqGroup.trim()),
@@ -112,21 +111,33 @@ class _AboutBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.section),
         VersionSection(initial: data.version),
         const SizedBox(height: AppSpacing.section),
-        SettingsGroup(
-          title: '链接',
-          children: [
-            SettingsRow(
-              icon: CupertinoIcons.tags,
-              title: '源码仓库',
-              onTap: () => _open(context, AboutPage.repository, '源码仓库'),
-            ),
-            SettingsRow(
-              icon: CupertinoIcons.chat_bubble_text,
-              title: '问题反馈',
-              onTap: () => _open(context, feedback, '问题反馈'),
-            ),
-          ],
-        ),
+        if (links.github.isNotEmpty ||
+            feedback.isNotEmpty ||
+            links.website.isNotEmpty) ...[
+          SettingsGroup(
+            title: '链接',
+            children: [
+              if (links.github.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.tags,
+                  title: '源码仓库',
+                  onTap: () => _open(context, links.github, '源码仓库'),
+                ),
+              if (feedback.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.chat_bubble_text,
+                  title: '问题反馈',
+                  onTap: () => _open(context, feedback, '问题反馈'),
+                ),
+              if (links.website.isNotEmpty)
+                SettingsRow(
+                  icon: CupertinoIcons.globe,
+                  title: '官网',
+                  onTap: () => _open(context, links.website, '官网'),
+                ),
+            ],
+          ),
+        ],
         if (community.isNotEmpty) ...[
           const SizedBox(height: AppSpacing.section),
           SettingsGroup(
@@ -191,7 +202,7 @@ class _AboutBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.section),
         Center(
           child: Text(
-            '风铃分享 Flutter 版 · GPL-3.0',
+            '${ServerConfig.displayName} Flutter 版 · GPL-3.0',
             style: prism.AppTextStyle.caption1
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -241,7 +252,7 @@ class _AboutHero extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         Text(
-          '风铃分享',
+          ServerConfig.displayName,
           style: prism.AppTextStyle.title2
               .of(context, emphasized: true)
               .copyWith(color: scheme.onSurface),

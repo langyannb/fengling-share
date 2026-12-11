@@ -101,16 +101,18 @@ void main() {
     expect(ServerConfig.config.apiBase, 'http://cache.local:1');
   });
 
-  test('非法配置整份拒绝，保留缓存', () async {
+  test('坏 api_base 退回当前地址，其余字段仍生效', () async {
     await withCache();
     final cases = <Map<String, Object?>>[
       {'api_base': 'ftp://x'},
       {'api_base': ''},
-      {'api_base': 'http://new.local:2', 'min_app_version': 'x.y'},
     ];
     for (final body in cases) {
       final client = MockClient(
-        (_) async => http.Response(jsonEncode(body), 200),
+        (_) async => http.Response(
+          jsonEncode({...body, 'min_app_version': '1.0.0'}),
+          200,
+        ),
       );
       await ServerConfig.refresh(client: client);
       expect(
@@ -118,6 +120,7 @@ void main() {
         'http://cache.local:1',
         reason: '$body',
       );
+      expect(ServerConfig.config.minAppVersion, '1.0.0', reason: '$body');
     }
   });
 
@@ -179,20 +182,48 @@ void main() {
     expect(ServerConfig.takeNotice(), isNull);
   });
 
-  test('版本字段解析：合法格式通过，非法格式抛错', () {
+  test('版本字段解析：合法格式保留，非法格式忽略', () {
     final config = AppConfig.fromJson(<String, Object?>{
       'api_base': 'https://example.com',
       'min_app_version': '1.2.3-beta.1',
     });
     expect(config.minAppVersion, '1.2.3-beta.1');
 
-    expect(
-      () => AppConfig.fromJson(<String, Object?>{
-        'api_base': 'https://example.com',
-        'min_app_version': 'v1.2',
-      }),
-      throwsFormatException,
-    );
+    final invalid = AppConfig.fromJson(<String, Object?>{
+      'api_base': 'https://example.com',
+      'min_app_version': 'v1.2',
+    });
+    expect(invalid.minAppVersion, isNull);
+  });
+
+  test('解析 register/feature/upload/links，缺失字段用默认', () {
+    final config = AppConfig.fromJson(<String, Object?>{
+      'api_base': 'http://43.248.184.131:9845/api.php',
+      'site_name': '风铃分享库',
+      'register': {'enabled': false, 'require_email': false},
+      'feature': {'comments_enabled': false},
+      'upload': {'image_max_mb': 5, 'video_max_mb': 60},
+      'links': {
+        'github': 'https://github.com/x/y',
+        'feedback': '',
+        'app_name': '风铃',
+      },
+    });
+
+    expect(config.apiBase, 'http://43.248.184.131:9845');
+    expect(config.siteName, '风铃分享库');
+    expect(config.register.enabled, isFalse);
+    expect(config.register.requireEmail, isFalse);
+    expect(config.register.requireCaptcha, isTrue);
+    expect(config.features.commentsEnabled, isFalse);
+    expect(config.features.videoEnabled, isTrue);
+    expect(config.upload.imageMaxMb, 5);
+    expect(config.upload.videoMaxMb, 60);
+    expect(config.upload.apkMaxMb, 150);
+    expect(config.upload.commentMaxLength, 1000);
+    expect(config.links.github, 'https://github.com/x/y');
+    expect(config.links.feedback, isEmpty);
+    expect(config.links.appName, '风铃');
   });
 
   test('endpoints 从 api_base 推导，https 推成 wss', () {
