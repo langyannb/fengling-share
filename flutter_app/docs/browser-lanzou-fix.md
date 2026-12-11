@@ -1,6 +1,6 @@
 # 内置浏览器 · 蓝奏云链路修复（feat/browser-lanzou）
 
-- 构建：GitHub Actions run `48688798889`（`feat/browser-lanzou`）的
+- 构建：GitHub Actions run `48693853703`（`feat/browser-lanzou`）的
   `fengling-flutter-release`，本地包 sha256 `16de0838…b645e6`，
   装机后设备 `base.apk` 的 sha256 与之一致（测完再核对一次，未被商店/其它会话换包）。
 - 设备：华为 SEA-AL00（Android 10，1080×2340@480），登录态 `test`。
@@ -45,20 +45,47 @@
 | 每次按一次返回 | 3 次都直接退回详情页（不是白屏、不是两次才退） | `k1-back.png`、`k2-back.png`、`k3-back.png` |
 | 页内一层层退 | `/b00oe0epla` → `/b00oe0ep2b` → 入口 → 退出，一次一层 | `b1.png`、`b2.png`、`b3.png` |
 | 点下载 | 「已加入下载中心」，下载中心出现条目（DownloadManager `SUCCESS`，10.9 KB） | `/tmp/opencode/k4-center.png` |
+| 顶栏「用系统浏览器打开」 | 图标在顶栏第三个；点开是确认框（域名 + 复制链接 / 打开 / 取消） | `/tmp/opencode/n1-entry.png`、`/tmp/opencode/n2-extdialog.png` |
 
-## 仍未解决（站点侧，非 App 可修）
+## 这一轮按顺序试过的（每步只改一处）
+
+| # | 尝试 | 结果 |
+| --- | --- | --- |
+| 1 | UA 去掉 WebView 独有的 `Build/…`（`browserUserAgentOf`），对齐手机 Chrome | ❌ 文件列表仍不出来 |
+| 2 | 原生 `CookieManager.setAcceptCookie(true)` + `setAcceptThirdPartyCookies(webView, true)` | ❌ 无变化 |
+| 3 | `X-Requested-With` / 同源 `Referer` | 不需要补：jQuery 1.2.6 的 `$.ajax` 本来就会带 `X-Requested-With`，Referer 由 WebView 自动带；没有加通用劫持 |
+| 4 | `window.open` / `target=_blank`：原生 `setSupportMultipleWindows(false)`，新窗口落回当前 WebView | ❌ 无变化（页面本身也没走 window.open） |
+| 5 | 顶栏加「用系统浏览器打开」出口 | ✅ 保留（见下） |
+
+另外排除了两个猜测：
+
+- **定时器**：注入 `setTimeout(...,120)` 后 2 秒读回 `window.__flT=1`，WebView 的定时器是正常跑的，
+  不是「jQuery 的 `setTimeout(13)` 回调被冻住」。
+- **布局/渲染**：`dom=[157,621,607,11513]`（正文 157 字、文档高度 = 视口高度、HTML 1.1 万字节），
+  页面是画出来了的，只是文件列表那一段始终是站点自己的「努力加载中…」。
+
+## 仍未解决（站点在 WebView 内拒绝）
 
 蓝奏云**文件夹里的文件列表**是页面自己的 jQuery 1.2.6 XHR
 （`POST /filemoreajax.php`）拉的。同一条请求：
 
 - Chrome（同机同网）能拿到 `zt:1` 并渲染文件列表；
-- 内置 WebView 里第一次请求**一直不返回**（页面停在站点自己的「努力加载中…」），
-  手动重放同一条请求返回 `{"zt":4,"info":"请刷新，重试0"}`（token 已被消费/过期）。
+- 内置 WebView 里第一次请求**一直不返回**，手动重放同一条请求返回
+  `{"zt":4,"info":"请刷新，重试0"}`（token 已被消费/过期），
+  重放时的 `success` 回调也没有被执行（加载条一直是「努力加载中」）。
 
-用日志验证过：`attach id=1 ok`（原生设置已生效）、`dom=[157,621,607,11513]`
-（DOM 有内容、视口高度正常，不是布局塌陷）。换 UA（去掉 `Build/`）与去掉所有
-自定义 WebView 设置都不改变该行为，因此不是 App 的设置问题。
-站点自己给了「请刷新，重试0」，但刷新重放仍拿不到 `zt:1`。
+上面的 1–4 全部无效，且定时器正常，说明不是 UA / cookie / 请求头 / window.open / 定时器，
+而是站点对 WebView 客户端的响应行为。App 侧能做的都做了，所以保留第 5 步的出口。
+
+## 出口：用系统浏览器打开
+
+顶栏第三个图标（方块 + 箭头）就是「用系统浏览器打开」：弹出确认框（显示域名，
+可「复制链接」），点「打开」交给系统浏览器，同一链接在 Chrome 里文件列表正常。
+
+- 按钮：`/tmp/opencode/n1-entry.png`
+- 确认框：`/tmp/opencode/n2-extdialog.png`
+- Chrome 里同一页的文件列表：`/tmp/opencode/w01-chrome.png`
 
 影响：能进蓝奏云的文件夹页、能一层层返回、能下载「下载此页」；
-但**点进含文件的子文件夹时列表可能一直空着**，需要在 Chrome 里打开同一链接下载。
+但**点进含文件的子文件夹时列表可能一直空着**，这时用顶栏的「用系统浏览器打开」
+或地址栏面板里的「系统浏览器」。
