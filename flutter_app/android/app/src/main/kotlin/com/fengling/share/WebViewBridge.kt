@@ -2,10 +2,8 @@ package com.fengling.share
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.os.Build
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
-import android.webkit.WebSettings
 import android.webkit.WebView
 import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
@@ -95,27 +93,10 @@ class WebViewBridge(private val activity: Activity, private val engine: FlutterE
         val settings = view.settings
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
-        // 这两行是白屏的根因，见类注释第 1 条。
+        // 只留这两行：WebView 在 0 尺寸下加载时 html/body 的百分比高度会算成 0
+        // （DOM 有内容却整页空白）。其余全用 webview_flutter / WebView 的默认值。
         settings.loadWithOverviewMode = false
         settings.useWideViewPort = true
-        settings.cacheMode = WebSettings.LOAD_DEFAULT
-        settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-        settings.mediaPlaybackRequiresUserGesture = false
-        settings.allowFileAccess = true
-        settings.allowContentAccess = true
-        // window.open 落到当前 WebView。插件默认开多窗口，但没有实现
-        // onCreateWindow，新窗口请求会被直接丢掉——蓝奏云的下载按钮就是这种。
-        settings.setSupportMultipleWindows(false)
-        settings.javaScriptCanOpenWindowsAutomatically = false
-        // ColorOS 等系统深色模式会强制 WebView 反色，深色底页面会「内容全看不见」。
-        // setAlgorithmicDarkeningAllowed 是 API 33 才有的方法，低版本调了会崩。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            settings.setAlgorithmicDarkeningAllowed(false)
-        }
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            setAcceptThirdPartyCookies(view, true)
-        }
         view.setDownloadListener(
             DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
                 if (!url.startsWith("http")) return@DownloadListener
