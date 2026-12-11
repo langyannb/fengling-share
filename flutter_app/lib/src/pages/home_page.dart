@@ -205,11 +205,18 @@ class _HomePageState extends ConsumerState<HomePage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
               child: apps.isEmpty
-                  ? SizedBox(
-                      height: 260,
-                      child: EmptyState(
-                        label: _emptyLabel,
-                        description: '管理员上架后会出现在这里，下拉可以刷新。',
+                  // 空态在 260 的框里居中，框本身贴着内容流；不给底栏留出
+                  // 高度，短屏上这段文字会落在玻璃底栏下面。
+                  ? Padding(
+                      padding: EdgeInsets.only(
+                        bottom: AppDock.insetOf(context),
+                      ),
+                      child: SizedBox(
+                        height: 260,
+                        child: EmptyState(
+                          label: _emptyLabel,
+                          description: '管理员上架后会出现在这里，下拉可以刷新。',
+                        ),
                       ),
                     )
                   : Column(

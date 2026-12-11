@@ -84,10 +84,12 @@ class SettingsRow extends StatelessWidget {
                 children: [
                   if (value != null)
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 168),
+                      // prism 的 ListRow 把 trailing 限高 56dp，两行正文
+                      // （~48dp）还放得下；168 太窄，邮箱/时间会被截。
+                      constraints: const BoxConstraints(maxWidth: 200),
                       child: Text(
                         value,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end,
                         style: prism.AppTextStyle.body
