@@ -276,16 +276,16 @@ class _WebPageState extends ConsumerState<WebPage> {
 
   /// 诊断用：白屏时从 logcat 一眼看出是「文档本身空的」还是「DOM 有内容但高度塌了」。
   /// 打印 [正文长度, 文档高度, 视口高度, HTML 长度]，url 跟着看是哪一页。
+  /// 真空白（正文 0 字、HTML 也是空壳）就直接给错误态 + 重试，别留一片白屏。
   Future<void> _logDom(String url) async {
     try {
       final probe = await _controller
-          .runJavaScriptReturningResult(
-            'document.body?[document.body.innerText.length,'
-            'document.documentElement.scrollHeight,window.innerHeight,'
-            'document.body.innerHTML.length]:[-1,-1,-1,-1]',
-          )
+          .runJavaScriptReturningResult(blankProbe)
           .timeout(const Duration(seconds: 3));
       debugPrint('[FLWebView] dom=$probe url=$url');
+      if (blankFromProbe(probe) && !_chrome.failed) {
+        _fail('页面是空白的，点「重试」再试一次');
+      }
     } catch (_) {
       // 页面已经跳走或 WebView 没了，不打日志就行。
     }
@@ -700,13 +700,31 @@ class _WebPageState extends ConsumerState<WebPage> {
       }
       if (!mounted) return;
       if (backActionOf(canGoBack: canGoBack, failed: _chrome.failed) ==
-          BrowserBackAction.goBackInPage) {
-        await _controller.goBack();
+          BrowserBackAction.closeBrowser) {
+        Navigator.of(context).pop();
         return;
       }
-      Navigator.of(context).pop();
+      final before = await _currentUrl();
+      await _controller.goBack();
+      // 退到的还是同一页：历史里那一层只是 http→https / 302 跳板，等于没退。
+      // 蓝奏云点广告和文件夹都会压一层跳板，用户看到的就是「返回一次没反应」。
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+      if (!mounted) return;
+      if (before != null && await _currentUrl() == before) {
+        Navigator.of(context).pop();
+      }
     } finally {
       _handlingBack = false;
+    }
+  }
+
+  Future<String?> _currentUrl() async {
+    try {
+      return await _controller.currentUrl().timeout(
+        const Duration(milliseconds: 800),
+      );
+    } catch (_) {
+      return null;
     }
   }
 

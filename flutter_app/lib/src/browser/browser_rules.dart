@@ -452,6 +452,26 @@ class BrowserChrome {
 const scrollableProbe =
     'document.documentElement.scrollHeight > window.innerHeight + 1';
 
+/// 空白页探针：`[正文长度, 文档高度, 视口高度, HTML 长度]`。
+const blankProbe =
+    'document.body?[document.body.innerText.length,'
+    'document.documentElement.scrollHeight,window.innerHeight,'
+    'document.body.innerHTML.length]:[-1,-1,-1,-1]';
+
+/// 探针结果是不是「空白页」：正文一个字都没有，HTML 也短得像空壳。
+///
+/// 布局塌陷不是这个形状（DOM 有内容、正文非空，只是高度 0），所以这里只认
+/// 真空白：站点返回了空文档，或者页面脚本没跑起来。调用方据此给「重试」，
+/// 别让用户对着白屏干等。
+bool blankFromProbe(Object? raw) {
+  final numbers = RegExp(r'-?\d+')
+      .allMatches(raw?.toString() ?? '')
+      .map((match) => int.tryParse(match.group(0)!) ?? 0)
+      .toList();
+  if (numbers.length < 4) return false;
+  return numbers[0] <= 0 && numbers[3] < 2000;
+}
+
 /// 探测结果各平台回 bool / 'true' / 1，统一成 bool。
 bool scrollableFromProbe(Object? raw) {
   if (raw is bool) return raw;
