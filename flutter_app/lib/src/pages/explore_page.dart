@@ -269,18 +269,21 @@ class ExplorePageState extends ConsumerState<ExplorePage>
             ),
           ),
           Expanded(
-            child: FadeTransition(
-              opacity: _enterFade,
-              child: SlideTransition(
-                position: _enterSlide,
-                child: Row(
+            child: Builder(
+              builder: (context) {
+                final content = Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _rail(categories),
                     Expanded(child: _pane(categories, apps)),
                   ],
-                ),
-              ),
+                );
+                if (disableAnimationsOf(context)) return content;
+                return FadeTransition(
+                  opacity: _enterFade,
+                  child: SlideTransition(position: _enterSlide, child: content),
+                );
+              },
             ),
           ),
         ],
@@ -861,6 +864,10 @@ class _FadeSliverState extends State<_FadeSliver>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SliverFadeTransition(opacity: _opacity, sliver: widget.sliver);
+  Widget build(BuildContext context) => SliverFadeTransition(
+    opacity: disableAnimationsOf(context)
+        ? const AlwaysStoppedAnimation<double>(1)
+        : _opacity,
+    sliver: widget.sliver,
+  );
 }
