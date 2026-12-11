@@ -17,7 +17,9 @@ import '../browse/widgets/remote_image.dart';
 import '../design/components/app_dock.dart';
 import '../design/components/settings_group.dart';
 import '../design/components/unread_badge.dart';
+import '../design/motion/format_count.dart';
 import '../models/user.dart';
+import '../points/points_providers.dart';
 import '../social/social_providers.dart';
 import '../theme/theme_controller.dart';
 import '../theme/tokens.dart';
@@ -26,6 +28,7 @@ import 'edit_profile_page.dart';
 import 'lottery_page.dart';
 import 'notifications_page.dart';
 import 'page_bar.dart';
+import 'points_page.dart';
 import 'settings_page.dart';
 
 /// 「我的」tab：头像、昵称、简介、标签、邮箱与验证状态；头像可上传，资料可编辑。
@@ -90,6 +93,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final scheme = prism.Theme.of(context).colorScheme;
     final user = ref.watch(authSessionProvider).user;
     final notificationUnread = ref.watch(notificationsProvider).unread;
+    final pointsBalance = ref.watch(pointsProvider).summary?.balance;
     if (user == null) return _GuestProfile(onSettings: _openSettings);
     return PageBody(
       child: ListView(
@@ -126,6 +130,14 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           SettingsGroup(
             title: '常用',
             children: [
+              SettingsRow(
+                icon: CupertinoIcons.star_fill,
+                title: '积分',
+                value: pointsBalance == null
+                    ? '查看'
+                    : '${formatCount(pointsBalance)} 分',
+                onTap: () => openPointsPage(context, ref),
+              ),
               SettingsRow(
                 icon: CupertinoIcons.arrow_down_circle,
                 title: '下载中心',
@@ -286,6 +298,18 @@ class _GuestProfile extends ConsumerWidget {
               onPressed: onSettings,
             ),
           ),
+          SettingsGroup(
+            title: '常用',
+            children: [
+              SettingsRow(
+                icon: CupertinoIcons.star_fill,
+                title: '积分',
+                value: '登录后查看',
+                onTap: () => openPointsPage(context, ref),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           const SettingsGroup(
             title: '登录后可以',
             children: [

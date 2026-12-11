@@ -415,7 +415,9 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
           for (final prize in prizes)
             prism.DecorationListItem(
               title: Text(prize.name),
-              subtitle: Text('剩余 ${prize.left < 0 ? 0 : prize.left} 份'),
+              subtitle: info.showStock == 0
+                  ? null
+                  : Text('剩余 ${prize.left < 0 ? 0 : prize.left} 份'),
               trailing: Text(lotteryPrizeChance(prize.weight, total)),
             ),
         ]),

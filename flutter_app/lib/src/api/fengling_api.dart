@@ -12,6 +12,7 @@ import '../models/lottery.dart';
 import '../models/notification.dart';
 import '../models/parsers.dart';
 import '../models/pm.dart';
+import '../models/points.dart';
 import '../models/social.dart';
 import '../models/user.dart';
 import '../models/version_info.dart';
@@ -563,6 +564,89 @@ class FenglingApi {
         parseLotteryRecordPage,
         params: {'page': page, 'page_size': pageSize},
       );
+
+  // ---------------- 积分中心（REST /api/points） ----------------
+
+  /// 当前余额、今日积分、签到状态与连续天数。
+  Future<PointsSummary> pointsSummary() async {
+    final data = await _client.getPath('/api/points');
+    return parsePointsSummary(_pointsMap(data));
+  }
+
+  /// 签到；重复签到由服务端返回 code=1「今天已经签到过了」。
+  Future<PointsCheckin> pointsCheckin() async {
+    final data = await _client.postPath('/api/points/checkin');
+    return parsePointsCheckin(_pointsMap(data));
+  }
+
+  /// 积分明细分页（`page` / `pageSize`）。
+  Future<PointsLogPage> pointsLogs({int page = 1, int pageSize = 20}) async {
+    final data = await _client.getPath(
+      '/api/points/logs',
+      query: {'page': page, 'pageSize': pageSize},
+    );
+    return parsePointsLogPage(_pointsMap(data));
+  }
+
+  /// 积分商品（兑换次数 / 充值包）。
+  Future<List<PointsProduct>> pointsProducts() async {
+    final data = await _client.getPath('/api/products');
+    return parsePointsProducts(_pointsMap(data));
+  }
+
+  /// 兑换抽奖次数；积分不足由服务端返回 code=1。
+  Future<void> pointsExchange(int productId) => _client.postPath(
+    '/api/exchange',
+    body: {'product_id': productId},
+  );
+
+  /// 创建充值订单，返回服务端签好的支付表单参数。
+  Future<PayOrder> pointsCreateOrder({
+    int? productId,
+    int? amountCents,
+    required String payType,
+  }) async {
+    final data = await _client.postPath(
+      '/api/orders',
+      body: {
+        if (productId != null) 'product_id': productId,
+        if (amountCents != null) 'amount_cents': amountCents,
+        'pay_type': payType,
+      },
+    );
+    return parsePayOrder(_pointsMap(data));
+  }
+
+  /// 订单状态：pending / paid。
+  Future<PointsOrder> pointsOrder(String orderNo) async {
+    final data = await _client.getPath(
+      '/api/orders/${Uri.encodeComponent(orderNo)}',
+    );
+    return parsePointsOrder(_pointsMap(data));
+  }
+
+  /// 我的订单分页。
+  Future<PointsOrderPage> pointsOrders({
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final data = await _client.getPath(
+      '/api/orders',
+      query: {'page': page, 'pageSize': pageSize},
+    );
+    return parsePointsOrderPage(_pointsMap(data));
+  }
+
+  Map<String, dynamic> _pointsMap(Object? data) {
+    final map = JsonConvert.asMap(data);
+    if (map == null) {
+      throw const ApiException(
+        kind: ApiErrorKind.malformed,
+        message: '积分响应不是对象',
+      );
+    }
+    return map;
+  }
 
   Map<String, Object?> _updateParams({
     String? nickname,
