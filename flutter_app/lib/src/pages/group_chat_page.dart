@@ -14,6 +14,7 @@ import 'package:video_player/video_player.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
+import '../design/components/message_composer.dart';
 import '../design/components/states.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
@@ -710,48 +711,25 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
                     onImage: _pickImage,
                     onVideo: _pickVideo,
                   ),
-                  Expanded(child: _inputPill(context, scheme)),
+                  Expanded(
+                    child: ComposerField(
+                      controller: _input,
+                      focusNode: _inputFocus,
+                      maxLines: 6,
+                      hintText: '消息',
+                    ),
+                  ),
                   const SizedBox(width: AppSpacing.xs),
-                  _SendButton(controller: _input, onSend: _sendText),
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _input,
+                    builder: (context, value, _) => ComposerSendButton(
+                      onPressed: value.text.trim().isEmpty ? null : _sendText,
+                    ),
+                  ),
                 ],
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  /// 圆角输入区：多行自适应（1~6 行），超出后在框内滚动。
-  Widget _inputPill(BuildContext context, prism.ColorScheme scheme) {
-    return prism.Surface(
-      color: scheme.surface,
-      shape: prism.AppShape.full,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs + 1,
-        ),
-        child: prism.TextField(
-          controller: _input,
-          focusNode: _inputFocus,
-          minLines: 1,
-          maxLines: 6,
-          maxLength: 500,
-          // 移动端回车换行，不发送；发送只走右边那颗按钮。
-          keyboardType: TextInputType.multiline,
-          textInputAction: TextInputAction.newline,
-          style: prism.AppTextStyle.callout
-              .of(context)
-              .copyWith(color: scheme.onSurface),
-          decoration: const prism.InputDecoration(
-            hintText: '消息',
-            counterText: '',
-            isDense: true,
-            filled: false,
-            border: prism.NoInputBorder(),
-            contentPadding: EdgeInsets.zero,
-          ),
         ),
       ),
     );
@@ -784,29 +762,6 @@ class _AttachButton extends StatelessWidget {
           prism.PopupMenuItem(label: '视频', onPressed: onVideo),
         ],
       ),
-    );
-  }
-}
-
-/// 发送键：有内容才点亮（Telegram 的圆形箭头），点完保持焦点。
-class _SendButton extends StatelessWidget {
-  const _SendButton({required this.controller, required this.onSend});
-
-  final TextEditingController controller;
-  final VoidCallback onSend;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: controller,
-      builder: (context, value, _) {
-        final ready = value.text.trim().isNotEmpty;
-        return prism.IconButton.filled(
-          onPressed: ready ? onSend : null,
-          icon: const Icon(CupertinoIcons.paperplane_fill, size: 18),
-          tooltip: '发送',
-        );
-      },
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
+import '../design/components/message_composer.dart';
 import '../design/components/states.dart';
 import '../models/pm.dart';
 import '../realtime/realtime_providers.dart';
@@ -220,43 +221,36 @@ class _PmChatPageState extends ConsumerState<PmChatPage> {
     final scheme = prism.Theme.of(context).colorScheme;
     return SafeArea(
       top: false,
-      child: Container(
+      child: ColoredBox(
         color: scheme.surfaceContainerHigh,
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.sm,
-          AppSpacing.xs,
-          AppSpacing.sm,
-          AppSpacing.xs,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            prism.IconButton(
-              onPressed: _picking ? null : _pickImage,
-              icon: const Icon(CupertinoIcons.photo, size: 22),
-              tooltip: '发送图片',
-            ),
-            Expanded(
-              child: prism.TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 4,
-                maxLength: 500,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => _sendText(),
-                decoration: const prism.InputDecoration(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            AppSpacing.xs,
+            AppSpacing.sm,
+            AppSpacing.xs,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              prism.IconButton(
+                onPressed: _picking ? null : _pickImage,
+                icon: const Icon(CupertinoIcons.photo, size: 22),
+                tooltip: '发送图片',
+              ),
+              Expanded(
+                child: ComposerField(
+                  controller: _input,
+                  maxLines: 4,
                   hintText: '发消息…',
-                  counterText: '',
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _sendText(),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            prism.TonalButton(
-              label: '发送',
-              size: prism.TonalButtonSize.bar,
-              onPressed: _sendText,
-            ),
-          ],
+              const SizedBox(width: AppSpacing.xs),
+              ComposerSendButton(onPressed: _sendText),
+            ],
+          ),
         ),
       ),
     );

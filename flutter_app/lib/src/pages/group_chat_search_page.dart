@@ -3,11 +3,11 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../design/components/app_card.dart';
 import '../design/components/content_list_row.dart';
+import '../design/components/prism_search.dart';
 import '../design/components/states.dart';
 import '../models/social.dart';
 import '../social/group_rules.dart';
 import '../theme/tokens.dart';
-import 'page_bar.dart';
 
 /// 查找聊天记录：服务端没有消息搜索接口，只搜客户端已加载的消息。
 ///
@@ -44,50 +44,34 @@ class _GroupChatSearchPageState extends State<GroupChatSearchPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    return prism.PrismScaffold(
-      bar: PageBar(
-        title: widget.groupName.isEmpty
-            ? '查找聊天记录'
-            : '${widget.groupName} · 聊天记录',
-        leading: PageBar.back(context),
-      ),
-      body: PageBody(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                AppSpacing.xs,
-                AppSpacing.page,
-                AppSpacing.xs,
-              ),
-              child: prism.SearchField(
-                controller: _query,
-                autofocus: true,
-                hintText: '搜索聊天记录',
-                onChanged: (value) => setState(() => _keyword = value),
+    return PrismSearchScaffold(
+      controller: _query,
+      autofocus: true,
+      hintText: '搜索聊天记录',
+      onChanged: (value) => setState(() => _keyword = value),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              0,
+              AppSpacing.page,
+              AppSpacing.sm,
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                widget.groupName.isEmpty
+                    ? '只搜索已加载的 ${widget.messages.length} 条消息'
+                    : '在「${widget.groupName}」里只搜索已加载的 ${widget.messages.length} 条消息',
+                style: prism.AppTextStyle.caption2
+                    .of(context)
+                    .copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                0,
-                AppSpacing.page,
-                AppSpacing.sm,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  '只搜索已加载的 ${widget.messages.length} 条消息',
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ),
-            ),
-            Expanded(child: _body(context)),
-          ],
-        ),
+          ),
+          Expanded(child: _body(context)),
+        ],
       ),
     );
   }

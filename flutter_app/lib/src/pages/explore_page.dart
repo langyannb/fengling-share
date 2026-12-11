@@ -14,6 +14,7 @@ import '../browse/widgets/app_card.dart' show StoreAppRow;
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart' as design;
+import '../design/components/prism_search.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/app_item.dart';
@@ -240,7 +241,7 @@ class ExplorePageState extends ConsumerState<ExplorePage> {
               AppSpacing.page,
               AppSpacing.xs,
             ),
-            child: prism.SearchField(
+            child: PrismSearchField(
               controller: _search,
               focusNode: _focus,
               hintText: '搜索软件',

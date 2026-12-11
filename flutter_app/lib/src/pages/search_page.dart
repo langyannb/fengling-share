@@ -11,6 +11,7 @@ import '../browse/search_history.dart';
 import '../browse/widgets/app_card.dart' show StoreAppRow;
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
+import '../design/components/prism_search.dart';
 import '../design/components/states.dart';
 import '../design/motion/cross_fade_async.dart';
 import '../models/app_item.dart';
@@ -18,7 +19,6 @@ import '../models/category.dart';
 import '../nav/detail_route.dart';
 import '../realtime/realtime_providers.dart' show sharedPreferencesProvider;
 import '../theme/tokens.dart';
-import 'page_bar.dart';
 
 /// 全局搜索页：自己的输入框（进来就聚焦）、最近搜索、结果列表与空态。
 ///
@@ -119,19 +119,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    return prism.PrismScaffold(
-      bar: PageBar(
-        leading: PageBar.back(context),
-        titleWidget: prism.SearchField(
-          controller: _controller,
-          focusNode: _focus,
-          autofocus: true,
-          hintText: '搜索软件',
-          onChanged: _updateKeyword,
-          onSubmitted: _submit,
-        ),
-      ),
-      body: PageBody(child: _body()),
+    return PrismSearchScaffold(
+      controller: _controller,
+      focusNode: _focus,
+      autofocus: true,
+      hintText: '搜索软件',
+      onChanged: _updateKeyword,
+      onSubmitted: _submit,
+      body: _body(),
     );
   }
 
