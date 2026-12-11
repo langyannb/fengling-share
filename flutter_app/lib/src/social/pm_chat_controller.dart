@@ -11,6 +11,7 @@ import '../realtime/ws_connection.dart';
 import '../realtime/ws_errors.dart';
 import '../realtime/ws_protocol.dart';
 import 'chat_store.dart';
+import 'group_rules.dart';
 
 /// 单个私聊会话的状态机：分页、乐观发送、撤回、WS 插入、已读上报。
 ///
@@ -137,7 +138,7 @@ class PmChatController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> sendText(String text) async {
+  Future<void> sendText(String text, {SocialMessage? quote}) async {
     final content = text.trim();
     if (content.isEmpty || (_convId == 0 && peer.id <= 0)) return;
     final pending = store.addPending(
@@ -147,12 +148,15 @@ class PmChatController extends ChangeNotifier {
       avatar: myAvatar,
       content: content,
       createdAt: _nowText(),
+      quoteId: quote?.id ?? 0,
+      quoteNickname: quote?.nickname ?? '',
+      quoteContent: quote?.preview ?? '',
     );
     _notify();
     await _deliver(pending);
   }
 
-  Future<void> sendImage(File file) async {
+  Future<void> sendImage(File file, {SocialMessage? quote}) async {
     if (_convId == 0 && peer.id <= 0) return;
     final pending = store.addPending(
       clientMsgId: newClientMsgId('p'),
@@ -161,6 +165,9 @@ class PmChatController extends ChangeNotifier {
       avatar: myAvatar,
       localImagePath: file.path,
       createdAt: _nowText(),
+      quoteId: quote?.id ?? 0,
+      quoteNickname: quote?.nickname ?? '',
+      quoteContent: quote?.preview ?? '',
     );
     _notify();
     if (file.lengthSync() > 10 * 1024 * 1024) {
@@ -170,6 +177,33 @@ class PmChatController extends ChangeNotifier {
     await _uploadThenDeliver(pending, file);
   }
 
+  /// 发视频：上传拿地址后走 WS；开关/大小/时长由服务端校验，失败留在气泡上重试。
+  Future<void> sendVideo(
+    File file, {
+    int durationSeconds = 0,
+    SocialMessage? quote,
+  }) async {
+    if (_convId == 0 && peer.id <= 0) return;
+    final pending = store.addPending(
+      clientMsgId: newClientMsgId('p'),
+      userId: myId,
+      nickname: myNickname,
+      avatar: myAvatar,
+      localVideoPath: file.path,
+      createdAt: _nowText(),
+      quoteId: quote?.id ?? 0,
+      quoteNickname: quote?.nickname ?? '',
+      quoteContent: quote?.preview ?? '',
+    );
+    _notify();
+    final tooLong = videoDurationError(durationSeconds);
+    if (tooLong != null) {
+      if (store.markFailed(pending.clientMsgId, tooLong)) _notify();
+      return;
+    }
+    await _uploadThenDeliverVideo(pending, file);
+  }
+
   Future<void> retry(String clientMsgId) async {
     final pending = store.pendingOf(clientMsgId);
     if (pending == null || pending.status != SendStatus.failed) return;
@@ -177,6 +211,10 @@ class PmChatController extends ChangeNotifier {
     _notify();
     if (pending.isImage && pending.image.isEmpty) {
       await _uploadThenDeliver(pending, File(pending.localImagePath));
+      return;
+    }
+    if (pending.isVideo && pending.video.isEmpty) {
+      await _uploadThenDeliverVideo(pending, File(pending.localVideoPath));
       return;
     }
     await _deliver(pending);
@@ -208,6 +246,27 @@ class PmChatController extends ChangeNotifier {
     }
   }
 
+  Future<void> _uploadThenDeliverVideo(
+    PendingMessage pending,
+    File file,
+  ) async {
+    try {
+      final uploaded = await api.socialVideoUpload(file);
+      final next = pending.copyWith(
+        video: uploaded.url,
+        videoW: uploaded.width,
+        videoH: uploaded.height,
+        videoDuration: uploaded.duration,
+        videoSize: uploaded.size,
+      );
+      if (!store.updatePending(next)) return;
+      _notify();
+      await _deliver(next);
+    } catch (error) {
+      if (store.markFailed(pending.clientMsgId, _messageOf(error))) _notify();
+    }
+  }
+
   Future<void> _deliver(PendingMessage pending) async {
     try {
       final ack = await _send(
@@ -219,6 +278,13 @@ class PmChatController extends ChangeNotifier {
           image: pending.image,
           imageW: pending.imageW,
           imageH: pending.imageH,
+          video: pending.video,
+          videoW: pending.videoW,
+          videoH: pending.videoH,
+          videoDuration: pending.videoDuration,
+          videoSize: pending.videoSize,
+          msgType: pending.isVideo ? 'video' : '',
+          quoteId: pending.quoteId,
         ),
       );
       if (ack.id <= 0) {

@@ -272,31 +272,32 @@ class _SearchEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    return design.AppCard(
-      padding: EdgeInsets.zero,
-      radius: AppRadii.pill,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
-        ),
-        child: Row(
-          children: [
-            GlyphIcon(Glyphs.search, size: 18, color: scheme.onSurfaceVariant),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Text(
-                '搜索软件',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: prism.AppTextStyle.subheadline
-                    .of(context)
-                    .copyWith(color: scheme.onSurfaceVariant),
-              ),
+    // 真搜索页用的是 prism.SearchField（可编辑框）。首页这个只要一个「点开搜索页」
+    // 的入口，就用同一套胶囊形状和面色画成卡片：AppShape.full 超椭圆 + raisedSurface
+    // 面 + Card 自带的按压高亮，和真搜索框看起来一致。
+    return prism.Card(
+      onPressed: onTap,
+      shape: prism.AppShape.full,
+      fill: prism.SurfaceLevel.floatingOf(scheme).colorOf(scheme),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      child: Row(
+        children: [
+          GlyphIcon(Glyphs.search, size: 20, color: scheme.onSurfaceVariant),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(
+              '搜索软件',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: prism.AppTextStyle.subheadline
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

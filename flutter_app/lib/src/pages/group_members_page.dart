@@ -7,12 +7,12 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart';
 import '../design/components/app_card.dart';
+import '../design/components/prism_search.dart';
 import '../design/components/states.dart';
 import '../design/motion/fade_in_image_box.dart';
 import '../models/social.dart';
 import '../social/group_rules.dart';
 import '../theme/tokens.dart';
-import 'page_bar.dart';
 
 enum _MemberAction { mute10, mute60, muteForever, unmute, kick }
 
@@ -241,31 +241,36 @@ class _GroupMembersPageState extends ConsumerState<GroupMembersPage> {
 
   @override
   Widget build(BuildContext context) {
-    return prism.PrismScaffold(
-      bar: PageBar(
-        title: widget.groupName.isEmpty ? '群成员' : '${widget.groupName} · 成员',
-        leading: PageBar.back(context),
-      ),
-      body: PageBody(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.page,
-                AppSpacing.xs,
-                AppSpacing.page,
-                AppSpacing.xs,
-              ),
-              child: prism.SearchField(
-                controller: _search,
-                hintText: '搜索昵称或用户名',
-                onChanged: _onQueryChanged,
-              ),
+    return PrismSearchScaffold(
+      controller: _search,
+      hintText: '搜索昵称或用户名',
+      onChanged: _onQueryChanged,
+      body: widget.groupName.isEmpty
+          ? _body(context)
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.page,
+                    0,
+                    AppSpacing.page,
+                    AppSpacing.xs,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${widget.groupName} · 成员',
+                      style: prism.AppTextStyle.caption2.of(context).copyWith(
+                        color: prism.Theme.of(
+                          context,
+                        ).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(child: _body(context)),
+              ],
             ),
-            Expanded(child: _body(context)),
-          ],
-        ),
-      ),
     );
   }
 

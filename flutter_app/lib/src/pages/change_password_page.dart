@@ -83,27 +83,38 @@ class _ChangePasswordPageState extends ConsumerState<ChangePasswordPage> {
             ),
             const SizedBox(height: AppSpacing.lg),
             if (_error != null) AuthErrorBanner(_error!),
-            PasswordField(controller: _old, hint: '原密码', errorText: _oldError),
-            const SizedBox(height: AppSpacing.sm),
-            PasswordField(
-              controller: _new,
-              hint: '新密码（至少 6 位）',
-              errorText: _newError,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PasswordField(
-              controller: _confirm,
-              hint: '再输入一次新密码',
-              errorText: _confirmError,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
+            // prism 的填充输入：无描边、超椭圆，聚焦时是 2dp 主色环。
+            prism.FilledInputTheme(
+              child: Column(
+                children: [
+                  PasswordField(
+                    controller: _old,
+                    hint: '原密码',
+                    errorText: _oldError,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  PasswordField(
+                    controller: _new,
+                    hint: '新密码（至少 6 位）',
+                    errorText: _newError,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  PasswordField(
+                    controller: _confirm,
+                    hint: '再输入一次新密码',
+                    errorText: _confirmError,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: AppSpacing.lg),
             SizedBox(
               width: double.infinity,
-              child: prism.TonalButton(
-                label: _saving ? '保存中…' : '保存新密码',
+              child: prism.FilledButton(
                 onPressed: _saving ? null : _submit,
+                child: Text(_saving ? '保存中…' : '保存新密码'),
               ),
             ),
           ],

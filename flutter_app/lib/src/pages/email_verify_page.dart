@@ -147,47 +147,54 @@ class _EmailVerifyPageState extends ConsumerState<EmailVerifyPage> {
             const SizedBox(height: AppSpacing.lg),
             if (_error != null) AuthErrorBanner(_error!),
             if (_notice != null) AuthErrorBanner(_notice!, tone: 'info'),
-            prism.TextField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '邮箱',
-                errorText: _emailError,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            CaptchaInput(
-              key: _captchaKey,
-              codeController: _captchaCode,
-              errorText: _captchaError,
-              onToken: (token) => _captchaToken = token,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Align(
-              alignment: Alignment.centerRight,
-              child: prism.TextButton(
-                onPressed: busy ? null : _send,
-                child: Text(_sending ? '发送中…' : '获取邮箱验证码'),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            prism.TextField(
-              controller: _code,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _verify(),
-              decoration: prism.InputDecoration(
-                hintText: '6 位邮箱验证码',
-                errorText: _codeError,
+            // prism 的填充输入：无描边、超椭圆，聚焦时是 2dp 主色环。
+            prism.FilledInputTheme(
+              child: Column(
+                children: [
+                  prism.TextField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '邮箱',
+                      errorText: _emailError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  CaptchaInput(
+                    key: _captchaKey,
+                    codeController: _captchaCode,
+                    errorText: _captchaError,
+                    onToken: (token) => _captchaToken = token,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: prism.TextButton(
+                      onPressed: busy ? null : _send,
+                      child: Text(_sending ? '发送中…' : '获取邮箱验证码'),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  prism.TextField(
+                    controller: _code,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _verify(),
+                    decoration: prism.InputDecoration(
+                      hintText: '6 位邮箱验证码',
+                      errorText: _codeError,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
             SizedBox(
               width: double.infinity,
-              child: prism.TonalButton(
-                label: _verifying ? '验证中…' : '验证邮箱',
+              child: prism.FilledButton(
                 onPressed: busy ? null : _verify,
+                child: Text(_verifying ? '验证中…' : '验证邮箱'),
               ),
             ),
             if (_notice != null) ...[

@@ -61,6 +61,20 @@ test/social/pm_chat_controller_test.dart
 - `pages/groups_page.dart`：顶部加「群组 / 私聊」分段；未读红点改用共享 `UnreadBadge`。
 - `pages/shell_page.dart`：改 `ConsumerStatefulWidget`，在「我的」tab 图标上叠未读红点。
 
+## 共用聊天 UI（2026-12-11）
+
+私聊与群聊共用同一套聊天组件，页面只留回调：
+
+| 组件 | 位置 | 负责 |
+|---|---|---|
+| `ChatMessageList` | `social/chat_message_list.dart` | 反向列表、日期/未读分隔、上滑补更早、引用跳转高亮、回到底部、空态 |
+| `ChatComposer` | `social/chat_composer.dart` | 附件（图片/视频）、胶囊输入框、圆形发送、引用条 |
+| `ChatMessageRow` | `social/chat_bubble.dart` | 气泡（prism `Surface` + `AppShape` 连续圆角）、时间、已读分隔、长按菜单、右滑引用 |
+
+群聊页因此从 1137 行降到 661 行；私聊页拿到与群聊一致的引用、长按菜单
+（复制/引用/撤回）、视频、回车换行、发送后保持键盘。撤回后整条从列表消失
+（`ChatStore.entries` 过滤 `isRecalled`），不留占位。
+
 ## 复用的群聊实现
 
 | 复用 | 位置 |
@@ -82,8 +96,9 @@ test/social/pm_chat_controller_test.dart
   进会话后列表/红点的未读立即扣减，返回时再刷新一次。
 - **乐观发送**：文字/图片先出现 pending 气泡；图片先上传再发；失败红框 + 「点击重试」，
   重试沿用同一 `client_msg_id`。首次私聊用 `to_user`，ack 带回 `conv_id` 后改用它。
-- **撤回**：长按自己的消息 → 确认 → `pm_recall`；WS `recall`（`conv_id`）实时把当前
-  会话里的气泡改成「已撤回」，未知 id / 别的会话 / 群聊形态（`group_id`）都不崩。
+- **撤回**：长按自己的消息 → 确认 → `pm_recall`；WS `recall`（`conv_id`）把当前
+  会话里的这条直接移出列表（不留「已撤回」占位），未知 id / 别的会话 /
+  群聊形态（`group_id`）都不崩。
 - **未读红点**：`pm_conversations.total_unread`，显示在「我的」tab 图标右上角，
   超过 99 显示 `99+`。
 

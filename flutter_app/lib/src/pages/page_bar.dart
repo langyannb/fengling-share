@@ -72,18 +72,23 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   static Widget circleBack(BuildContext context) => back(context);
 
   /// 网页页的关闭键也走这一颗，只换字形和动作。
+  ///
+  /// prism 的图标集里没有齿轮之类的系统符号，[icon] 直接给一个 Cupertino 图标；
+  /// [AppBarActionButton] 的 `icon` 会顶替字形，所以 [glyph] 仍是必填但不会画出来。
   static Widget action(
     BuildContext context, {
-    required Glyph glyph,
+    Glyph? glyph,
+    IconData? icon,
     required VoidCallback onPressed,
     String? tooltip,
   }) {
     final button = prism.AppBarActionButton(
       data: prism.IconButtonData(
-        glyph: glyph,
+        glyph: glyph ?? Glyphs.more,
         onPressed: onPressed,
         tooltip: tooltip,
       ),
+      icon: icon == null ? null : Icon(icon),
     );
     return prism.TonalButtonTheme(
       glass: prism.LiquidGlassScope.of(context),

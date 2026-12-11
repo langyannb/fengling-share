@@ -110,32 +110,39 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             ),
             const SizedBox(height: AppSpacing.xl),
             if (message != null && message.isNotEmpty) AuthErrorBanner(message),
-            prism.TextField(
-              controller: _account,
-              autofocus: true,
-              textInputAction: TextInputAction.next,
-              decoration: prism.InputDecoration(
-                hintText: '用户名或邮箱',
-                errorText: _accountError,
+            // prism 的填充输入：无描边、超椭圆，聚焦时是 2dp 主色环。
+            prism.FilledInputTheme(
+              child: Column(
+                children: [
+                  prism.TextField(
+                    controller: _account,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: prism.InputDecoration(
+                      hintText: '用户名或邮箱',
+                      errorText: _accountError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  PasswordField(
+                    controller: _password,
+                    hint: '密码',
+                    errorText: _passwordError,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            PasswordField(
-              controller: _password,
-              hint: '密码',
-              errorText: _passwordError,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
             ),
             const SizedBox(height: AppSpacing.lg),
             SizedBox(
               width: double.infinity,
-              child: prism.TonalButton(
-                label: _loading ? '登录中…' : '登录',
+              child: prism.FilledButton(
                 onPressed: _loading ? null : _submit,
+                child: Text(_loading ? '登录中…' : '登录'),
               ),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.xs),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [

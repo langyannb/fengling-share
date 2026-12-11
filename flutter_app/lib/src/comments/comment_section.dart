@@ -9,6 +9,7 @@ import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../browse/widgets/remote_image.dart';
 import '../design/components/app_card.dart';
+import '../design/components/comment_composer.dart';
 import '../design/components/states.dart';
 import '../models/comment.dart';
 import '../theme/tokens.dart';
@@ -494,48 +495,19 @@ class _ComposerState extends State<_Composer> {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          prism.TextField(
-            controller: _text,
-            minLines: 3,
-            maxLines: 6,
-            maxLength: 1000,
-            buildCounter:
-                (
-                  context, {
-                  required int currentLength,
-                  required int? maxLength,
-                  required bool isFocused,
-                }) => Text(
-                  '$currentLength/${maxLength ?? 1000}',
-                  style: prism.AppTextStyle.caption2
-                      .of(context)
-                      .copyWith(color: scheme.onSurfaceVariant),
-                ),
-            decoration: const prism.InputDecoration(
-              hintText: '说说它好不好用，或者哪里有问题',
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _text,
-            builder: (context, value, _) {
-              final enabled = commentCanSubmit(
+            builder: (context, value, _) => CommentComposer(
+              controller: _text,
+              tooltip: widget.myComment == null ? '发表评论' : '更新评论',
+              onSubmit: commentCanSubmit(
                 signedIn: true,
                 content: value.text,
                 submitting: widget.submitting,
-              );
-              return SizedBox(
-                width: double.infinity,
-                child: prism.TonalButton(
-                  label: widget.submitting
-                      ? '提交中…'
-                      : commentSubmitLabel(editing: widget.myComment != null),
-                  onPressed: enabled
-                      ? () => widget.onSubmit(_text.text, _rating)
-                      : null,
-                ),
-              );
-            },
+              )
+                  ? () => widget.onSubmit(_text.text, _rating)
+                  : null,
+            ),
           ),
         ],
       ),

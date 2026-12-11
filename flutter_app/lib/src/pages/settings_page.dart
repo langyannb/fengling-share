@@ -75,7 +75,7 @@ class SettingsPage extends ConsumerWidget {
         ? '已完成'
         : '未完成';
     return prism.PrismScaffold(
-      bar: PageBar(leading: PageBar.circleBack(context)),
+      bar: PageBar(title: '设置', leading: PageBar.circleBack(context)),
       body: PageBody(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(
@@ -85,15 +85,6 @@ class SettingsPage extends ConsumerWidget {
             AppSpacing.xxl,
           ),
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-              child: Text(
-                '设置',
-                style: prism.AppTextStyle.title2
-                    .of(context, emphasized: true)
-                    .copyWith(color: scheme.onSurface),
-              ),
-            ),
             if (user != null) ...[_AccountCard(user: user)],
             // 下载中心是高频入口，从「存储与下载」提到第一组，一眼能看到。
             SettingsGroup(
