@@ -262,7 +262,8 @@ class _WebPageState extends ConsumerState<WebPage> {
     return false;
   }
 
-  /// 入口文档画完就清掉重定向留下的历史条目，返回键才不会先「原地退一次」。  Future<void> _clearHistory() async {
+  /// 入口文档画完就清掉重定向留下的历史条目，返回键才不会先「原地退一次」。
+  Future<void> _clearHistory() async {
     final id = _webViewId;
     if (id == null) return;
     try {
