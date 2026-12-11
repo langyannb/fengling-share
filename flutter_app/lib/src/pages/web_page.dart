@@ -96,6 +96,8 @@ class _WebPageState extends ConsumerState<WebPage> {
   static const _xhrHookJs = r'''
 (function(){
   try {
+    window.__flErr = window.__flErr || [];
+    window.onerror = function(m, s, l){ window.__flErr.push(m + ' @' + l); };
     if (!window.__flXhr) {
       window.__flXhr = [];
       var open = XMLHttpRequest.prototype.open;
@@ -104,7 +106,12 @@ class _WebPageState extends ConsumerState<WebPage> {
       XMLHttpRequest.prototype.send = function(){
         var x = this;
         x.addEventListener('loadend', function(){
-          window.__flXhr.push((x.__flU||'?') + ' -> ' + (x.status||'ERR'));
+          var body = '';
+          try { body = (x.responseText||'').slice(0, 200); } catch (e) { body = 'ERR'; }
+          window.__flXhr.push({
+            u: x.__flU||'?', s: x.status||0, b: body,
+            ct: (function(){ try { return x.getResponseHeader('content-type')||''; } catch(e){ return ''; } })()
+          });
         });
         return send.apply(this, arguments);
       };
@@ -326,7 +333,9 @@ class _WebPageState extends ConsumerState<WebPage> {
       await Future<void>.delayed(const Duration(seconds: 2));
       if (!mounted) return;
       final result = await _controller
-          .runJavaScriptReturningResult('JSON.stringify(window.__flXhr||[])')
+          .runJavaScriptReturningResult(
+            'JSON.stringify([navigator.userAgent, window.__flXhr||[], window.__flErr||[]])',
+          )
           .timeout(const Duration(seconds: 3));
       debugPrint('[FLWebView] xhr=$result');
     } catch (_) {
