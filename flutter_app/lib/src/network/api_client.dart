@@ -109,6 +109,55 @@ class ApiClient {
     await call(action, params: params);
   }
 
+  /// REST 端点（`/api/points`）：从 api_base 根拼接，不走 `?action=`。
+  Future<Object?> getPath(String path, {Map<String, Object?>? query}) async {
+    final response = await _execute(_pathRequest('GET', path, query: query));
+    return _decode(response);
+  }
+
+  /// REST 写端点；空 body 也发 `{}`，确保服务端按 POST 处理。
+  Future<Object?> postPath(String path, {Map<String, Object?>? body}) async {
+    final response = await _execute(_pathRequest('POST', path, body: body));
+    return _decode(response);
+  }
+
+  Uri _pathUri(String path, Map<String, Object?>? query) {
+    final base = Uri.parse(_baseUrl());
+    var prefix = base.path;
+    const apiPhp = '/api.php';
+    if (prefix.endsWith(apiPhp)) {
+      prefix = prefix.substring(0, prefix.length - apiPhp.length);
+    }
+    if (prefix.endsWith('/')) {
+      prefix = prefix.substring(0, prefix.length - 1);
+    }
+    return base.replace(
+      path: '$prefix$path',
+      queryParameters: query == null
+          ? null
+          : {for (final entry in query.entries) entry.key: '${entry.value}'},
+    );
+  }
+
+  http.Request _pathRequest(
+    String method,
+    String path, {
+    Map<String, Object?>? query,
+    Map<String, Object?>? body,
+  }) {
+    final request = http.Request(method, _pathUri(path, query))
+      ..headers['Accept'] = 'application/json';
+    final token = _store.token;
+    if (token.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    if (method != 'GET') {
+      request.headers['Content-Type'] = 'application/json; charset=utf-8';
+      request.body = jsonEncode(body ?? const <String, Object?>{});
+    }
+    return request;
+  }
+
   Uri _uriFor(String action) {
     final base = Uri.parse(_baseUrl());
     return base.replace(

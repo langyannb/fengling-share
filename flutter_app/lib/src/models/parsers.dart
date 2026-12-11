@@ -11,6 +11,7 @@ import 'lottery.dart';
 import 'notification.dart';
 import 'pan_link.dart';
 import 'pm.dart';
+import 'points.dart';
 import 'social.dart';
 import 'user.dart';
 import 'version_info.dart';
@@ -562,3 +563,73 @@ LotteryRecordPage parseLotteryRecordPage(Map<String, dynamic> json) =>
       page: JsonConvert.intOr(json['page'], 1),
       pageSize: JsonConvert.intOr(json['page_size'], 20),
     );
+
+PointsSummary parsePointsSummary(Map<String, dynamic> json) => PointsSummary(
+  balance: JsonConvert.intOr(json['balance']),
+  todayPoints: JsonConvert.intOr(json['today_points']),
+  checked: JsonConvert.asBool(json['checked']),
+  streak: JsonConvert.intOr(json['streak']),
+  rules: _pointRules(json['rules']),
+);
+
+PointsCheckin parsePointsCheckin(Map<String, dynamic> json) => PointsCheckin(
+  earned: JsonConvert.intOr(json['earned']),
+  balance: JsonConvert.intOr(json['balance']),
+  streak: JsonConvert.intOr(json['streak']),
+);
+
+PointsLog parsePointsLog(Map<String, dynamic> json) => PointsLog(
+  type: JsonConvert.asString(json['type']),
+  amount: JsonConvert.intOr(json['amount']),
+  balanceAfter: JsonConvert.intOr(
+    json['balance_after'] ?? json['balanceAfter'],
+  ),
+  note: JsonConvert.asString(json['note']),
+  createdAt: JsonConvert.asString(json['created_at'] ?? json['createdAt']),
+);
+
+PointsLogPage parsePointsLogPage(Map<String, dynamic> json) {
+  final raw = json['list'] ?? json['items'] ?? json['logs'];
+  final hasMoreRaw = json['has_more'] ?? json['hasMore'];
+  return PointsLogPage(
+    list: [for (final item in _objectList(raw)) parsePointsLog(item)],
+    total: JsonConvert.intOr(json['total']),
+    page: JsonConvert.intOr(json['page'] ?? json['current_page'], 1),
+    pageSize: JsonConvert.intOr(json['page_size'] ?? json['pageSize'], 20),
+    hasMore: hasMoreRaw == null ? null : JsonConvert.asBool(hasMoreRaw),
+  );
+}
+
+List<String> _pointRules(Object? value) {
+  final out = <String>[];
+  void add(Object? item) {
+    if (item is String) {
+      final text = item.trim();
+      if (text.isNotEmpty) out.add(text);
+      return;
+    }
+    final map = JsonConvert.asMap(item);
+    if (map == null) return;
+    final text = JsonConvert.asString(
+      map['text'] ?? map['label'] ?? map['title'] ?? map['name'],
+    ).trim();
+    if (text.isNotEmpty) out.add(text);
+  }
+
+  if (value is List) {
+    for (final item in value) {
+      add(item);
+    }
+  } else if (value != null) {
+    final map = JsonConvert.asMap(value);
+    if (map != null && map.values.every((item) => item is String)) {
+      for (final entry in map.entries) {
+        final text = JsonConvert.asString(entry.value).trim();
+        if (text.isNotEmpty) out.add('${entry.key}：$text');
+      }
+    } else {
+      add(value);
+    }
+  }
+  return out;
+}
