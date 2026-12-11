@@ -201,7 +201,7 @@ class _BannerCard extends StatelessWidget {
                 Icon(
                   banner.groupId > 0
                       ? CupertinoIcons.person_2_fill
-                      : CupertinoIcons.chat_bubble_filled,
+                      : CupertinoIcons.chat_bubble_2_fill,
                   size: 22,
                   color: scheme.primary,
                 ),
