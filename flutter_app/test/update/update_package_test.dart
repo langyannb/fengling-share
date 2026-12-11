@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:fengling_share/src/config/app_info.dart';
 import 'package:fengling_share/src/models/version_info.dart';
 import 'package:fengling_share/src/update/update_package.dart';
 
@@ -118,21 +119,21 @@ void main() {
     );
     expect(
       isForceUpdate(
-        _info(version: '1.1.32', forceUpdate: 1),
+        _info(version: '99.0.0', forceUpdate: 1),
         minVersionExceeded: false,
       ),
       isTrue,
     );
     expect(
       isForceUpdate(
-        _info(version: '1.1.31', forceUpdate: 1),
+        _info(version: appVersionName, forceUpdate: 1),
         minVersionExceeded: false,
       ),
       isFalse,
       reason: '同版本上的 force_update 不挡用户',
     );
     expect(
-      isForceUpdate(_info(version: '1.1.32'), minVersionExceeded: false),
+      isForceUpdate(_info(version: '99.0.0'), minVersionExceeded: false),
       isFalse,
       reason: 'force_update=0 只弹普通更新',
     );
