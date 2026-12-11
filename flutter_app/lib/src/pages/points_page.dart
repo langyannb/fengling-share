@@ -420,10 +420,10 @@ class _LogSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    return Column(
       children: [
         for (var i = 0; i < 4; i++)
-          Padding(
+          const Padding(
             padding: EdgeInsets.only(bottom: AppSpacing.sm),
             child: prism.Card(
               inert: true,
