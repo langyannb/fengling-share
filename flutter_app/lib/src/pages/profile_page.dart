@@ -26,6 +26,7 @@ import 'edit_profile_page.dart';
 import 'lottery_page.dart';
 import 'notifications_page.dart';
 import 'page_bar.dart';
+import 'settings_page.dart';
 
 /// 「我的」tab：头像、昵称、简介、标签、邮箱与验证状态；头像可上传，资料可编辑。
 class ProfilePage extends ConsumerStatefulWidget {
@@ -74,6 +75,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
   void _openEdit(User user) =>
       prism.BaseNavigator.push(context, EditProfilePage(user: user));
 
+  void _openSettings() => prism.BaseNavigator.push(
+    context,
+    SettingsPage(controller: widget.controller),
+  );
+
   void _openNotifications() =>
       prism.BaseNavigator.push(context, const NotificationsPage());
 
@@ -84,7 +90,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final scheme = prism.Theme.of(context).colorScheme;
     final user = ref.watch(authSessionProvider).user;
     final notificationUnread = ref.watch(notificationsProvider).unread;
-    if (user == null) return const _GuestProfile();
+    if (user == null) return _GuestProfile(onSettings: _openSettings);
     return PageBody(
       child: ListView(
         padding: EdgeInsets.fromLTRB(
@@ -213,7 +219,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
 
 /// 「我的」tab 的游客态：说明能做什么、登录入口，以及本机设置（主题等）仍可用。
 class _GuestProfile extends ConsumerWidget {
-  const _GuestProfile();
+  const _GuestProfile({required this.onSettings});
+
+  final VoidCallback onSettings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
