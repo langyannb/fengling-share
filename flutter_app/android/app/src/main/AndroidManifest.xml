@@ -21,6 +21,7 @@
 
     <application
         android:label="风铃分享"
+        android:icon="@mipmap/ic_launcher"
         android:name="${applicationName}"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
