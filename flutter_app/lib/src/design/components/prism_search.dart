@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/physics.dart' show SpringDescription;
 import 'package:flutter/widgets.dart';
 import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
@@ -40,7 +39,7 @@ class PrismSearchField extends StatefulWidget {
 }
 
 class _PrismSearchFieldState extends State<PrismSearchField> {
-  static const _height = prism.TonalButtonSize.bar.button;
+  static final double _height = prism.TonalButtonSize.bar.button;
   static const _gap = 12.0;
   static const _settle = Duration(milliseconds: 450);
   static final _spring = SpringDescription.withDampingRatio(
