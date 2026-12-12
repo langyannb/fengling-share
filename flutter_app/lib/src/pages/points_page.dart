@@ -10,6 +10,7 @@ import '../auth/auth_providers.dart';
 import '../auth/require_auth.dart';
 import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
+import '../design/components/glass_input.dart';
 import '../design/components/states.dart';
 import '../design/motion/format_count.dart';
 import '../models/points.dart';
@@ -19,7 +20,9 @@ import '../points/points_providers.dart';
 import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
+import 'invite_page.dart';
 import 'payment_page.dart';
+import 'tasks_page.dart';
 
 /// 自定义金额：最多 6 位整数 + 两位小数，输入阶段就挡住非法字符。
 final _amountFormatter = TextInputFormatter.withFunction((oldValue, newValue) {
@@ -51,6 +54,7 @@ class _PointsPageState extends ConsumerState<PointsPage>
 
   int _tab = 0;
   final _amount = TextEditingController();
+  final _amountFocus = FocusNode();
 
   /// 从系统浏览器切回 App 后才开始轮询的待支付订单。
   String? _pendingOrderNo;
@@ -70,6 +74,7 @@ class _PointsPageState extends ConsumerState<PointsPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _amount.dispose();
+    _amountFocus.dispose();
     super.dispose();
   }
 
@@ -307,9 +312,12 @@ class _PointsPageState extends ConsumerState<PointsPage>
                 tab: _tab,
                 onTabChanged: (value) => setState(() => _tab = value),
                 amountController: _amount,
+                amountFocus: _amountFocus,
                 onExchange: (product) => _exchange(controller, product),
                 onBuy: (product) => _buy(controller, product),
                 onCustomBuy: (cents) => _buyCustom(controller, cents),
+                onTasks: () => openTasksPage(context, ref),
+                onInvite: () => openInvitePage(context, ref),
               ),
       ),
     );
@@ -321,19 +329,25 @@ class _PointsBody extends StatelessWidget {
     required this.controller,
     required this.tab,
     required this.amountController,
+    required this.amountFocus,
     required this.onTabChanged,
     required this.onExchange,
     required this.onBuy,
     required this.onCustomBuy,
+    required this.onTasks,
+    required this.onInvite,
   });
 
   final PointsController controller;
   final int tab;
   final TextEditingController amountController;
+  final FocusNode amountFocus;
   final ValueChanged<int> onTabChanged;
   final ValueChanged<PointsProduct> onExchange;
   final ValueChanged<PointsProduct> onBuy;
   final ValueChanged<int> onCustomBuy;
+  final VoidCallback onTasks;
+  final VoidCallback onInvite;
 
   @override
   Widget build(BuildContext context) {
@@ -365,6 +379,24 @@ class _PointsBody extends StatelessWidget {
       children: [
         _BalanceCard(controller: controller, summary: summary),
         const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: prism.TonalButton(
+                label: '任务',
+                onPressed: onTasks,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: prism.TonalButton(
+                label: '邀请好友',
+                onPressed: onInvite,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
         prism.SegmentedControl<int>(
           segments: const <(int, String)>[(0, '兑换'), (1, '充值')],
           value: tab,
@@ -376,6 +408,7 @@ class _PointsBody extends StatelessWidget {
         if (tab == 1) ...[
           _CustomAmountCard(
             controller: amountController,
+            focusNode: amountFocus,
             onBuy: onCustomBuy,
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -417,9 +450,14 @@ class _PointsBody extends StatelessWidget {
 }
 
 class _CustomAmountCard extends StatelessWidget {
-  const _CustomAmountCard({required this.controller, required this.onBuy});
+  const _CustomAmountCard({
+    required this.controller,
+    required this.focusNode,
+    required this.onBuy,
+  });
 
   final TextEditingController controller;
+  final FocusNode focusNode;
   final ValueChanged<int> onBuy;
 
   @override
@@ -450,29 +488,35 @@ class _CustomAmountCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
-                child: prism.TextField(
-                  controller: controller,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [_amountFormatter],
-                  style: prism.AppTextStyle.body
-                      .of(context)
-                      .copyWith(color: scheme.onSurface, height: 1.3),
-                  strutStyle: const StrutStyle(
-                    height: 1.3,
-                    forceStrutHeight: true,
-                  ),
-                  decoration: prism.InputDecoration(
-                    hintText: '1.00',
-                    prefixText: '¥ ',
-                    filled: true,
-                    fillColor: scheme.surfaceContainerHigh,
-                    isDense: true,
-                    border: const prism.NoInputBorder(),
-                    contentPadding: const EdgeInsets.symmetric(
+                child: GlassInputShell(
+                  focusNode: focusNode,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.sm,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: prism.TextField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      inputFormatters: [_amountFormatter],
+                      style: prism.AppTextStyle.body
+                          .of(context)
+                          .copyWith(color: scheme.onSurface, height: 1.3),
+                      strutStyle: const StrutStyle(
+                        height: 1.3,
+                        forceStrutHeight: true,
+                      ),
+                      decoration: const prism.InputDecoration(
+                        hintText: '1.00',
+                        prefixText: '¥ ',
+                        isDense: true,
+                        filled: false,
+                        border: prism.NoInputBorder(),
+                        contentPadding: EdgeInsets.zero,
+                      ),
                     ),
                   ),
                 ),
@@ -590,6 +634,7 @@ class _ProductCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final insufficient = product.isExchange && balance < product.points;
     final short = product.isExchange
         ? (balance < product.points ? '积分不足' : '需 ${formatCount(product.points)} 积分')
         : '${formatCount(product.points)} 积分 · ${product.priceLabel}';
@@ -637,7 +682,7 @@ class _ProductCard extends StatelessWidget {
           ),
           const SizedBox(width: AppSpacing.sm),
           prism.FilledButton(
-            onPressed: busy ? null : onPressed,
+            onPressed: busy || insufficient ? null : onPressed,
             child: Text(
               busy
                   ? '处理中…'
@@ -867,11 +912,29 @@ class _Logs extends StatelessWidget {
       );
     }
     if (controller.logs.isEmpty) {
-      return const SizedBox(
-        height: 240,
-        child: EmptyState(
-          label: '还没有积分记录',
-          description: '签到后积分变动会显示在这里。',
+      return SizedBox(
+        height: 200,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '还没有积分记录',
+                style: prism.AppTextStyle.subheadline
+                    .of(context, emphasized: true)
+                    .copyWith(
+                      color: prism.Theme.of(context).colorScheme.onSurface,
+                    ),
+              ),
+              const SizedBox(height: AppSpacing.xxs),
+              Text(
+                '签到、任务和邀请奖励会显示在这里。',
+                style: prism.AppTextStyle.caption1.of(context).copyWith(
+                  color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }

@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:prism_ui/prism_ui.dart' as prism;
 
+import '../auth/auth_session.dart';
 import '../browse/browse_providers.dart';
 import '../browse/widgets/dialogs.dart' show messageOf, showMessage;
 import '../config/app_info.dart';
@@ -87,6 +88,8 @@ class _StartupGateState extends ConsumerState<StartupGate> {
       await WidgetsBinding.instance.endOfFrame;
     }
     if (!mounted || _force) return;
+    await _waitForAuth();
+    if (!mounted || _force) return;
 
     final latest = _latest;
     if (latest != null &&
@@ -99,6 +102,25 @@ class _StartupGateState extends ConsumerState<StartupGate> {
       if (!mounted || _force) return;
     }
     await _showNotice();
+  }
+
+  /// 公告/更新弹窗必须等 AuthGate 的启动页退出后再弹，否则会叠在 splash 上。
+  Future<void> _waitForAuth() async {
+    final session = ref.read(authSessionProvider);
+    if (session.status != AuthStatus.checking) return;
+    final done = Completer<void>();
+    void listener() {
+      if (session.status != AuthStatus.checking && !done.isCompleted) {
+        done.complete();
+      }
+    }
+
+    session.addListener(listener);
+    try {
+      await done.future.timeout(const Duration(seconds: 4), onTimeout: () {});
+    } finally {
+      session.removeListener(listener);
+    }
   }
 
   Future<void> _checkUpdate() async {

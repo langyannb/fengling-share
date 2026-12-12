@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
@@ -19,6 +20,7 @@ import '../models/category.dart';
 import '../nav/detail_route.dart';
 import '../realtime/realtime_providers.dart' show sharedPreferencesProvider;
 import '../theme/tokens.dart';
+import 'page_bar.dart';
 
 /// 全局搜索页：自己的输入框（进来就聚焦）、最近搜索、结果列表与空态。
 ///
@@ -64,6 +66,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 
   void _updateKeyword(String value) {
+    // 中文输入法还在 composing 时不要发请求（apex'a'pex 之类的组合串）。
+    if (_controller.value.composing.isValid) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
@@ -72,6 +76,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
         _shown = _pageSize;
       });
     });
+  }
+
+  void _cancelSearch() {
+    _debounce?.cancel();
+    _controller.clear();
+    _focus.unfocus();
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   void _submit() {
@@ -126,6 +137,14 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       hintText: '搜索软件',
       onChanged: _updateKeyword,
       onSubmitted: _submit,
+      actions: [
+        PageBar.action(
+          context,
+          glyph: Glyphs.close,
+          tooltip: '取消搜索',
+          onPressed: _cancelSearch,
+        ),
+      ],
       body: _body(),
     );
   }

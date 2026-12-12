@@ -33,6 +33,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   final _confirm = TextEditingController();
   final _code = TextEditingController();
   final _captchaCode = TextEditingController();
+  final _invite = TextEditingController();
   final _captchaKey = GlobalKey<CaptchaInputState>();
   final _countdown = VerificationCountdown();
 
@@ -61,6 +62,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
     _confirm.dispose();
     _code.dispose();
     _captchaCode.dispose();
+    _invite.dispose();
     super.dispose();
   }
 
@@ -79,6 +81,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   bool get _requireEmail => ServerConfig.config.register.requireEmail;
   bool get _requireCaptcha =>
       _requireEmail && ServerConfig.config.register.requireCaptcha;
+  String get _invitePolicy => ServerConfig.config.register.invitePolicy;
+  bool get _showInvite => _invitePolicy != 'none';
+  bool get _inviteRequired => _invitePolicy == 'required';
 
   String? get _emailError =>
       _submitted && _requireEmail ? validateEmail(_email.text) : null;
@@ -94,6 +99,9 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       _submitted && _requireEmail ? validateEmailCode(_code.text) : null;
   String? get _captchaError =>
       _submitted && _requireCaptcha ? validateCaptcha(_captchaCode.text) : null;
+  String? get _inviteError => _submitted && _inviteRequired && _invite.text.trim().isEmpty
+      ? '邀请码必填'
+      : null;
 
   /// 服务端还没跟上下发开关时，401 会被通用文案说成「登录已过期」。
   String _registerError(Object error) {
@@ -157,7 +165,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         _nicknameError != null ||
         _passwordError != null ||
         _confirmError != null ||
-        _codeError != null) {
+        _codeError != null ||
+        _inviteError != null) {
       return;
     }
 
@@ -171,6 +180,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
             email: _requireEmail ? _email.text.trim() : '',
             code: _requireEmail ? _code.text.trim() : '',
             nickname: _nickname.text,
+            inviteCode: _showInvite ? _invite.text.trim() : '',
           );
       await ref.read(authSessionProvider).save(result);
       // AuthGate 会换到首页并清掉本页（注册即登录）。
@@ -271,6 +281,18 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       errorText: _nicknameError,
                     ),
                   ),
+                  if (_showInvite) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    prism.TextField(
+                      controller: _invite,
+                      textCapitalization: TextCapitalization.characters,
+                      textInputAction: TextInputAction.next,
+                      decoration: prism.InputDecoration(
+                        hintText: _inviteRequired ? '邀请码（必填）' : '邀请码（可选）',
+                        errorText: _inviteError,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: AppSpacing.sm),
                   PasswordField(
                     controller: _password,

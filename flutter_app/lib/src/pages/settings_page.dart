@@ -21,7 +21,6 @@ import '../theme/tokens.dart';
 import 'about_page.dart';
 import 'appearance_page.dart';
 import 'change_password_page.dart';
-import 'download_center_page.dart';
 import 'edit_profile_page.dart';
 import 'email_verify_page.dart';
 import 'licenses_page.dart';
@@ -78,7 +77,8 @@ class SettingsPage extends ConsumerWidget {
     return prism.PrismScaffold(
       bar: PageBar(title: '设置', leading: PageBar.circleBack(context)),
       body: PageBody(
-        child: ListView(
+        child: ClipRect(
+          child: ListView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.page,
             AppSpacing.sm,
@@ -87,20 +87,6 @@ class SettingsPage extends ConsumerWidget {
           ),
           children: [
             if (user != null) ...[_AccountCard(user: user)],
-            // 下载中心是高频入口，从「存储与下载」提到第一组，一眼能看到。
-            SettingsGroup(
-              title: '常用',
-              children: [
-                SettingsRow(
-                  icon: CupertinoIcons.arrow_down_circle,
-                  title: '下载中心',
-                  onTap: () => prism.BaseNavigator.push(
-                    context,
-                    const DownloadCenterPage(),
-                  ),
-                ),
-              ],
-            ),
             SettingsGroup(
               title: '账号与安全',
               children: [
@@ -173,13 +159,6 @@ class SettingsPage extends ConsumerWidget {
                       prism.BaseNavigator.push(context, const AboutPage()),
                 ),
                 SettingsRow(
-                  icon: CupertinoIcons.arrow_2_circlepath,
-                  title: '检查更新',
-                  value: 'v$appVersionName',
-                  onTap: () =>
-                      prism.BaseNavigator.push(context, const AboutPage()),
-                ),
-                SettingsRow(
                   icon: CupertinoIcons.doc_text,
                   title: '开源许可',
                   onTap: () =>
@@ -222,13 +201,14 @@ class SettingsPage extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
             Center(
               child: Text(
-                '${ServerConfig.displayName} Flutter 版 · GPL-3.0',
+                '${ServerConfig.displayName} · GPL-3.0',
                 style: prism.AppTextStyle.caption1
                     .of(context)
                     .copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
           ],
+        ),
         ),
       ),
     );

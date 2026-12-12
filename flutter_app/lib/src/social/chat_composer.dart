@@ -28,6 +28,7 @@ class ChatComposer extends StatelessWidget {
     this.onQuoteClose,
     this.header,
     this.attaching = false,
+    this.allowVideo = true,
     this.maxLength = 500,
   });
 
@@ -46,6 +47,7 @@ class ChatComposer extends StatelessWidget {
 
   /// 正在选图 / 选视频时禁用附件入口。
   final bool attaching;
+  final bool allowVideo;
   final int maxLength;
 
   @override
@@ -73,6 +75,7 @@ class ChatComposer extends StatelessWidget {
                 children: [
                   _AttachButton(
                     enabled: !attaching,
+                    allowVideo: allowVideo,
                     onImage: onImage,
                     onVideo: onVideo,
                   ),
@@ -130,11 +133,13 @@ class ChatComposer extends StatelessWidget {
 class _AttachButton extends StatelessWidget {
   const _AttachButton({
     required this.enabled,
+    required this.allowVideo,
     required this.onImage,
     required this.onVideo,
   });
 
   final bool enabled;
+  final bool allowVideo;
   final VoidCallback onImage;
   final VoidCallback onVideo;
 
@@ -149,7 +154,8 @@ class _AttachButton extends StatelessWidget {
       popupBuilder: (_) => prism.PopupMenu(
         items: [
           prism.PopupMenuItem(label: '图片', onPressed: onImage),
-          prism.PopupMenuItem(label: '视频', onPressed: onVideo),
+          if (allowVideo)
+            prism.PopupMenuItem(label: '视频', onPressed: onVideo),
         ],
       ),
     );
