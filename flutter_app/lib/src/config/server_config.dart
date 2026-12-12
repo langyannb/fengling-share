@@ -24,6 +24,7 @@ class AppConfig {
     this.register = const RegisterOptions(),
     this.features = const FeatureOptions(),
     this.upload = const UploadOptions(),
+    this.payment = const PaymentOptions(),
     this.links = const LinkOptions(),
     this.notice,
   });
@@ -40,6 +41,7 @@ class AppConfig {
   final RegisterOptions register;
   final FeatureOptions features;
   final UploadOptions upload;
+  final PaymentOptions payment;
   final LinkOptions links;
 
   /// 启动公告；null 表示服务端还是旧配置，回退 `notice_get` 接口。
@@ -78,6 +80,7 @@ class AppConfig {
       register: RegisterOptions.fromJson(_section(json['register'])),
       features: FeatureOptions.fromJson(_section(json['feature'])),
       upload: UploadOptions.fromJson(_section(json['upload'])),
+      payment: PaymentOptions.fromJson(_section(json['payment'])),
       links: LinkOptions.fromJson(_section(json['links'])),
       notice: _noticeFromJson(json['notice']),
     );
@@ -93,6 +96,7 @@ class AppConfig {
     'register': register.toJson(),
     'feature': features.toJson(),
     'upload': upload.toJson(),
+    'payment': payment.toJson(),
     'links': links.toJson(),
     if (notice != null) 'notice': notice!.toJson(),
   };
@@ -132,6 +136,47 @@ class NoticeOptions {
 NoticeOptions? _noticeFromJson(Object? value) {
   final map = JsonConvert.asMap(value);
   return map == null ? null : NoticeOptions.fromJson(map);
+}
+
+
+/// 支付公开配置：关闭时不显示充值；methods 决定支付方式。
+class PaymentOptions {
+  const PaymentOptions({
+    this.enabled = false,
+    this.mode = 'api',
+    this.methods = const ['alipay', 'wxpay'],
+    this.allowCustomAmount = true,
+    this.minAmountCents = 100,
+    this.maxAmountCents = 100000,
+  });
+
+  final bool enabled;
+  final String mode;
+  final List<String> methods;
+  final bool allowCustomAmount;
+  final int minAmountCents;
+  final int maxAmountCents;
+
+  factory PaymentOptions.fromJson(Map<String, Object?> json) {
+    final methods = JsonConvert.asStringList(json['methods']);
+    return PaymentOptions(
+      enabled: _flag(json['enabled'], false),
+      mode: _text(json['mode']).isEmpty ? 'api' : _text(json['mode']),
+      methods: methods.isEmpty ? const ['alipay', 'wxpay'] : methods,
+      allowCustomAmount: _flag(json['allow_custom_amount'], true),
+      minAmountCents: _positive(json['min_amount_cents'], 100),
+      maxAmountCents: _positive(json['max_amount_cents'], 100000),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'enabled': enabled,
+    'mode': mode,
+    'methods': methods,
+    'allow_custom_amount': allowCustomAmount,
+    'min_amount_cents': minAmountCents,
+    'max_amount_cents': maxAmountCents,
+  };
 }
 
 /// `register`：开关缺失时按服务端历史行为（开放、要邮箱验证码与图形码）。

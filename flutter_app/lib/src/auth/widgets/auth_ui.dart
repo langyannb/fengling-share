@@ -57,6 +57,8 @@ class PasswordField extends StatelessWidget {
     this.textInputAction = TextInputAction.next,
     this.onSubmitted,
     this.autofocus = false,
+    this.focusNode,
+    this.prefixIcon,
   });
 
   final TextEditingController controller;
@@ -65,15 +67,22 @@ class PasswordField extends StatelessWidget {
   final TextInputAction textInputAction;
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
+  final FocusNode? focusNode;
+  final Widget? prefixIcon;
 
   @override
   Widget build(BuildContext context) {
     return prism.SecretTextFormField(
       controller: controller,
+      focusNode: focusNode,
       autofocus: autofocus,
       textInputAction: textInputAction,
       onFieldSubmitted: onSubmitted,
-      decoration: prism.InputDecoration(hintText: hint, errorText: errorText),
+      decoration: prism.InputDecoration(
+        hintText: hint,
+        errorText: errorText,
+        prefixIcon: prefixIcon,
+      ),
     );
   }
 }

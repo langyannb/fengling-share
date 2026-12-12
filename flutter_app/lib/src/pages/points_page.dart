@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../auth/auth_providers.dart';
 import '../auth/require_auth.dart';
+import '../config/server_config.dart';
 import '../browse/widgets/browse_states.dart' show SectionTitle;
 import '../browse/widgets/dialogs.dart' show confirmDialog, showMessage;
 import '../design/components/glass_input.dart';
@@ -142,6 +143,12 @@ class _PointsPageState extends ConsumerState<PointsPage>
   }
 
   Future<String?> _pickPayType(String summary) {
+    final methods = ServerConfig.config.payment.methods;
+    String labelOf(String method) => switch (method) {
+      'alipay' => '支付宝',
+      'wxpay' => '微信',
+      _ => method,
+    };
     return prism.showFloatingDialog<String>(
       context: context,
       child: prism.AlertDialog(
@@ -153,14 +160,11 @@ class _PointsPageState extends ConsumerState<PointsPage>
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('取消'),
           ),
-          prism.TextButton(
-            onPressed: () => Navigator.of(context).pop('alipay'),
-            child: const Text('支付宝'),
-          ),
-          prism.TextButton(
-            onPressed: () => Navigator.of(context).pop('wxpay'),
-            child: const Text('微信'),
-          ),
+          for (final method in methods)
+            prism.TextButton(
+              onPressed: () => Navigator.of(context).pop(method),
+              child: Text(labelOf(method)),
+            ),
         ],
         child: Text(summary),
       ),
@@ -309,6 +313,7 @@ class _PointsPageState extends ConsumerState<PointsPage>
               )
             : _PointsBody(
                 controller: controller,
+                paymentEnabled: ServerConfig.config.payment.enabled,
                 tab: _tab,
                 onTabChanged: (value) => setState(() => _tab = value),
                 amountController: _amount,
@@ -327,6 +332,7 @@ class _PointsPageState extends ConsumerState<PointsPage>
 class _PointsBody extends StatelessWidget {
   const _PointsBody({
     required this.controller,
+    required this.paymentEnabled,
     required this.tab,
     required this.amountController,
     required this.amountFocus,
@@ -339,6 +345,7 @@ class _PointsBody extends StatelessWidget {
   });
 
   final PointsController controller;
+  final bool paymentEnabled;
   final int tab;
   final TextEditingController amountController;
   final FocusNode amountFocus;
@@ -369,6 +376,8 @@ class _PointsBody extends StatelessWidget {
         ],
       );
     }
+    final activeTab = paymentEnabled ? tab : 0;
+    final payment = ServerConfig.config.payment;
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.page,
@@ -398,14 +407,16 @@ class _PointsBody extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.md),
         prism.SegmentedControl<int>(
-          segments: const <(int, String)>[(0, '兑换'), (1, '充值')],
-          value: tab,
+          segments: paymentEnabled
+              ? const <(int, String)>[(0, '兑换'), (1, '充值')]
+              : const <(int, String)>[(0, '兑换')],
+          value: activeTab,
           onChanged: onTabChanged,
           size: prism.TonalButtonSize.compact,
           stretches: true,
         ),
         const SizedBox(height: AppSpacing.md),
-        if (tab == 1) ...[
+        if (activeTab == 1 && payment.allowCustomAmount) ...[
           _CustomAmountCard(
             controller: amountController,
             focusNode: amountFocus,
@@ -415,7 +426,7 @@ class _PointsBody extends StatelessWidget {
         ],
         _ProductSection(
           controller: controller,
-          tab: tab,
+          tab: activeTab,
           balance: summary.balance,
           onExchange: onExchange,
           onBuy: onBuy,
@@ -463,6 +474,9 @@ class _CustomAmountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
+    final payment = ServerConfig.config.payment;
+    final minYuan = payment.minAmountCents / 100;
+    final maxYuan = payment.maxAmountCents / 100;
     return GlassSurface(
       layer: AppGlassLayer.glass,
       radius: AppRadii.card,
@@ -478,7 +492,7 @@ class _CustomAmountCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            '最低 1 元，最多两位小数',
+            '最低 ${minYuan.toStringAsFixed(2)} 元，最多 ${maxYuan.toStringAsFixed(2)} 元',
             style: prism.AppTextStyle.caption1
                 .of(context)
                 .copyWith(color: scheme.onSurfaceVariant),
@@ -527,13 +541,15 @@ class _CustomAmountCard extends StatelessWidget {
                   final text = controller.text.trim();
                   final amount = double.tryParse(text);
                   if (amount == null ||
-                      amount < 1 ||
+                      amount < minYuan ||
+                      amount > maxYuan ||
                       (text.contains('.') &&
                           text.split('.').last.length > 2)) {
                     showMessage(
                       context,
                       title: '金额不对',
-                      message: '请输入至少 1 元，最多两位小数。',
+                      message:
+                          '请输入 ${minYuan.toStringAsFixed(2)}–${maxYuan.toStringAsFixed(2)} 元，最多两位小数。',
                     );
                     return;
                   }

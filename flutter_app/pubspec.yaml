@@ -62,3 +62,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/app_icon.webp
+    - assets/brand/logo-app-512.png

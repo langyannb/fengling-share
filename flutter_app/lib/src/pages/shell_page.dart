@@ -27,35 +27,40 @@ class ShellPage extends ConsumerStatefulWidget {
 }
 
 class _ShellPageState extends ConsumerState<ShellPage> {
-  List<String> get _titles => [
-    ServerConfig.displayName,
-    '分类',
-    '群组',
-    '我的',
-  ];
-
   int _index = 0;
   final _exploreKey = GlobalKey<ExplorePageState>();
 
   @override
   Widget build(BuildContext context) {
-    // 群聊 + 私聊的未读归「群组」tab；「我的」只留通知中心，一个红点只在一个地方。
-    // 未加入的群也算 unread（服务端给的是公开群），但点不进去，不计入红点。
-    final groups = ref.watch(socialGroupsProvider).value;
+    final socialEnabled = ServerConfig.config.features.socialEnabled;
+    final titles = <String>[
+      ServerConfig.displayName,
+      '分类',
+      if (socialEnabled) '群组',
+      '我的',
+    ];
+    final pages = <Widget>[
+      const HomePage(),
+      ExplorePage(key: _exploreKey),
+      if (socialEnabled) const GroupsPage(),
+      ProfilePage(controller: widget.controller),
+    ];
+    final activeIndex = _index.clamp(0, pages.length - 1);
+    final groups = socialEnabled ? ref.watch(socialGroupsProvider).value : null;
     final groupUnread = groups == null
         ? 0
         : groups.fold<int>(
             0,
-            (sum, group) => group.joined ? sum + group.unread : sum,
+            (sum, group) => sum + (group.joined ? group.unread : 0),
           );
     final chatUnread = combinedUnread(
       ref.watch(pmConversationsProvider).totalUnread,
       groupUnread,
     );
     // 页头标题跟随「群组 / 私聊」分段。
-    final title = _index == 2
+    final title = socialEnabled && activeIndex == 2
         ? (ref.watch(groupsSegmentProvider) == 1 ? '私聊' : '群组')
-        : _titles[_index];
+        : titles[activeIndex];
     return PopScope(
       // 根页面拦一层返回，逐级回收而不是一次退出：
       // 键盘弹着 → 只收键盘（焦点留着）；搜索框还聚焦 → 只失焦；
@@ -76,7 +81,7 @@ class _ShellPageState extends ConsumerState<ShellPage> {
           explore?.clearSearchFocus();
           return;
         }
-        if (_index == 1 && (explore?.hasCategoryLevel ?? false)) {
+        if (activeIndex == 1 && (explore?.hasCategoryLevel ?? false)) {
           explore?.backToTopCategories();
           return;
         }
@@ -88,17 +93,9 @@ class _ShellPageState extends ConsumerState<ShellPage> {
         bar: PageBar(title: title),
         // 键盘弹起时底栏让位：它浮在内容上，会把分类网格挤到只剩一截。
         footHidden: MediaQuery.viewInsetsOf(context).bottom > 0,
-        body: _TabStack(
-          index: _index,
-          children: [
-            const HomePage(),
-            ExplorePage(key: _exploreKey),
-            const GroupsPage(),
-            ProfilePage(controller: widget.controller),
-          ],
-        ),
+        body: _TabStack(index: activeIndex, children: pages),
         foot: AppDock(
-          selectedIndex: _index,
+          selectedIndex: activeIndex,
           onSelected: (index) => setState(() => _index = index),
           destinations: [
             const AppDockDestination(
@@ -109,11 +106,12 @@ class _ShellPageState extends ConsumerState<ShellPage> {
               icon: Icon(CupertinoIcons.square_grid_2x2),
               label: '分类',
             ),
-            AppDockDestination(
-              icon: const Icon(CupertinoIcons.bubble_left),
-              label: '群组',
-              badge: chatUnread,
-            ),
+            if (socialEnabled)
+              AppDockDestination(
+                icon: const Icon(CupertinoIcons.bubble_left),
+                label: '群组',
+                badge: chatUnread,
+              ),
             AppDockDestination(
               icon: const Icon(CupertinoIcons.person_crop_circle),
               label: '我的',
