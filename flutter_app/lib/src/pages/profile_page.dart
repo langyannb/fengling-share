@@ -262,7 +262,7 @@ class _GuestProfile extends ConsumerWidget {
     final scheme = prism.Theme.of(context).colorScheme;
     return PageBody(
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.page,
           AppSpacing.sm,
           AppSpacing.page,
