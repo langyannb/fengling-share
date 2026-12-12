@@ -655,9 +655,15 @@ PayOrder parsePayOrder(Map<String, dynamic> json) => PayOrder(
   orderNo: JsonConvert.asString(json['order_no']),
   money: JsonConvert.asDouble(json['money']) ?? 0,
   points: JsonConvert.intOr(json['points']),
+  mode: JsonConvert.asString(json['mode']),
+  qr: JsonConvert.asString(json['qr']),
   payUrl: JsonConvert.asString(json['pay_url']),
   method: JsonConvert.asString(json['method'], 'POST'),
   params: _stringMap(json['params']),
+  expiresInSeconds: JsonConvert.intOr(
+    json['expires_in'] ?? json['expire_seconds'] ?? json['expires_in_seconds'],
+    300,
+  ),
 );
 
 PointsOrder parsePointsOrder(Map<String, dynamic> json) => PointsOrder(

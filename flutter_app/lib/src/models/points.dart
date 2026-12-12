@@ -130,17 +130,29 @@ class PayOrder {
     required this.orderNo,
     required this.money,
     required this.points,
+    required this.mode,
+    required this.qr,
     required this.payUrl,
     required this.method,
     required this.params,
+    this.expiresInSeconds = 300,
   });
 
   final String orderNo;
   final double money;
   final int points;
+
+  /// `api` = 内置二维码支付；`submit` = 表单跳浏览器回退。
+  final String mode;
+
+  /// 支付宝返回的二维码图片地址（mode=api）。
+  final String qr;
   final String payUrl;
   final String method;
   final Map<String, String> params;
+
+  /// 二维码倒计时；服务端没给就按 5 分钟。
+  final int expiresInSeconds;
 
   String get moneyLabel => '¥${money.toStringAsFixed(2)}';
 }

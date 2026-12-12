@@ -176,6 +176,8 @@ void main() {
           'order_no': 'A1',
           'money': 5,
           'points': 500,
+          'mode': 'api',
+          'qr': 'https://qr.example/a1',
           'pay_url': 'https://pay.example/x',
           'method': 'POST',
           'params': {'a': 'b'},
@@ -211,6 +213,8 @@ void main() {
       payType: 'alipay',
     );
     expect(order.orderNo, 'A1');
+    expect(order.mode, 'api');
+    expect(order.qr, 'https://qr.example/a1');
     expect(order.payUrl, 'https://pay.example/x');
     expect(order.params['a'], 'b');
     expect(jsonDecode(requests.first.body)['pay_type'], 'alipay');
