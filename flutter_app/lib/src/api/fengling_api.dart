@@ -13,6 +13,7 @@ import '../models/notification.dart';
 import '../models/parsers.dart';
 import '../models/pm.dart';
 import '../models/points.dart';
+import '../models/rewards.dart';
 import '../models/social.dart';
 import '../models/user.dart';
 import '../models/version_info.dart';
@@ -146,6 +147,7 @@ class FenglingApi {
     required String email,
     required String code,
     String nickname = '',
+    String inviteCode = '',
   }) async {
     final result = await _client.object(
       'register',
@@ -156,6 +158,7 @@ class FenglingApi {
         'email': email,
         'code': code,
         if (nickname.trim().isNotEmpty) 'nickname': nickname.trim(),
+        if (inviteCode.trim().isNotEmpty) 'invite_code': inviteCode.trim(),
       },
     );
     if (result.token.isEmpty) {
@@ -635,6 +638,31 @@ class FenglingApi {
       query: {'page': page, 'pageSize': pageSize},
     );
     return parsePointsOrderPage(_pointsMap(data));
+  }
+
+  Future<InviteInfo> inviteInfo() async {
+    final data = await _client.getPath('/api/invite');
+    return parseInviteInfo(_pointsMap(data));
+  }
+
+  Future<InviteBindResult> inviteBind(String code) async {
+    final data = await _client.postPath(
+      '/api/invite/bind',
+      body: {'code': code.trim()},
+    );
+    return parseInviteBindResult(_pointsMap(data));
+  }
+
+  Future<TasksData> tasks() async {
+    final data = await _client.getPath('/api/tasks');
+    return parseTasksData(_pointsMap(data));
+  }
+
+  Future<TaskClaimResult> taskClaim(String key) async {
+    final data = await _client.postPath(
+      '/api/tasks/${Uri.encodeComponent(key)}/claim',
+    );
+    return parseTaskClaimResult(_pointsMap(data));
   }
 
   Map<String, dynamic> _pointsMap(Object? data) {

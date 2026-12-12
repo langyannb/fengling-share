@@ -241,14 +241,18 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '检查更新',
+                      '当前版本 v$appVersionName',
                       style: prism.AppTextStyle.subheadline
                           .of(context)
                           .copyWith(color: scheme.onSurface),
                     ),
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
-                      '从服务端获取最新版本与更新日志',
+                      latest == null
+                          ? '点击检查是否有新版本'
+                          : hasUpdate
+                          ? '发现新版本 ${latest.version}'
+                          : '已是最新',
                       style: prism.AppTextStyle.caption1
                           .of(context)
                           .copyWith(color: scheme.onSurfaceVariant),
@@ -272,24 +276,8 @@ class _VersionSectionState extends ConsumerState<VersionSection> {
                   .copyWith(color: scheme.error),
             ),
           ],
-          if (latest != null && !hasUpdate) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '已是最新版本',
-              style: prism.AppTextStyle.caption1
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
           if (latest != null && hasUpdate) ...[
             const SizedBox(height: AppSpacing.sm),
-            Text(
-              '发现新版本 ${latest.version}',
-              style: prism.AppTextStyle.subheadline
-                  .of(context, emphasized: true)
-                  .copyWith(color: scheme.onSurface),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
             Text(
               _summaryOf(latest, choice!),
               style: prism.AppTextStyle.caption1

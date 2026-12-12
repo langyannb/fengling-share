@@ -10,6 +10,7 @@ import 'package:prism_ui/prism_ui.dart' as prism;
 import 'package:video_player/video_player.dart';
 
 import '../browse/browse_providers.dart';
+import '../config/server_config.dart';
 import '../browse/widgets/dialogs.dart';
 import '../browse/widgets/image_viewer.dart';
 import '../design/components/states.dart';
@@ -501,6 +502,7 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
       quote: _quote,
       onQuoteClose: () => setState(() => _quote = null),
       attaching: _picking || _videoPicking,
+      allowVideo: ServerConfig.config.features.videoEnabled,
       header: showMention || mutedNote
           ? Column(
               mainAxisSize: MainAxisSize.min,

@@ -8,6 +8,7 @@ import '../auth/auth_providers.dart';
 import '../auth/auth_validators.dart';
 import '../auth/widgets/auth_ui.dart';
 import '../browse/browse_providers.dart';
+import '../browse/widgets/dialogs.dart' show showMessage;
 import '../models/user.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
@@ -29,6 +30,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   late final TextEditingController _bio = TextEditingController(
     text: widget.user.bio,
   );
+  final _bioFocus = FocusNode();
   bool _submitted = false;
   bool _saving = false;
   String? _error;
@@ -37,6 +39,7 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   void dispose() {
     _nickname.dispose();
     _bio.dispose();
+    _bioFocus.dispose();
     super.dispose();
   }
 
@@ -83,20 +86,38 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
             prism.FilledInputTheme(
               borderRadius: prism.AppRadius.xl,
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Text(
+                    '昵称',
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
                   prism.TextField(
                     controller: _nickname,
                     textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => _bioFocus.requestFocus(),
                     decoration: prism.InputDecoration(
                       hintText: '昵称（最多 20 字）',
                       errorText: _nicknameError,
                     ),
                   ),
                   const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    '简介',
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
                   prism.TextField(
                     controller: _bio,
+                    focusNode: _bioFocus,
                     maxLines: 4,
                     maxLength: 100,
+                    textInputAction: TextInputAction.done,
                     decoration: prism.InputDecoration(
                       hintText: '简介（最多 100 字）',
                       errorText: _bioError,
@@ -127,6 +148,14 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 children: [
                   for (final tag in widget.user.tags)
                     prism.Chip(label: tag, selected: true),
+                  prism.Chip(
+                    label: '+ 申请标签',
+                    onPressed: () => showMessage(
+                      context,
+                      title: '标签由管理员设置',
+                      message: '当前版本没有修改标签的接口，请联系管理员或在群公告反馈。',
+                    ),
+                  ),
                 ],
               ),
             const SizedBox(height: AppSpacing.xl),

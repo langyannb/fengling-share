@@ -276,24 +276,16 @@ class _AboutHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     final description = about.bannerSub.trim().isEmpty
-        ? '软件分享库 · Flutter 客户端'
+        ? '软件分享库'
         : about.bannerSub.trim();
     return Column(
       children: [
-        Container(
-          width: 96,
-          height: 96,
-          padding: const EdgeInsets.all(14),
-          decoration: ShapeDecoration(
-            color: prism.SurfaceScope.of(context).next.colorOf(scheme),
-            shape: prism.AppShape.xl.copyWith(
-              side: BorderSide(color: scheme.outlineVariant),
-            ),
-          ),
+        ClipOval(
           child: Image.asset(
             'assets/app_icon.webp',
-            width: 68,
-            height: 68,
+            width: 96,
+            height: 96,
+            fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
           ),
         ),

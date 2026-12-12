@@ -18,6 +18,7 @@ import '../design/components/app_dock.dart';
 import '../design/components/settings_group.dart';
 import '../design/components/unread_badge.dart';
 import '../design/motion/format_count.dart';
+import '../config/server_config.dart';
 import '../models/user.dart';
 import '../points/points_providers.dart';
 import '../social/social_providers.dart';
@@ -28,7 +29,9 @@ import 'edit_profile_page.dart';
 import 'lottery_page.dart';
 import 'notifications_page.dart';
 import 'page_bar.dart';
+import 'invite_page.dart';
 import 'points_page.dart';
+import 'tasks_page.dart';
 import 'settings_page.dart';
 
 /// 「我的」tab：头像、昵称、简介、标签、邮箱与验证状态；头像可上传，资料可编辑。
@@ -101,7 +104,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           AppSpacing.page,
           AppSpacing.sm,
           AppSpacing.page,
-          AppDock.insetOf(context),
+          AppDock.insetOf(context) + AppSpacing.lg,
         ),
         children: [
           _ProfileHeader(
@@ -113,16 +116,24 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           Row(
             children: [
               Expanded(
-                child: prism.TonalButton(
-                  label: '编辑资料',
-                  onPressed: () => _openEdit(user),
+                child: prism.TonalButtonTheme(
+                  glass: prism.LiquidGlassScope.of(context),
+                  size: prism.TonalButtonSize.section,
+                  child: prism.FilledButton(
+                    onPressed: () => _openEdit(user),
+                    child: const Text('编辑资料'),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: prism.TonalButton(
-                  label: '设置',
-                  onPressed: _openSettings,
+                child: prism.TonalButtonTheme(
+                  glass: prism.LiquidGlassScope.of(context),
+                  size: prism.TonalButtonSize.section,
+                  child: prism.FilledButton(
+                    onPressed: _openSettings,
+                    child: const Text('设置'),
+                  ),
                 ),
               ),
             ],
@@ -139,6 +150,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 onTap: () => openPointsPage(context, ref),
               ),
               SettingsRow(
+                icon: CupertinoIcons.checkmark_seal,
+                title: '任务',
+                onTap: () => openTasksPage(context, ref),
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.person_2,
+                title: '邀请好友',
+                onTap: () => openInvitePage(context, ref),
+              ),
+              SettingsRow(
                 icon: CupertinoIcons.arrow_down_circle,
                 title: '下载中心',
                 onTap: () => prism.BaseNavigator.push(
@@ -146,6 +167,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                   const DownloadCenterPage(),
                 ),
               ),
+              if (ServerConfig.config.features.lotteryEnabled)
+                SettingsRow(
+                  icon: CupertinoIcons.gift,
+                  title: '抽奖',
+                  onTap: _openLottery,
+                ),
             ],
           ),
           SettingsGroup(
@@ -158,11 +185,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                     ? UnreadBadge(count: notificationUnread)
                     : null,
                 onTap: _openNotifications,
-              ),
-              SettingsRow(
-                icon: CupertinoIcons.gift,
-                title: '抽奖',
-                onTap: _openLottery,
               ),
             ],
           ),
@@ -244,7 +266,7 @@ class _GuestProfile extends ConsumerWidget {
           AppSpacing.page,
           AppSpacing.sm,
           AppSpacing.page,
-          128,
+          AppDock.insetOf(context) + 128,
         ),
         children: [
           prism.Card(
@@ -306,6 +328,16 @@ class _GuestProfile extends ConsumerWidget {
                 title: '积分',
                 value: '登录后查看',
                 onTap: () => openPointsPage(context, ref),
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.checkmark_seal,
+                title: '任务',
+                onTap: () => openTasksPage(context, ref),
+              ),
+              SettingsRow(
+                icon: CupertinoIcons.person_2,
+                title: '邀请好友',
+                onTap: () => openInvitePage(context, ref),
               ),
             ],
           ),
