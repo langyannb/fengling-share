@@ -62,7 +62,13 @@ class _CommentSectionState extends ConsumerState<CommentSection> {
   Future<bool> _submit(String content, int? rating) async {
     final error = await _controller.submit(content: content, rating: rating);
     if (!mounted) return false;
-    if (error == null) return true;
+    if (error == null) {
+      final notice = _controller.takeNotice();
+      if (notice != null) {
+        prism.BannerHost.maybeOf(context)?.show(notice);
+      }
+      return true;
+    }
     await showMessage(context, title: '发表失败', message: error);
     return false;
   }

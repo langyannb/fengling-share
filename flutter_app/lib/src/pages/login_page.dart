@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../auth/auth_validators.dart';
 import '../auth/widgets/auth_ui.dart';
 import '../browse/browse_providers.dart';
 import '../config/server_config.dart';
+import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'forgot_password_page.dart';
 import 'page_bar.dart';
@@ -25,6 +27,7 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _account = TextEditingController();
   final _password = TextEditingController();
+  final _passwordFocus = FocusNode();
   bool _submitted = false;
   bool _loading = false;
   String? _error;
@@ -33,6 +36,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void dispose() {
     _account.dispose();
     _password.dispose();
+    _passwordFocus.dispose();
     super.dispose();
   }
 
@@ -91,14 +95,31 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final message = _error ?? sessionMessage;
     final registerEnabled = ServerConfig.config.register.enabled;
     return prism.PrismScaffold(
-      bar: const PageBar(title: '登录'),
+      bar: PageBar(leading: PageBar.back(context)),
       body: PageBody(
         child: ListView(
-          padding: authFormPadding(context),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            AppSpacing.lg,
+            AppSpacing.page,
+            AppSpacing.xxl,
+          ),
           children: [
-            const SizedBox(height: AppSpacing.lg),
+            Center(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(26),
+                child: Image.asset(
+                  'assets/brand/logo-app-512.png',
+                  width: 96,
+                  height: 96,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
             Text(
               ServerConfig.displayName,
+              textAlign: TextAlign.center,
               style: prism.AppTextStyle.title1
                   .of(context, emphasized: true)
                   .copyWith(color: scheme.onSurface),
@@ -106,45 +127,79 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             const SizedBox(height: AppSpacing.xxs),
             Text(
               '登录后同步头像、昵称与收藏；游客也能浏览软件库。',
+              textAlign: TextAlign.center,
               style: prism.AppTextStyle.footnote
                   .of(context)
                   .copyWith(color: scheme.onSurfaceVariant),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            if (message != null && message.isNotEmpty) AuthErrorBanner(message),
-            // prism 的填充输入：无描边、超椭圆，聚焦时是 2dp 主色环。
-            prism.FilledInputTheme(
-              child: Column(
-                children: [
-                  prism.TextField(
-                    controller: _account,
-                    autofocus: true,
-                    textInputAction: TextInputAction.next,
-                    decoration: prism.InputDecoration(
-                      hintText: '用户名或邮箱',
-                      errorText: _accountError,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  PasswordField(
-                    controller: _password,
-                    hint: '密码',
-                    errorText: _passwordError,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _submit(),
-                  ),
-                ],
-              ),
-            ),
             const SizedBox(height: AppSpacing.lg),
-            SizedBox(
-              width: double.infinity,
-              child: prism.FilledButton(
-                onPressed: _loading ? null : _submit,
-                child: Text(_loading ? '登录中…' : '登录'),
+            AnimatedSize(
+              duration: AppMotion.enter,
+              curve: AppMotion.fade,
+              alignment: Alignment.topCenter,
+              child: message == null || message.isEmpty
+                  ? const SizedBox(width: double.infinity)
+                  : AuthErrorBanner(message, key: ValueKey(message)),
+            ),
+            GlassSurface(
+              layer: AppGlassLayer.glass,
+              radius: AppRadii.card,
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: prism.FilledInputTheme(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _FieldLabel('账号'),
+                    const SizedBox(height: AppSpacing.xxs),
+                    prism.TextField(
+                      controller: _account,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      onSubmitted: (_) => _passwordFocus.requestFocus(),
+                      decoration: prism.InputDecoration(
+                        hintText: '用户名或邮箱',
+                        errorText: _accountError,
+                        prefixIcon: const Icon(
+                          CupertinoIcons.person,
+                          size: 18,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _FieldLabel('密码'),
+                    const SizedBox(height: AppSpacing.xxs),
+                    PasswordField(
+                      controller: _password,
+                      focusNode: _passwordFocus,
+                      hint: '密码',
+                      prefixIcon: const Icon(CupertinoIcons.lock, size: 18),
+                      errorText: _passwordError,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _submit(),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    SizedBox(
+                      height: 48,
+                      width: double.infinity,
+                      child: prism.FilledButton(
+                        onPressed: _loading ? null : _submit,
+                        child: _loading
+                            ? const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  prism.ActivityIndicator(size: 18),
+                                  SizedBox(width: AppSpacing.xs),
+                                  Text('登录中…'),
+                                ],
+                              )
+                            : const Text('登录'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.sm),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -171,4 +226,18 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       ),
     );
   }
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: prism.AppTextStyle.caption1.of(context).copyWith(
+      color: prism.Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+  );
 }

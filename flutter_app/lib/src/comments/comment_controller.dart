@@ -55,6 +55,9 @@ class CommentsController extends ChangeNotifier {
   int _page = 0;
   bool _disposed = false;
 
+  /// 审核模式下给页面看的提示，取一次就清。
+  String? notice;
+
   List<AppComment> get items => store.items;
 
   int get total => store.total;
@@ -153,20 +156,25 @@ class CommentsController extends ChangeNotifier {
         content: text,
         rating: rating,
       );
-      // 先本地落位（游客刷新失败也能看到自己刚发的），再用服务端数据校正。
-      store.upsert(
-        AppComment(
-          id: id,
-          userId: _myId,
-          nickname: _myNickname,
-          avatar: _myAvatar,
-          rating: rating,
-          content: text,
-          createdAt: DateTime.now().toIso8601String(),
-        ),
-      );
-      _notify();
-      await refresh();
+      if (ServerConfig.config.features.commentsNeedReview) {
+        // 审核模式：服务端不会立刻把它放进公开列表，先不本地插入。
+        notice = '评论已提交，审核后显示';
+      } else {
+        // 先本地落位（游客刷新失败也能看到自己刚发的），再用服务端数据校正。
+        store.upsert(
+          AppComment(
+            id: id,
+            userId: _myId,
+            nickname: _myNickname,
+            avatar: _myAvatar,
+            rating: rating,
+            content: text,
+            createdAt: DateTime.now().toIso8601String(),
+          ),
+        );
+        _notify();
+        await refresh();
+      }
       return null;
     } catch (error) {
       return messageOf(error);
@@ -194,6 +202,12 @@ class CommentsController extends ChangeNotifier {
       deleting = false;
       _notify();
     }
+  }
+
+  String? takeNotice() {
+    final value = notice;
+    notice = null;
+    return value;
   }
 
   void _notify() {

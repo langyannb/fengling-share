@@ -14,6 +14,7 @@ import '../models/lottery.dart';
 import '../models/social.dart' show formatGroupTime;
 import '../social/lottery_controller.dart';
 import '../social/social_providers.dart';
+import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
 
@@ -30,7 +31,6 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
   static final Duration _spinDuration = AppMotion.count * 3;
 
   late final AnimationController _spin;
-  late final CurvedAnimation _spinCurve;
 
   /// 结果 Sheet 是否已经开着：动画监听与重建都可能触发，只开一次。
   bool _sheetOpen = false;
@@ -46,7 +46,6 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
       duration: _spinDuration,
       value: ref.read(lotteryProvider).result == null ? 0 : 1,
     );
-    _spinCurve = CurvedAnimation(parent: _spin, curve: AppMotion.settle);
     _spin.addStatusListener((status) {
       if (status != AnimationStatus.completed || !mounted) return;
       final controller = ref.read(lotteryProvider);
@@ -73,7 +72,6 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
   @override
   void dispose() {
     _copyReset?.cancel();
-    _spinCurve.dispose();
     _spin.dispose();
     super.dispose();
   }
@@ -205,12 +203,39 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
     final double? progress = limit > 0
         ? (drawn / limit).clamp(0.0, 1.0).toDouble()
         : null;
-    return AppCard(
+    final limits = [
+      if (info.dailyLimit > 0) '今日剩 ${info.myTodayLeft}',
+      if (info.weekLimit > 0) '本周剩 ${info.myWeekLeft}',
+      '总剩 ${info.myQuota < 0 ? 0 : info.myQuota}',
+    ].join(' · ');
+    return GlassSurface(
+      layer: AppGlassLayer.glass,
+      radius: AppRadii.card,
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (info.title.trim().isNotEmpty)
+            Text(
+              info.title,
+              style: prism.AppTextStyle.title3
+                  .of(context, emphasized: true)
+                  .copyWith(color: scheme.onSurface),
+            ),
+          if (info.content.trim().isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              info.content,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: prism.AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: Column(
@@ -225,9 +250,16 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
                     const SizedBox(height: AppSpacing.xxs),
                     Text(
                       formatCount(info.myQuota < 0 ? 0 : info.myQuota),
-                      style: prism.AppTextStyle.title1
+                      style: prism.AppTextStyle.display
                           .of(context, emphasized: true)
                           .copyWith(color: scheme.primary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      limits,
+                      style: prism.AppTextStyle.caption2
+                          .of(context)
+                          .copyWith(color: scheme.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -257,25 +289,9 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
           if (progress != null) ...[
             const SizedBox(height: AppSpacing.md),
             prism.LinearProgressIndicator(value: progress, minHeight: 6),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              '已抽 $drawn / $limit',
-              style: prism.AppTextStyle.caption2
-                  .of(context)
-                  .copyWith(color: scheme.onSurfaceVariant),
-            ),
           ],
           const SizedBox(height: AppSpacing.md),
-          _LotteryReel(
-            spin: _spin,
-            curve: _spinCurve,
-            spinning: controller.phase == LotteryPhase.spinning,
-            resultLabel: controller.result?.prizeName ?? info.emptyText,
-            labels: [
-              for (final prize in info.prizes)
-                if (prize.name.trim().isNotEmpty) prize.name,
-            ],
-          ),
+          _SpinStatus(controller: controller),
           const SizedBox(height: AppSpacing.md),
           if (reason != null)
             Padding(
@@ -288,14 +304,18 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
                     .copyWith(color: scheme.onSurfaceVariant),
               ),
             ),
-          prism.TonalButton(
-            label: busy
-                ? '抽奖中…'
-                : controller.phase == LotteryPhase.revealed
-                ? '再抽一次'
-                : '抽一次',
-            size: prism.TonalButtonSize.bar,
-            onPressed: controller.canDraw ? _draw : null,
+          SizedBox(
+            height: 48,
+            child: prism.FilledButton(
+              onPressed: controller.canDraw ? _draw : null,
+              child: Text(
+                busy
+                    ? '抽奖中…'
+                    : controller.phase == LotteryPhase.revealed
+                    ? '再抽一次'
+                    : '抽一次',
+              ),
+            ),
           ),
         ],
       ),
@@ -410,17 +430,69 @@ class _LotteryPageState extends ConsumerState<LotteryPage>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SectionTitle('奖项与概率'),
-        prism.generateGroup([
-          for (final prize in prizes)
-            prism.DecorationListItem(
-              title: Text(prize.name),
-              subtitle: info.showStock == 0
-                  ? null
-                  : Text('剩余 ${prize.left < 0 ? 0 : prize.left} 份'),
-              trailing: Text(lotteryPrizeChance(prize.weight, total)),
+        const SectionTitle('奖品'),
+        for (final prize in prizes)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: GlassSurface(
+              layer: AppGlassLayer.glass,
+              radius: AppRadii.card,
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: ShapeDecoration(
+                      color: scheme.primaryContainer,
+                      shape: prism.AppShape.all(AppRadii.md),
+                    ),
+                    child: Text(
+                      String.fromCharCode(prize.name.runes.first),
+                      style: prism.AppTextStyle.headline
+                          .of(context, emphasized: true)
+                          .copyWith(color: scheme.onPrimaryContainer),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          prize.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: prism.AppTextStyle.subheadline
+                              .of(context, emphasized: true)
+                              .copyWith(color: scheme.onSurface),
+                        ),
+                        Text(
+                          [
+                            prize.cardType.trim().isEmpty
+                                ? '虚拟奖品'
+                                : prize.cardType,
+                            if (info.showStock != 0)
+                              '剩 ${prize.left < 0 ? 0 : prize.left} 份',
+                          ].join(' · '),
+                          style: prism.AppTextStyle.caption2
+                              .of(context)
+                              .copyWith(color: scheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    lotteryPrizeChance(prize.weight, total),
+                    style: prism.AppTextStyle.caption1
+                        .of(context)
+                        .copyWith(color: scheme.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
-        ]),
+          ),
         Padding(
           padding: const EdgeInsets.only(top: AppSpacing.xs),
           child: Text(
@@ -449,82 +521,86 @@ String lotteryPrizeChance(int weight, int totalWeight) {
 List<String> lotteryReelPool(List<String> labels, {required bool spinning}) =>
     labels.isEmpty ? [spinning ? '抽奖中' : '暂无可抽奖项'] : labels;
 
-/// 老虎机：一列奖项在窗口里滚过，`AppMotion.settle` 弹停在中奖结果上。
+/// 抽奖状态：idle / 抽奖中 / 最近结果，弹簧淡入。
 ///
-/// 动画由页面持有，结果 Sheet 只在 [LotteryController.reveal] 之后出现。
-class _LotteryReel extends StatelessWidget {
-  const _LotteryReel({
-    required this.spin,
-    required this.curve,
-    required this.spinning,
-    required this.labels,
-    required this.resultLabel,
-  });
+class _SpinStatus extends StatelessWidget {
+  const _SpinStatus({required this.controller});
 
-  static const double itemHeight = 72;
-  static const int loops = 6;
-
-  final AnimationController spin;
-  final Animation<double> curve;
-
-  /// 只有真在转的时候才显示「抽奖中」；空池是「暂无可抽奖项」。
-  final bool spinning;
-  final List<String> labels;
-  final String resultLabel;
+  final LotteryController controller;
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
-    final pool = lotteryReelPool(labels, spinning: spinning);
-    final finalLabel = resultLabel.trim().isEmpty ? '谢谢参与' : resultLabel;
-    final items = <String>[for (var i = 0; i < loops; i++) ...pool, finalLabel];
-    final distance = (items.length - 1) * itemHeight;
-    return SizedBox(
-      height: itemHeight,
-      child: prism.Surface(
-        color: scheme.surfaceContainerHigh,
-        shape: prism.AppShape.lg,
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            // Positioned 只给左右和顶部：高度不约束，整列才会溢出窗口而不是被压扁。
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: AnimatedBuilder(
-                animation: spin,
-                builder: (context, _) {
-                  final t = spin.status == AnimationStatus.completed
-                      ? 1.0
-                      : curve.value.clamp(0.0, 1.0);
-                  return Transform.translate(
-                    offset: Offset(0, -distance * t),
-                    child: Column(
-                      children: [
-                        for (final label in items)
-                          SizedBox(
-                            height: itemHeight,
-                            child: Center(
-                              child: Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: prism.AppTextStyle.title2
-                                    .of(context, emphasized: true)
-                                    .copyWith(color: scheme.onSurface),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
-              ),
+    final result = controller.result;
+    final busy =
+        controller.phase == LotteryPhase.requesting ||
+        controller.phase == LotteryPhase.spinning;
+    final Widget child;
+    if (busy) {
+      child = Row(
+        key: const ValueKey('spinning'),
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const prism.ActivityIndicator(size: 20),
+          const SizedBox(width: AppSpacing.xs),
+          Text(
+            '抽奖中…',
+            style: prism.AppTextStyle.subheadline
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.onSurface),
+          ),
+        ],
+      );
+    } else if (result != null) {
+      child = Column(
+        key: ValueKey('result-${result.drawId}'),
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            result.prizeName.trim().isEmpty ? '谢谢参与' : result.prizeName,
+            textAlign: TextAlign.center,
+            style: prism.AppTextStyle.title3
+                .of(context, emphasized: true)
+                .copyWith(color: scheme.primary),
+          ),
+          if (result.hasCode)
+            Text(
+              '卡密 ${result.code}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: prism.AppTextStyle.caption1
+                  .of(context)
+                  .copyWith(color: scheme.onSurfaceVariant),
             ),
-          ],
+        ],
+      );
+    } else {
+      child = Text(
+        '准备好就抽一次',
+        key: const ValueKey('idle'),
+        style: prism.AppTextStyle.subheadline
+            .of(context)
+            .copyWith(color: scheme.onSurfaceVariant),
+      );
+    }
+    return SizedBox(
+      height: 72,
+      child: Center(
+        child: AnimatedSwitcher(
+          duration: AppMotion.release,
+          switchInCurve: AppMotion.settle,
+          switchOutCurve: AppMotion.fade,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(
+              scale: Tween<double>(
+                begin: 0.9,
+                end: 1,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: child,
         ),
       ),
     );
