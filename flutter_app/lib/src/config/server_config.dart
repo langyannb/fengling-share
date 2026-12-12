@@ -403,8 +403,8 @@ String _sibling(String api, String file) {
 
 /// 远程配置 + 本地缓存。
 ///
-/// 启动顺序：缓存（24h 内直接用）-> 无缓存/过期先用内置默认 -> 后台 [refresh]。
-/// refresh 失败（离线 / 服务端没部署 `/config.json`）时保持当前值，不阻塞启动。
+/// 启动顺序：缓存/内置默认先就位 -> 总是 [refresh] 覆盖 -> 失败保留当前值。
+/// 24h 缓存只作离线兜底，不再决定是否发起请求；单次请求超时 4 秒。
 ///
 /// 换 `api_base` 会清登录态：旧 token 绑定旧服务器，拿它打新服务器只会 401。
 class ServerConfig {
@@ -431,7 +431,7 @@ class ServerConfig {
   }
 
   static const cacheTtl = Duration(hours: 24);
-  static const fetchTimeout = Duration(seconds: 8);
+  static const fetchTimeout = Duration(seconds: 4);
   static const _maxApiBaseLength = 200;
 
   /// `1.2.3`，允许 `1.2.3-beta.1` / `1.2.3+167`。
@@ -479,7 +479,7 @@ class ServerConfig {
   static ServerEndpoints get endpoints =>
       ServerEndpoints.fromApiBase(_config.apiBase);
 
-  /// 缓存是否还新鲜（24h 内）；新鲜就不在启动时拉远端。
+  /// 缓存是否还新鲜（24h 内）；只表达离线兜底年龄，不再决定是否拉取。
   static bool get isFresh {
     final fetchedAt = _config.fetchedAt;
     return fetchedAt != null && DateTime.now().difference(fetchedAt) < cacheTtl;
