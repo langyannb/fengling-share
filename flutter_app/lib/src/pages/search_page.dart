@@ -131,30 +131,42 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   }
 
   Widget _body() {
-    if (_keyword.isEmpty) return _historyView();
-    return CrossFadeAsync<List<AppItem>>(
-      value: ref.watch(appsProvider(_query)),
-      loading: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.page,
-          AppSpacing.sm,
-          AppSpacing.page,
-          AppSpacing.lg,
-        ),
-        child: const BrowseSkeleton(rows: 6),
+    // 历史 ↔ 结果换场：FlClash 的 AnimatedSwitcher + commonDuration（300ms）。
+    final content = _keyword.isEmpty
+        ? _historyView()
+        : CrossFadeAsync<List<AppItem>>(
+            value: ref.watch(appsProvider(_query)),
+            loading: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.sm,
+                AppSpacing.page,
+                AppSpacing.lg,
+              ),
+              child: const BrowseSkeleton(rows: 6),
+            ),
+            onRetry: () => ref.invalidate(appsProvider(_query)),
+            error: (error, retry) => Padding(
+              padding: const EdgeInsets.all(AppSpacing.page),
+              child: SizedBox(
+                height: 320,
+                child: BrowseErrorView(
+                  message: messageOf(error),
+                  onRetry: retry ?? () => ref.invalidate(appsProvider(_query)),
+                ),
+              ),
+            ),
+            data: (all) => all.isEmpty ? _emptyResults() : _results(all),
+          );
+    if (disableAnimationsOf(context)) return content;
+    return AnimatedSwitcher(
+      duration: AppMotion.enter,
+      switchInCurve: AppMotion.fade,
+      switchOutCurve: AppMotion.fade,
+      child: KeyedSubtree(
+        key: ValueKey(_keyword.isEmpty),
+        child: content,
       ),
-      onRetry: () => ref.invalidate(appsProvider(_query)),
-      error: (error, retry) => Padding(
-        padding: const EdgeInsets.all(AppSpacing.page),
-        child: SizedBox(
-          height: 320,
-          child: BrowseErrorView(
-            message: messageOf(error),
-            onRetry: retry ?? () => ref.invalidate(appsProvider(_query)),
-          ),
-        ),
-      ),
-      data: (all) => all.isEmpty ? _emptyResults() : _results(all),
     );
   }
 

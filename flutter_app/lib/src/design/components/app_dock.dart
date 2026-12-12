@@ -5,7 +5,7 @@
 //
 // 与上游的差异（都对应写在注释里）：图标 widget、未读角标、shader 不可用时
 // 给三档做的静态降级分级、拖到两端时不做整条栏的拉伸（上游靠拉伸兜住出界，
-// 这里直接夹在首末格）、标准档的边缘高光收窄。
+// 这里直接夹在首末格）。玻璃样式不再改数值，直接用 prism 的 pill / lens。
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -204,8 +204,9 @@ class DockModeScope extends InheritedWidget {
 
 /// 玻璃三档：无=纯色、标准=轻模糊、极致=强模糊 + 折射。
 ///
-/// shader 可用时交给 prism 的 LiquidGlass（它按 quality 把 haze/折射降级）；
-/// shader 不可用时用 BackdropFilter 自己做两级模糊，保证三档仍然肉眼可分。
+/// shader 可用时直接用 FlClash 的 `LiquidGlassStyle.pill`（档位交给 prism 的
+/// LiquidGlassScope，本文件不再调 rim/blur）；shader 不可用时用 BackdropFilter
+/// 自己做两级模糊，保证三档仍然肉眼可分。
 class _DockSurface extends StatelessWidget {
   const _DockSurface({
     required this.child,
@@ -228,7 +229,7 @@ class _DockSurface extends StatelessWidget {
         : BorderRadius.circular(AppRadii.pill);
     final surface = switch (mode) {
       GlassMode.shader => prism.LiquidGlass(
-        style: _pillStyle(scheme, standard: !ultra),
+        style: prism.LiquidGlassStyle.pill(scheme),
         borderRadius: radius,
         shadows: docked ? const [] : _dockShadows(scheme),
         child: child,
@@ -262,57 +263,6 @@ class _DockSurface extends StatelessWidget {
       child: surface,
     );
   }
-}
-
-/// 标准档没有雾面与色散，边缘只剩 rim 一层白光。实物参照是叠在白卡上拍的：
-/// 白底把同一层光顶到看不见；我们底下叠的是列表卡（浅色 tone 90 上下），同一
-/// 数值就读成一圈亮环。标准档把 rim 0.6→0.42（×0.7）、衰减宽度 1.3→0.9dp，
-/// 让高光收回一条细线；极致档有折射分担，保持照抄值不动。
-///
-/// 这个 const 是 prism ace24ee 的 `LiquidGlassStyle.pill` 浅色值，只改了
-/// rim / rimWidth；升 prism 时要跟着核对。
-prism.LiquidGlassStyle _pillStyle(
-  prism.ColorScheme scheme, {
-  required bool standard,
-}) {
-  if (!standard || scheme.brightness == Brightness.dark) {
-    return prism.LiquidGlassStyle.pill(scheme);
-  }
-  return const prism.LiquidGlassStyle(
-    tint: Color(0x93F4F4F4),
-    contrast: 0.4,
-    blur: 0,
-    haze: 0.72,
-    hazeBlur: 15.6,
-    saturation: 2.1,
-    hairline: 0.35,
-    rim: 0.42,
-    rimWidth: 0.9,
-  );
-}
-
-/// 同上，抬起的镜头：标准档把 rim 0.6→0.42，其余照抄 `LiquidGlassStyle.lens`。
-prism.LiquidGlassStyle _lensStyle(
-  prism.ColorScheme scheme, {
-  required bool standard,
-}) {
-  if (!standard || scheme.brightness == Brightness.dark) {
-    return prism.LiquidGlassStyle.lens(scheme);
-  }
-  return const prism.LiquidGlassStyle(
-    tint: Color(0x00000000),
-    blur: 0,
-    refraction: -4.3,
-    bevel: 5.5,
-    saturation: 1,
-    brightness: 1,
-    rim: 0.42,
-    rimWidth: 1.1,
-    endShade: 0.045,
-    dispersion: 6.5,
-    rimBlur: 1.5,
-    hairline: 0.42,
-  );
 }
 
 class _FrostedSurface extends StatelessWidget {
@@ -830,16 +780,13 @@ class _GlassLens extends StatelessWidget {
       return const SizedBox.shrink();
     }
     final scheme = prism.Theme.of(context).colorScheme;
-    final standard =
-        prism.LiquidGlassScope.qualityOf(context) ==
-        prism.LiquidGlassQuality.standard;
     final strength = scheme.brightness == Brightness.dark ? 3.0 : 1.0;
     final clamped = lift.clamp(0.0, 1.0);
     return Positioned.fromRect(
       rect: rect,
       child: IgnorePointer(
         child: prism.LiquidGlass(
-          style: _lensStyle(scheme, standard: standard).scale(clamped),
+          style: prism.LiquidGlassStyle.lens(scheme).scale(clamped),
           shadows: [
             BoxShadow(
               color: scheme.shadow.withValues(

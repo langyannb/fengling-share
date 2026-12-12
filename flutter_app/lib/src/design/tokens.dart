@@ -63,8 +63,9 @@ abstract final class AppElevation {
 /// 动效参数。曲线只用 prism_ui 的 dropletSpring / motion.dart 常量，
 /// 不在页面里随手写 `Curves.ease`。
 abstract final class AppMotion {
-  /// 进场（淡入、交叉淡入）。
-  static const Duration enter = Duration(milliseconds: 240);
+  /// 进场（淡入、交叉淡入、结果切换）：FlClash 的 AnimatedSwitcher 都用
+  /// `context.motionDuration(commonDuration)`，即 prism 的 300ms。
+  static const Duration enter = prism.commonDuration;
 
   /// 出场比进场快，避免退场拖住下一屏。
   static const Duration exit = Duration(milliseconds: 160);
@@ -102,9 +103,10 @@ abstract final class AppMotion {
     seconds: 0.45,
   );
 
-  /// 按压/长按/按钮的统一弹簧：刚度 400、阻尼比 0.75，带一点点过冲。
+  /// 按压/长按/按钮的统一弹簧：照 prism `ElasticPress` 的 `_pressSpring`
+  /// （刚度 311、阻尼比 0.593），FlClash 的按钮按压就是它。
   static final SpringDescription pressSpring =
-      SpringDescription.withDampingRatio(mass: 1, stiffness: 400, ratio: 0.75);
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 311, ratio: 0.593);
 
   /// 短距离回弹（拖拽返回松手）：300ms、回弹 0.15。
   static final SpringDescription releaseSpring =

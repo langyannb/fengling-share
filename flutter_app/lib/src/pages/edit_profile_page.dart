@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../auth/auth_errors.dart';
@@ -29,12 +30,18 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   late final TextEditingController _bio = TextEditingController(
     text: widget.user.bio,
   );
+
+  // FlClash 的表单：昵称 next → 简介，简介 done → 保存。
+  final _nicknameFocus = FocusNode();
+  final _bioFocus = FocusNode();
   bool _submitted = false;
   bool _saving = false;
   String? _error;
 
   @override
   void dispose() {
+    _nicknameFocus.dispose();
+    _bioFocus.dispose();
     _nickname.dispose();
     _bio.dispose();
     super.dispose();
@@ -72,7 +79,21 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     return prism.PrismScaffold(
-      bar: PageBar(title: '编辑资料', leading: PageBar.back(context)),
+      // 保存放栏里（FlClash FormPage 的 confirmationAction）：跑的时候按钮
+      // 变 ActivityIndicator 并禁用，不再在页底压一颗大按钮。
+      bar: PageBar(
+        title: '编辑资料',
+        leading: PageBar.back(context),
+        actions: [
+          PageBar.action(
+            context,
+            glyph: Glyphs.check,
+            tooltip: _saving ? '保存中…' : '保存',
+            isLoading: _saving,
+            onPressed: _save,
+          ),
+        ],
+      ),
       body: PageBody(
         child: ListView(
           padding: authFormPadding(context),
@@ -86,7 +107,9 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                 children: [
                   prism.TextField(
                     controller: _nickname,
+                    focusNode: _nicknameFocus,
                     textInputAction: TextInputAction.next,
+                    onSubmitted: (_) => _bioFocus.requestFocus(),
                     decoration: prism.InputDecoration(
                       hintText: '昵称（最多 20 字）',
                       errorText: _nicknameError,
@@ -95,8 +118,11 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                   const SizedBox(height: AppSpacing.sm),
                   prism.TextField(
                     controller: _bio,
+                    focusNode: _bioFocus,
                     maxLines: 4,
                     maxLength: 100,
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _save(),
                     decoration: prism.InputDecoration(
                       hintText: '简介（最多 100 字）',
                       errorText: _bioError,
@@ -129,14 +155,6 @@ class _EditProfilePageState extends ConsumerState<EditProfilePage> {
                     prism.Chip(label: tag, selected: true),
                 ],
               ),
-            const SizedBox(height: AppSpacing.xl),
-            SizedBox(
-              width: double.infinity,
-              child: prism.FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? '保存中…' : '保存'),
-              ),
-            ),
           ],
         ),
       ),

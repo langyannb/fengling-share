@@ -116,41 +116,16 @@ class GlassModeScope extends InheritedWidget {
       forced != oldWidget.forced;
 }
 
-/// 档位的样式：只换数值，不换渲染路径。参数全部显式抄一遍，避免以后 prism
-/// 加字段时静默丢值（少了就编译不过，比默认值悄悄生效好）。
-prism.LiquidGlassStyle _tunedStyle(
-  prism.LiquidGlassStyle s, {
-  required double refraction,
-  required double bevel,
-  required double blur,
-}) => prism.LiquidGlassStyle(
-  tint: s.tint,
-  contrast: s.contrast,
-  blur: blur,
-  haze: s.haze,
-  hazeBlur: s.hazeBlur,
-  refraction: refraction,
-  bevel: bevel,
-  saturation: s.saturation,
-  brightness: s.brightness,
-  rim: s.rim,
-  rimWidth: s.rimWidth,
-  rimTail: s.rimTail,
-  rimFocus: s.rimFocus,
-  rimAdded: s.rimAdded,
-  endShade: s.endShade,
-  dispersion: s.dispersion,
-  rimBlur: s.rimBlur,
-  hairline: s.hairline,
-  hairlineSide: s.hairlineSide,
-);
-
 /// 浮层的「玻璃面」：只有浮在内容之上的东西（底栏以外）才用它。
 ///
 /// 两个档位由组件自己声明（见 [AppGlassLayer]），能不能给玻璃由设备决定：
 /// 画质「无」或 [AppGlassLayer.solid] 画实心，shader 可用画玻璃，没有 shader
 /// 退到内部的 frosted（真模糊 + 主题色半透明面，不是发白的膜）。任何一条路径
 /// 在滚动、按压、回弹时都不变，所以浮层不会在滑动中被换成纯色。
+///
+/// 玻璃参数不再自己调：默认用 FlClash 的 `LiquidGlassStyle.regular`，输入框等
+/// 胶囊面传 [style]（FlClash 的 docked search 用 `pill`）。档位差异只留给
+/// prism 自己的 LiquidGlassScope。
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -158,12 +133,16 @@ class GlassSurface extends StatelessWidget {
     required this.child,
     this.radius = AppRadii.xl,
     this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.style,
   });
 
   final AppGlassLayer layer;
   final Widget child;
   final double radius;
   final EdgeInsets padding;
+
+  /// 覆盖玻璃样式；null = FlClash 的 `LiquidGlassStyle.regular`。
+  final prism.LiquidGlassStyle? style;
 
   @override
   Widget build(BuildContext context) {
@@ -189,14 +168,7 @@ class GlassSurface extends StatelessWidget {
         prism.LiquidGlassQuality.ultra;
     return switch (mode) {
       GlassMode.shader => prism.LiquidGlass(
-        // 三档必须真的分档：prism 的 quality 只对带 haze/色散的样式生效，
-        // `regular` 在标准档下会被原样返回（空操作），所以档位落在这里。
-        style: _tunedStyle(
-          prism.LiquidGlassStyle.regular(scheme),
-          refraction: ultra ? 60 : 24,
-          bevel: ultra ? 20 : 10,
-          blur: ultra ? 2.5 : 2.2,
-        ),
+        style: style ?? prism.LiquidGlassStyle.regular(scheme),
         borderRadius: corners,
         child: padded,
       ),

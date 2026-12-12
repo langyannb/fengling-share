@@ -81,12 +81,14 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
     IconData? icon,
     required VoidCallback onPressed,
     String? tooltip,
+    bool isLoading = false,
   }) {
     final button = prism.AppBarActionButton(
       data: prism.IconButtonData(
         glyph: glyph ?? Glyphs.more,
         onPressed: onPressed,
         tooltip: tooltip,
+        isLoading: isLoading,
       ),
       icon: icon == null ? null : Icon(icon),
     );
@@ -95,7 +97,9 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
       // 44dp/24 图标（prism 的 bar 档，= FlClash）。76dp 那个是 leading 槽被
       // 撑满的假象，已由上面的 Center 修掉，别再用 size 去补偿。
       size: prism.TonalButtonSize.bar,
-      child: prism.BarItemPresence(child: prism.ElasticPress(child: button)),
+      child: prism.BarItemPresence(
+        child: prism.ElasticPress(enabled: !isLoading, child: button),
+      ),
     );
   }
 }
