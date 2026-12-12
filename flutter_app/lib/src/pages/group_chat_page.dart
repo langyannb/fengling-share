@@ -91,11 +91,15 @@ class _GroupChatPageState extends ConsumerState<GroupChatPage> {
     );
     _chat.load();
     _input.addListener(_syncMention);
-    // 前台横幅据此跳过「正在看的那条」
-    ref.read(activeChatProvider.notifier).state = (
-      convId: 0,
-      groupId: _group.id,
-    );
+    // 前台横幅据此跳过「正在看的那条」。initState 里改 provider 会命中
+    // Riverpod 的 build 期断言（红屏），等这一帧画完再写。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(activeChatProvider.notifier).state = (
+        convId: 0,
+        groupId: _group.id,
+      );
+    });
   }
 
   @override

@@ -84,11 +84,15 @@ class _PmChatPageState extends ConsumerState<PmChatPage> {
       },
     );
     _chat.load();
-    // 前台横幅据此跳过「正在看的那条」
-    ref.read(activeChatProvider.notifier).state = (
-      convId: widget.convId,
-      groupId: 0,
-    );
+    // 前台横幅据此跳过「正在看的那条」。initState 里改 provider 会命中
+    // Riverpod 的 build 期断言（红屏），等这一帧画完再写。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(activeChatProvider.notifier).state = (
+        convId: widget.convId,
+        groupId: 0,
+      );
+    });
   }
 
   @override

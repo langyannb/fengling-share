@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart'
     show CupertinoIcons, CupertinoSliverRefreshControl;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart' show StateProvider;
 import 'package:prism_ui/icons/icons.dart' show GlyphIcon, Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
@@ -24,6 +25,9 @@ import 'group_chat_page.dart';
 import 'page_bar.dart';
 import 'pm_conversations_list.dart';
 
+/// 「群组 / 私聊」分段；外壳的页头标题跟着它变。
+final groupsSegmentProvider = StateProvider<int>((_) => 0);
+
 /// 「群组」tab：顶部「群组 / 私聊」分段；群列表与私聊会话列表共用这块 PageBody。
 class GroupsPage extends ConsumerStatefulWidget {
   const GroupsPage({super.key});
@@ -34,9 +38,6 @@ class GroupsPage extends ConsumerStatefulWidget {
 
 class _GroupsPageState extends ConsumerState<GroupsPage> {
   bool _joining = false;
-
-  /// 0 = 群聊，1 = 私聊（与旧版 LiquidSegmentedBar 的默认落点一致）。
-  int _tab = 0;
 
   /// 置顶只在本机生效：服务端 `social_group_public` 没有置顶字段（免打扰有）。
   Set<int> _pinned = {};
@@ -98,7 +99,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
               alignment: Alignment.centerLeft,
               child: prism.SegmentedControl<int>(
                 segments: const <(int, String)>[(0, '群组'), (1, '私聊')],
-                value: _tab,
+                value: ref.watch(groupsSegmentProvider),
                 onChanged: (value) async {
                   if (value == 1 && !ref.read(authSessionProvider).isSignedIn) {
                     final ok = await requireSignIn(
@@ -109,7 +110,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                     if (!ok) return;
                     if (!mounted) return;
                   }
-                  setState(() => _tab = value);
+                  ref.read(groupsSegmentProvider.notifier).state = value;
                 },
                 size: prism.TonalButtonSize.compact,
               ),
@@ -117,7 +118,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
           ),
           Expanded(
             child: IndexedStack(
-              index: _tab,
+              index: ref.watch(groupsSegmentProvider),
               children: [
                 groups.when(
                   loading: () => const _GroupsSkeleton(),
