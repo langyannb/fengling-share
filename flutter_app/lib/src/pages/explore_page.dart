@@ -303,7 +303,7 @@ class ExplorePageState extends ConsumerState<ExplorePage>
           AppSpacing.xs,
           AppSpacing.xs,
           0,
-          AppSpacing.xs,
+          AppSpacing.lg,
         ),
         itemCount: tops.length,
         itemBuilder: (context, index) {
@@ -333,15 +333,20 @@ class ExplorePageState extends ConsumerState<ExplorePage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: items),
               Padding(
-                padding: const EdgeInsets.fromLTRB(AppSpacing.xxs, 0, AppSpacing.xxs, 0),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.xxs,
+                  AppSpacing.xxs,
+                  AppSpacing.xxs,
+                  0,
+                ),
                 child: _RailItem(
                   label: '全部',
                   selected: _top == 0,
                   onTap: () => _selectTop(0),
                 ),
               ),
+              Expanded(child: items),
               SizedBox(height: AppDock.insetOf(context) - AppSpacing.md),
             ],
           ),
@@ -456,30 +461,23 @@ class ExplorePageState extends ConsumerState<ExplorePage>
         children: [
           Row(
             children: [
-              Container(
-                width: 44,
-                height: 44,
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadii.md),
-                ),
-                child: FadeInImageBox(
-                  url: top?.icon ?? '',
-                  radius: AppRadii.small,
-                  fallback: Center(
-                    child: Text(
-                      (top?.name ?? '').isEmpty
-                          ? '?'
-                          : String.fromCharCode(top!.name.runes.first),
-                      style: prism.AppTextStyle.headline
-                          .of(context, emphasized: true)
-                          .copyWith(color: tint),
-                    ),
+              if ((top?.icon ?? '').trim().isNotEmpty) ...[
+                Container(
+                  width: 44,
+                  height: 44,
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  decoration: BoxDecoration(
+                    color: tint.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(AppRadii.md),
+                  ),
+                  child: FadeInImageBox(
+                    url: top!.icon,
+                    radius: AppRadii.small,
+                    fallback: const SizedBox.shrink(),
                   ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
+                const SizedBox(width: AppSpacing.sm),
+              ],
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -615,7 +613,7 @@ class ExplorePageState extends ConsumerState<ExplorePage>
             return SliverGrid(
               gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: columns,
-                mainAxisExtent: 152 * scale,
+                mainAxisExtent: 132 * scale,
                 crossAxisSpacing: AppSpacing.sm,
                 mainAxisSpacing: AppSpacing.sm,
               ),

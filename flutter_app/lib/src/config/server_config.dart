@@ -140,23 +140,33 @@ class RegisterOptions {
     this.enabled = true,
     this.requireEmail = true,
     this.requireCaptcha = true,
+    this.invitePolicy = 'optional',
   });
 
   final bool enabled;
   final bool requireEmail;
   final bool requireCaptcha;
 
-  factory RegisterOptions.fromJson(Map<String, Object?> json) =>
-      RegisterOptions(
-        enabled: _flag(json['enabled'], true),
-        requireEmail: _flag(json['require_email'], true),
-        requireCaptcha: _flag(json['require_captcha'], true),
-      );
+  /// none / optional / required。
+  final String invitePolicy;
+
+  factory RegisterOptions.fromJson(Map<String, Object?> json) {
+    final policy = _text(json['invite_policy']).toLowerCase();
+    return RegisterOptions(
+      enabled: _flag(json['enabled'], true),
+      requireEmail: _flag(json['require_email'], true),
+      requireCaptcha: _flag(json['require_captcha'], true),
+      invitePolicy: const {'none', 'optional', 'required'}.contains(policy)
+          ? policy
+          : 'optional',
+    );
+  }
 
   Map<String, Object?> toJson() => {
     'enabled': enabled,
     'require_email': requireEmail,
     'require_captcha': requireCaptcha,
+    'invite_policy': invitePolicy,
   };
 }
 
@@ -168,6 +178,7 @@ class FeatureOptions {
     this.lotteryEnabled = true,
     this.socialEnabled = true,
     this.harmReportEnabled = true,
+    this.downloadRequiresLogin = false,
   });
 
   final bool videoEnabled;
@@ -176,6 +187,7 @@ class FeatureOptions {
   final bool lotteryEnabled;
   final bool socialEnabled;
   final bool harmReportEnabled;
+  final bool downloadRequiresLogin;
 
   factory FeatureOptions.fromJson(Map<String, Object?> json) => FeatureOptions(
     videoEnabled: _flag(json['video_enabled'], true),
@@ -184,6 +196,7 @@ class FeatureOptions {
     lotteryEnabled: _flag(json['lottery_enabled'], true),
     socialEnabled: _flag(json['social_enabled'], true),
     harmReportEnabled: _flag(json['harm_report_enabled'], true),
+    downloadRequiresLogin: _flag(json['download_requires_login'], false),
   );
 
   Map<String, Object?> toJson() => {
@@ -193,6 +206,7 @@ class FeatureOptions {
     'lottery_enabled': lotteryEnabled,
     'social_enabled': socialEnabled,
     'harm_report_enabled': harmReportEnabled,
+    'download_requires_login': downloadRequiresLogin,
   };
 }
 

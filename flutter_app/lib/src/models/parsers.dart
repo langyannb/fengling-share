@@ -12,6 +12,7 @@ import 'notification.dart';
 import 'pan_link.dart';
 import 'pm.dart';
 import 'points.dart';
+import 'rewards.dart';
 import 'social.dart';
 import 'user.dart';
 import 'version_info.dart';
@@ -655,9 +656,15 @@ PayOrder parsePayOrder(Map<String, dynamic> json) => PayOrder(
   orderNo: JsonConvert.asString(json['order_no']),
   money: JsonConvert.asDouble(json['money']) ?? 0,
   points: JsonConvert.intOr(json['points']),
+  mode: JsonConvert.asString(json['mode']),
+  qr: JsonConvert.asString(json['qr']),
   payUrl: JsonConvert.asString(json['pay_url']),
   method: JsonConvert.asString(json['method'], 'POST'),
   params: _stringMap(json['params']),
+  expiresInSeconds: JsonConvert.intOr(
+    json['expires_in'] ?? json['expire_seconds'] ?? json['expires_in_seconds'],
+    300,
+  ),
 );
 
 PointsOrder parsePointsOrder(Map<String, dynamic> json) => PointsOrder(
@@ -690,3 +697,51 @@ Map<String, String> _stringMap(Object? value) {
       entry.key: JsonConvert.asString(entry.value),
   };
 }
+
+InviteInfo parseInviteInfo(Map<String, dynamic> json) => InviteInfo(
+  inviteCode: JsonConvert.asString(json['invite_code']),
+  invitedCount: JsonConvert.intOr(json['invited_count']),
+  totalPoints: JsonConvert.intOr(json['total_points']),
+  recent: [
+    for (final item in _objectList(json['recent']))
+      InviteRecord(
+        username: JsonConvert.asString(item['username']),
+        nickname: JsonConvert.asString(item['nickname']),
+        points: JsonConvert.intOr(item['points']),
+        createdAt: JsonConvert.asString(item['created_at']),
+      ),
+  ],
+);
+
+InviteBindResult parseInviteBindResult(Map<String, dynamic> json) =>
+    InviteBindResult(
+      inviterPoints: JsonConvert.intOr(json['inviter_points']),
+      inviteePoints: JsonConvert.intOr(json['invitee_points']),
+      inviterBalance: JsonConvert.intOr(json['inviter_balance']),
+      inviteeBalance: JsonConvert.intOr(json['invitee_balance']),
+    );
+
+TaskItem parseTaskItem(Map<String, dynamic> json) => TaskItem(
+  key: JsonConvert.asString(json['key']),
+  name: JsonConvert.asString(json['name']),
+  description: JsonConvert.asString(json['description']),
+  points: JsonConvert.intOr(json['points']),
+  dailyLimit: JsonConvert.intOr(json['daily_limit']),
+  conditionType: JsonConvert.asString(json['condition_type']),
+  conditionValue: JsonConvert.intOr(json['condition_value']),
+  completed: JsonConvert.asBool(json['completed']),
+  claimed: JsonConvert.asBool(json['claimed']),
+  claimable: JsonConvert.asBool(json['claimable']),
+);
+
+TasksData parseTasksData(Map<String, dynamic> json) => TasksData(
+  items: [for (final item in _objectList(json['items'])) parseTaskItem(item)],
+  balance: JsonConvert.intOr(json['balance']),
+);
+
+TaskClaimResult parseTaskClaimResult(Map<String, dynamic> json) =>
+    TaskClaimResult(
+      key: JsonConvert.asString(json['key']),
+      earned: JsonConvert.intOr(json['earned']),
+      balance: JsonConvert.intOr(json['balance']),
+    );

@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../auth/auth_providers.dart';
 import '../browse/widgets/dialogs.dart' show messageOf;
+import '../config/server_config.dart';
 import '../models/app_item.dart';
 import 'apk_link.dart';
 import 'download_providers.dart';
@@ -27,6 +29,13 @@ String? directApkUrl(AppItem item) {
 /// 站点现在 95 个 app 全是网盘分享（没有 `apk_url`），所以这条路平时不触发；
 /// 后端补上直链字段后，按钮自动从「获取」变回「安装」。
 Future<AppDownloadResult> startAppDownload(WidgetRef ref, AppItem item) async {
+  if (ServerConfig.config.features.downloadRequiresLogin &&
+      !ref.read(authSessionProvider).isSignedIn) {
+    return const AppDownloadResult(
+      AppDownloadOutcome.failed,
+      '登录后才能下载，请先在「我的」登录。',
+    );
+  }
   final url = directApkUrl(item);
   if (url == null) {
     return const AppDownloadResult(

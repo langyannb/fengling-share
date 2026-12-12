@@ -164,7 +164,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ],
                 const SizedBox(height: AppSpacing.xl),
                 _tabBody(listed, apps, hasMore),
-                SizedBox(height: AppDock.insetOf(context)),
+                SizedBox(height: AppDock.insetOf(context) + AppSpacing.sm),
               ],
             ),
           ],

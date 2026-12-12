@@ -7,6 +7,7 @@ import 'package:prism_ui/icons/icons.dart' show Glyphs;
 import 'package:prism_ui/prism_ui.dart' as prism;
 
 import '../browse/browse_providers.dart';
+import '../config/server_config.dart';
 import '../browse/pan_type.dart';
 import '../browse/widgets/browse_states.dart';
 import '../browse/widgets/dialogs.dart';
@@ -132,8 +133,10 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
   );
 
   void _selectTab(int index) {
-    if (index == _tab) return;
-    setState(() => _tab = index);
+    final showComments = ServerConfig.config.features.commentsEnabled;
+    final next = showComments ? index : (index == 1 ? 2 : 0);
+    if (next == _tab) return;
+    setState(() => _tab = next);
     if (!disableAnimationsOf(context)) _fade.forward(from: 0);
   }
 
@@ -146,6 +149,12 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
   @override
   Widget build(BuildContext context) {
     final app = widget.detail.app;
+    final showComments = ServerConfig.config.features.commentsEnabled;
+    final labels = showComments
+        ? const ['详情', '评论', '推荐']
+        : const ['详情', '推荐'];
+    final stripIndex = showComments ? _tab : (_tab == 2 ? 1 : 0);
+    final contentTab = showComments ? _tab : (_tab == 2 ? 2 : 0);
     final meta = [
       if ((app.categoryName ?? '').isNotEmpty) app.categoryName!,
       if (app.downloadCount > 0) '${app.downloadCount} 次下载',
@@ -183,7 +192,11 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
               AppSpacing.page,
               0,
             ),
-            child: _TabStrip(index: _tab, onChanged: _selectTab),
+            child: _TabStrip(
+              labels: labels,
+              index: stripIndex,
+              onChanged: _selectTab,
+            ),
           ),
         ),
         SliverFadeTransition(
@@ -198,7 +211,7 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
             // 滚动位置留在同一个 controller 上，切回来不会跳回顶部。
             sliver: SliverList.list(
               children: [
-                ...switch (_tab) {
+                ...switch (contentTab) {
                   1 => [CommentSection(appId: app.id)],
                   2 => [_recommendTab(app)],
                   _ => _detailChildren(app),
@@ -339,7 +352,9 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
       SectionTitle('下载', trailing: '${widget.detail.panLinks.length} 个链接'),
       if (widget.detail.panLinks.isEmpty)
         Text(
-          '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。',
+          ServerConfig.config.features.harmReportEnabled
+              ? '暂时没有可用的下载链接，可以用下面的「反馈和谐」告诉我们。'
+              : '暂时没有可用的下载链接。',
           style: prism.AppTextStyle.footnote
               .of(context)
               .copyWith(color: scheme.onSurfaceVariant),
@@ -366,12 +381,13 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
                   .copyWith(color: scheme.onSurfaceVariant),
             ),
           ),
-          prism.TonalButton(
-            label: '反馈和谐',
-            size: prism.TonalButtonSize.compact,
-            onPressed: () =>
-                _reportHarm(context, appId: app.id, appName: app.name),
-          ),
+          if (ServerConfig.config.features.harmReportEnabled)
+            prism.TonalButton(
+              label: '反馈和谐',
+              size: prism.TonalButtonSize.compact,
+              onPressed: () =>
+                  _reportHarm(context, appId: app.id, appName: app.name),
+            ),
         ],
       ),
       const SizedBox(height: AppSpacing.section),
@@ -443,26 +459,29 @@ class _DetailBodyState extends ConsumerState<_DetailBody>
 /// 只改 opacity/transform，不动布局；`reduce motion` 时直接给内容。
 /// 「详情 | 评论 | 推荐」：选中项文字变重，下划线滑过去。
 class _TabStrip extends StatelessWidget {
-  const _TabStrip({required this.index, required this.onChanged});
+  const _TabStrip({
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+  });
 
+  final List<String> labels;
   final int index;
   final ValueChanged<int> onChanged;
-
-  static const _labels = ['详情', '评论', '推荐'];
 
   @override
   Widget build(BuildContext context) {
     final scheme = prism.Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth / _labels.length;
+        final width = constraints.maxWidth / labels.length;
         return SizedBox(
           height: 44,
           child: Stack(
             children: [
               Row(
                 children: [
-                  for (var i = 0; i < _labels.length; i++)
+                  for (var i = 0; i < labels.length; i++)
                     Expanded(
                       child: Semantics(
                         button: true,
@@ -481,7 +500,7 @@ class _TabStrip extends StatelessWidget {
                                         ? scheme.onSurface
                                         : scheme.onSurfaceVariant,
                                   ),
-                              child: Text(_labels[i]),
+                              child: Text(labels[i]),
                             ),
                           ),
                         ),
