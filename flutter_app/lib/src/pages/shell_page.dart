@@ -40,10 +40,14 @@ class _ShellPageState extends ConsumerState<ShellPage> {
   @override
   Widget build(BuildContext context) {
     // 群聊 + 私聊的未读归「群组」tab；「我的」只留通知中心，一个红点只在一个地方。
+    // 未加入的群也算 unread（服务端给的是公开群），但点不进去，不计入红点。
     final groups = ref.watch(socialGroupsProvider).value;
     final groupUnread = groups == null
         ? 0
-        : groups.fold<int>(0, (sum, group) => sum + group.unread);
+        : groups.fold<int>(
+            0,
+            (sum, group) => group.joined ? sum + group.unread : sum,
+          );
     final chatUnread = combinedUnread(
       ref.watch(pmConversationsProvider).totalUnread,
       groupUnread,
