@@ -1,4 +1,3 @@
-import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -68,10 +67,9 @@ Future<BootstrapResult> bootstrap() async {
   // 原生层不在（桌面 / 单测 / 未编译桥）会立刻抛 MissingPluginException，最多等 1 秒。
   final nativeTransport = await PlatformNativeBridge.probe();
 
-  // 缓存新鲜（24h 内）就不拉远端；否则后台拉，失败保留缓存/默认，不卡首帧。
-  if (!ServerConfig.isFresh) {
-    unawaited(ServerConfig.refresh(store: store));
-  }
+  // 每次都拉一次 config.json：成功覆盖缓存，失败（离线/4s 超时）保留缓存。
+  // 必须 await：首页/积分页首帧读的就是 payment 等开关，后台补拉来不及重建。
+  await ServerConfig.refresh(store: store);
   return BootstrapResult(
     prefs: prefs,
     theme: themeStore.load(),
