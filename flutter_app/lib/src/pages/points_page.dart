@@ -19,6 +19,7 @@ import '../points/points_providers.dart';
 import '../theme/glass.dart';
 import '../theme/tokens.dart';
 import 'page_bar.dart';
+import 'payment_page.dart';
 
 /// 自定义金额：最多 6 位整数 + 两位小数，输入阶段就挡住非法字符。
 final _amountFormatter = TextInputFormatter.withFunction((oldValue, newValue) {
@@ -185,6 +186,36 @@ class _PointsPageState extends ConsumerState<PointsPage>
       );
       return;
     }
+    if (order.mode == 'api') {
+      if (order.qr.trim().isEmpty) {
+        await showMessage(
+          context,
+          title: '创建订单失败',
+          message: '服务端没有返回支付二维码',
+        );
+        return;
+      }
+      _awaitingPayReturn = false;
+      _pendingOrderNo = null;
+      final paid = await prism.BaseNavigator.push<bool>(
+        context,
+        PaymentPage(order: order, checkStatus: controller.orderStatus),
+      );
+      if (!mounted) return;
+      if (paid == true) {
+        await controller.load();
+        await controller.loadOrders(refresh: true);
+        if (!mounted) return;
+        _banner('支付成功，积分已到账', level: prism.BannerLevel.success);
+        return;
+      }
+      // 用户从支付页返回但还没 paid：继续在后台轮询。
+      await controller.loadOrders(refresh: true);
+      if (!mounted) return;
+      await _pollOrder(controller, order.orderNo);
+      return;
+    }
+
     if (order.payUrl.trim().isEmpty) {
       await showMessage(
         context,
